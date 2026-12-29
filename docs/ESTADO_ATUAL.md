@@ -1,3 +1,22 @@
+## Interface Cashew • integração Android local
+
+A tela inicial usa o histórico e os ícones dos jogos instalados ou encontrados na pasta selecionada. A ilustração de fundo faz parte do tema. O botão Jogar inicia o título pelo fluxo habitual. A restauração de um estado continua sendo uma escolha explícita no menu de emulação.
+
+- **Início** mostra o último título aberto e até seis outros jogos recentes. Antes de haver histórico, exibe uma seleção da coleção.
+- **Coleção** reúne busca, filtros, ordem e visualização. O toque na capa abre a página do jogo. O toque longo inicia o jogo. O coração alterna os favoritos. Na lista, a mesma ação está na página do título.
+- **Central** reúne pastas, instalação de CIA, arquivos do sistema, driver de GPU, multijogador, Artic Base e compartilhamento do log.
+- **Ajustes** concentra as preferências globais. A página de cada jogo mantém seus ajustes individuais, arquivos, estados e atalhos conforme a disponibilidade no emulador.
+
+A fonte Manrope acompanha o aplicativo. A licença está em `src/android/MANROPE-OFL.txt`. A paleta ameixa e mel pertence ao tema Cashew. Usuários que escolheram outra paleta ou Material You mantêm suas preferências.
+
+### Verificação em aparelho
+
+1. Testar a configuração inicial sem biblioteca e escolher uma pasta com arquivos próprios.
+2. Marcar um favorito, encerrar e reabrir o aplicativo e confirmar o filtro Favoritos.
+3. Abrir a página de um título e alterar uma preferência individual. Conferir que os outros jogos continuam usando o perfil global.
+4. Iniciar o jogo, abrir o menu, trocar telas e conferir controles e estados disponíveis. Voltar ao início e conferir o histórico.
+5. Conferir a navegação com controle, teclado, TalkBack, fonte ampliada e rotação da tela.
+
 # Estado atual (2026-12-29)
 
 ## build-6: a interface inteira do Cashew Native

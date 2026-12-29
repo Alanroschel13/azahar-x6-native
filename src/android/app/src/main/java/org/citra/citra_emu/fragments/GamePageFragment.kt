@@ -72,6 +72,7 @@ class GamePageFragment : Fragment() {
         head.addView(names(24), ui.weight(16))
         ui.add(page.body, head)
         ui.add(page.body, play(), 18)
+        ui.add(page.body, favorite(), 8)
         ui.add(page.body, factsPlace, 18)
         areas(page.body)
         return page.root
@@ -88,6 +89,7 @@ class GamePageFragment : Fragment() {
         left.addView(cover(), LinearLayout.LayoutParams(ui.dp(150), ui.dp(150)))
         ui.add(left, names(20), 12)
         ui.add(left, play(), 14)
+        ui.add(left, favorite(), 8)
         val leftScroll = ScrollView(requireContext())
         leftScroll.isVerticalScrollBarEnabled = false
         leftScroll.clipToPadding = false
@@ -131,6 +133,14 @@ class GamePageFragment : Fragment() {
         chips.addView(ui.chip(region), ui.wrap(6))
         ui.add(col, chips, 10)
         return col
+    }
+
+    private fun favorite(): View {
+        fun label() = ui.str(if (actions.isFavorite(game)) R.string.cw_unlike else R.string.cw_like)
+        return ui.button(label(), Ui.Kind.TONAL) { button ->
+            actions.toggleFavorite(game)
+            (button as android.widget.TextView).text = label()
+        }
     }
 
     private fun play() = ui.button(ui.str(R.string.cashew_home_play), Ui.Kind.PRIMARY, R.drawable.ic_cw_play) {

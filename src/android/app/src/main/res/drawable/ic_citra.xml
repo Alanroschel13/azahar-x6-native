@@ -1,8 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Cashew 3DS: a castanha do Cashew Native (manga), dentro da área segura do ícone adaptável -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.72" android:scaleY="0.72" android:translateX="-1.5">
-    <path android:fillColor="#FFFFC65C" android:pathData="M70,20 C86,30 90,55 76,73 C64,89 42,93 30,83 C21,75 25,63 36,62 C49,61 56,54 55,43 C54,33 50,28 53,22 C56,16 64,16 70,20 Z" />
-    <path android:strokeColor="#FF15173A" android:strokeAlpha="0.45" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M70,31 C77,43 76,57 67,67 C59,76 47,79 39,76" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="84dp" android:height="84dp"
+    android:viewportWidth="84" android:viewportHeight="84">
+    <group android:translateX="18" android:translateY="18">
+        <path android:fillColor="#FFCF68" android:pathData="M36,19C41,34 26,47 12,41C0,36 2,18 12,19C18,19 17,28 23,26C29,23 17,11 26,7Q34,4 36,19Z" />
+        <path android:fillColor="#ADEDA9" android:pathData="M35,11Q35,1 47,2Q46,13 35,11Z" />
     </group>
 </vector>

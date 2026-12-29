@@ -123,4 +123,13 @@
         <item quantity="one">%d game</item>
         <item quantity="other">%d games</item>
     </plurals>
+    <string name="cw_collection">Collection</string>
+    <string name="cw_hub">Hub</string>
+    <string name="cw_favorites">Favorites</string>
+    <string name="cw_like">Add to favorites</string>
+    <string name="cw_unlike">Remove from favorites</string>
+    <string name="cw_recent">Recent</string>
+    <string name="cw_session">Last session</string>
+    <string name="cw_add">Add</string>
+    <string name="cw_all">View all</string>
 </resources>

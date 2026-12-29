@@ -45,11 +45,7 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
 import org.citra.citra_emu.R
 
-/**
- * As peças da interface do Cashew Native (dev.peanuts.ui.PUi), com as mesmas medidas: cartões com raio de 20dp,
- * linhas com ladrilho de ícone, botões de 48dp, rótulos em caixa alta. As cores são lidas do tema, então as outras
- * cores do menu "Tema e cor", o Material You e o fundo preto continuam valendo.
- */
+/** Componentes do Cashew. As cores seguem o tema escolhido, inclusive Material You. */
 class Ui(val ctx: Context) {
     enum class Kind { PRIMARY, TONAL, SOFT, DANGER, QUIET }
 
@@ -130,8 +126,10 @@ class Ui(val ctx: Context) {
             setLineSpacing(dp(2).toFloat(), 1f)
         }
 
+    private val manrope by lazy { androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.manrope) }
+
     fun face(weight: Int): Typeface = if (Build.VERSION.SDK_INT >= 28) {
-        Typeface.create(Typeface.DEFAULT, weight, false)
+        Typeface.create(manrope ?: Typeface.DEFAULT, weight, false)
     } else if (weight >= 600) {
         Typeface.DEFAULT_BOLD
     } else {

@@ -20,10 +20,14 @@ import org.citra.citra_emu.HomeNavigationDirections
 import org.citra.citra_emu.R
 import org.citra.citra_emu.databinding.DialogSoftwareKeyboardBinding
 import org.citra.citra_emu.features.settings.SettingKeys
+import org.citra.citra_emu.fragments.MessageDialogFragment
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.ui.main.MainActivity
 import org.citra.citra_emu.utils.GameHelper
+import org.citra.citra_emu.utils.GpuDriverHelper
+import org.citra.citra_emu.utils.LogShare
 import org.citra.citra_emu.utils.PermissionsHandler
+import org.citra.citra_emu.viewmodel.DriverViewModel
 import org.citra.citra_emu.viewmodel.HomeViewModel
 
 /** As ações do app que não são de um jogo: pastas, CIA, arquivos do sistema, Artic Base e multijogador */
@@ -81,49 +85,71 @@ class HomeTools(private val fragment: Fragment) {
             .show()
     }
 
-    /** A página Instalar */
-    fun install(ui: Ui, box: LinearLayout) {
-        fun card(icon: Int, title: Int, text: Int, button: Int, primary: Boolean, run: () -> Unit) {
-            val c = ui.card()
-            val head = ui.row()
-            head.addView(ui.tileIcon(ui.icon(icon), 44, 12, 24))
-            head.addView(ui.heading(ui.str(title)), ui.weight(14))
-            c.addView(head, ui.fill())
-            ui.add(c, ui.small(ui.str(text)), 10)
-            ui.add(
-                c,
-                ui.button(ui.str(button), if (primary) Ui.Kind.PRIMARY else Ui.Kind.TONAL) { run() },
-                14
-            )
-            ui.add(box, c, Ui.GAP)
+    fun hub(ui: Ui, box: LinearLayout) {
+        val home = ViewModelProvider(activity)[HomeViewModel::class.java]
+        val drivers = ViewModelProvider(activity)[DriverViewModel::class.java]
+        fun folderName(path: String) = if (path.isEmpty()) {
+            ui.str(R.string.cashew_not_chosen)
+        } else {
+            path.substringAfterLast(':').ifEmpty { path }
         }
-        card(
-            R.drawable.pi_download,
-            R.string.install_game_content,
-            R.string.install_game_content_description,
-            R.string.cashew_pick_cia,
-            true
-        ) { installCia() }
-        card(
-            R.drawable.pi_folder_games,
-            R.string.cashew_games_folder,
-            R.string.cashew_games_folder_text,
-            R.string.cashew_pick_folder,
-            false
-        ) { pickGamesFolder() }
-        card(
-            R.drawable.pi_console,
-            R.string.setup_system_files,
-            R.string.setup_system_files_description,
-            R.string.cashew_open,
-            false
-        ) { systemFiles() }
-        card(
-            R.drawable.pi_globe,
-            R.string.artic_base,
-            R.string.artic_base_connect_description,
-            R.string.cashew_connect,
-            false
-        ) { articBase() }
+
+        val games = ui.Row(R.drawable.pi_folder_games, ui.str(R.string.cashew_games_folder)) { pickGamesFolder() }
+        val user = ui.Row(R.drawable.pi_folder_saves, ui.str(R.string.cashew_user_folder)) { pickUserFolder() }
+        ui.group(
+            box,
+            R.string.cashew_group_files,
+            Ui.SECTION_GAP,
+            games,
+            user,
+            ui.Row(
+                R.drawable.pi_download,
+                ui.str(R.string.install_game_content),
+                ui.str(R.string.install_game_content_description)
+            ) { installCia() },
+            ui.Row(
+                R.drawable.pi_console,
+                ui.str(R.string.setup_system_files),
+                ui.str(R.string.cashew_line_system_files)
+            ) { systemFiles() }
+        )
+
+        val custom = GpuDriverHelper.supportsCustomDriverLoading()
+        val driver = ui.Row(R.drawable.pi_driver, ui.str(R.string.gpu_driver_manager)) {
+            if (custom) {
+                fragment.findNavController().navigate(R.id.driverManagerFragment)
+            } else {
+                MessageDialogFragment.newInstance(
+                    R.string.custom_driver_not_supported,
+                    R.string.custom_driver_not_supported_description
+                ).show(fragment.childFragmentManager, MessageDialogFragment.TAG)
+            }
+        }
+        if (!custom) driver.value(ui.str(R.string.cashew_driver_system))
+        ui.group(
+            box,
+            R.string.cashew_group_connect,
+            Ui.SECTION_GAP,
+            driver,
+            ui.Row(R.drawable.pi_users, ui.str(R.string.multiplayer), ui.str(R.string.multiplayer_description)) {
+                multiplayer()
+            },
+            ui.Row(
+                R.drawable.pi_globe,
+                ui.str(R.string.artic_base_connect),
+                ui.str(R.string.artic_base_connect_description)
+            ) { articBase() }
+        )
+        ui.group(
+            box,
+            0,
+            Ui.SECTION_GAP,
+            ui.Row(R.drawable.pi_log, ui.str(R.string.share_log), ui.str(R.string.cashew_line_log)) {
+                LogShare.share(ui.ctx)
+            }
+        )
+        games.value(folderName(home.gamesDir.value))
+        user.value(folderName(home.userDir.value))
+        if (custom) driver.value(drivers.selectedDriverMetadata.value)
     }
 }

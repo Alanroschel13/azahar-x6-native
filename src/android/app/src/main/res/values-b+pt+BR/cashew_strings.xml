@@ -165,4 +165,13 @@
         <item quantity="many">%d jogos</item>
         <item quantity="other">%d jogos</item>
     </plurals>
+    <string name="cw_collection">Coleção</string>
+    <string name="cw_hub">Central</string>
+    <string name="cw_favorites">Favoritos</string>
+    <string name="cw_like">Favoritar</string>
+    <string name="cw_unlike">Remover dos favoritos</string>
+    <string name="cw_recent">Recentes</string>
+    <string name="cw_session">Última sessão</string>
+    <string name="cw_add">Adicionar</string>
+    <string name="cw_all">Ver todos</string>
 </resources>

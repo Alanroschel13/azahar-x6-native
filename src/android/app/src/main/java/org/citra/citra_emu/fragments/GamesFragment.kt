@@ -34,16 +34,12 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.transition.MaterialFadeThrough
 import info.debatty.java.stringsimilarity.Jaccard
 import info.debatty.java.stringsimilarity.JaroWinkler
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.citra.citra_emu.BuildConfig
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.NativeLibrary
@@ -51,12 +47,10 @@ import org.citra.citra_emu.R
 import org.citra.citra_emu.features.settings.model.BooleanSetting
 import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.model.IntSetting
-import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.features.updatechecker.UpdateChecker
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.ui.cashew.CoverAdapter
 import org.citra.citra_emu.ui.cashew.GameActions
-import org.citra.citra_emu.ui.cashew.GameFacts
 import org.citra.citra_emu.ui.cashew.HomeParts
 import org.citra.citra_emu.ui.cashew.HomeTools
 import org.citra.citra_emu.ui.cashew.LibraryFilter
@@ -68,10 +62,7 @@ import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.viewmodel.GamesViewModel
 import org.citra.citra_emu.viewmodel.HomeViewModel
 
-/**
- * A tela inicial do Cashew Native: Início (o último jogo na castanha, os recentes e os jogos), Biblioteca (todos os
- * jogos, com filtro, ordem e quatro visuais) e Instalar (CIA, arquivos do sistema e Artic Base).
- */
+/** Início, coleção e central compartilham a lista. Ajustes abre sua própria tela. */
 class GamesFragment : Fragment() {
     private val gamesViewModel: GamesViewModel by activityViewModels()
     private val homeViewModel: HomeViewModel by activityViewModels()
@@ -81,10 +72,9 @@ class GamesFragment : Fragment() {
     private lateinit var ui: Ui
     private lateinit var parts: HomeParts
     private lateinit var top: LinearLayout
-    private lateinit var words: FrameLayout
     private lateinit var findBar: LinearLayout
     private lateinit var findText: EditText
-    private lateinit var dock: View
+    private lateinit var dock: LinearLayout
     private lateinit var list: RecyclerView
     private lateinit var refresh: SwipeRefreshLayout
     private lateinit var covers: CoverAdapter
@@ -94,10 +84,6 @@ class GamesFragment : Fragment() {
     private var tab = HOME
     private var find = ""
     private var filter = LibraryFilter.ALL
-    private var featuredPath: String? = null
-    private var facts: GameFacts? = null
-    private var factsPath: String? = null
-    private var factsJob: Job? = null
 
     private val preferences: SharedPreferences
         get() = PreferenceManager.getDefaultSharedPreferences(CitraApplication.appContext)
@@ -123,16 +109,16 @@ class GamesFragment : Fragment() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enterTransition = MaterialFadeThrough()
+        filter = LibraryFilter.entries.getOrNull(savedInstanceState?.getInt("filter") ?: 0) ?: filter
         tab = savedInstanceState?.getInt(STATE_TAB) ?: tab
         find = savedInstanceState?.getString(STATE_FIND) ?: find
-        featuredPath = savedInstanceState?.getString(STATE_FEATURED) ?: featuredPath
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putInt("filter", filter.ordinal)
         outState.putInt(STATE_TAB, tab)
         outState.putString(STATE_FIND, find)
-        outState.putString(STATE_FEATURED, featuredPath)
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -143,13 +129,11 @@ class GamesFragment : Fragment() {
         root.setBackgroundColor(ui.bg)
 
         top = ui.column()
-        words = FrameLayout(requireContext())
         top.addView(title(), ui.fill())
-        if (!wide) top.addView(words, ui.fill())
         findBar = findBar()
         top.addView(findBar, ui.fill(6))
 
-        covers = CoverAdapter(ui, actions::isInserted, actions::play, actions::openPage)
+        covers = coverAdapter()
         list = RecyclerView(requireContext())
         list.clipToPadding = false
         list.isVerticalScrollBarEnabled = false
@@ -173,9 +157,12 @@ class GamesFragment : Fragment() {
         root.addView(page)
 
         dock = parts.dock(
-            parts.dockCell(R.drawable.pi_search, R.string.cashew_find) { openFind() },
-            parts.dockCell(R.drawable.pi_list, R.string.cashew_sort) { sortSheet() },
-            parts.dockCell(R.drawable.pi_view_covers, R.string.cashew_view) { viewSheet() }
+            parts.dockCell(R.drawable.cw_home, R.string.cashew_home) { show(HOME) },
+            parts.dockCell(R.drawable.pi_view_covers, R.string.cw_collection) { show(LIBRARY) },
+            parts.dockCell(R.drawable.pi_layers, R.string.cw_hub) { show(INSTALL) },
+            parts.dockCell(R.drawable.pi_settings, R.string.cashew_settings) {
+                findNavController().navigate(R.id.homeSettingsFragment)
+            }
         )
         val dockPlace = FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         root.addView(dock, dockPlace)
@@ -183,7 +170,8 @@ class GamesFragment : Fragment() {
         ui.insets(root) { l, t, r, b ->
             page.setPadding(l, t + ui.dp(4), r, 0)
             top.updatePadding(left = ui.gutter, right = ui.gutter)
-            list.setPadding(ui.gutter - ui.dp(6), ui.dp(4), ui.gutter - ui.dp(6), b + ui.dp(if (wide) 24 else 96))
+            list.setPadding(ui.gutter - ui.dp(6), ui.dp(4), ui.gutter - ui.dp(6), b + ui.dp(108))
+            dockPlace.width = (resources.displayMetrics.widthPixels - l - r - ui.dp(24)).coerceIn(1, ui.dp(460))
             dockPlace.bottomMargin = b + ui.dp(14)
             dock.layoutParams = dockPlace
         }
@@ -219,7 +207,6 @@ class GamesFragment : Fragment() {
         super.onResume()
         homeViewModel.setStatusBarShadeVisibility(visible = true)
         // De volta do jogo ou dos ajustes: o tempo jogado, a ordem e os valores podem ter mudado
-        factsPath = null
         render()
         checkForUpdates()
     }
@@ -233,47 +220,12 @@ class GamesFragment : Fragment() {
         row.minimumHeight = ui.dp(56)
         val badge = ui.image(androidx.core.content.ContextCompat.getDrawable(requireContext(), R.drawable.cashew_badge), 40)
         row.addView(badge)
-        val names = ui.column()
-        names.setPadding(ui.dp(12), 0, ui.dp(8), 0)
-        names.addView(ui.ellipsized(ui.title(ui.str(R.string.app_name)), 1))
-        names.addView(ui.ellipsized(ui.text(BuildConfig.VERSION_NAME, 11, ui.accent, 600), 1), ui.fill(1))
-        if (wide) {
-            row.addView(names, ui.wrap())
-            row.addView(words, ui.weight(8))
-        } else {
-            row.addView(names, ui.weight())
-        }
-        val bar = ui.row()
-        bar.background = ui.round(ui.tint, 999)
-        bar.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4))
-        // Em tela larga a barra de baixo cobriria os jogos: as ações dela ficam aqui em cima
-        val find = if (wide) {
-            listOf<Triple<Int, Int, () -> Unit>>(
-                Triple(R.drawable.pi_search, R.string.cashew_find) { openFind() },
-                Triple(R.drawable.pi_list, R.string.cashew_sort) { sortSheet() },
-                Triple(R.drawable.pi_view_covers, R.string.cashew_view) { viewSheet() }
-            )
-        } else {
-            emptyList()
-        }
-        val always = listOf<Triple<Int, Int, () -> Unit>>(
-            Triple(R.drawable.pi_users, R.string.multiplayer) { tools.multiplayer() },
-            Triple(R.drawable.pi_settings, R.string.cashew_settings) {
-                findNavController().navigate(R.id.homeSettingsFragment)
-            }
-        )
-        (find + always).forEachIndexed { i, (icon, label, run) ->
-            if (i > 0) {
-                val line = View(requireContext())
-                line.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(ui.text, 0x33))
-                bar.addView(line, LinearLayout.LayoutParams(ui.dp(1), ui.dp(28)))
-            }
-            val b = ui.iconButton(icon, label) { run() }
-            b.setImageDrawable(ui.icon(icon))
-            ui.tappable(b, 999) { run() }
-            bar.addView(b)
-        }
-        row.addView(bar)
+        row.addView(ui.ellipsized(ui.title("Cashew"), 1), ui.weight(8))
+        row.addView(ui.iconButton(R.drawable.pi_search, R.string.cashew_find) { openFind() })
+        val add = ui.iconButton(R.drawable.pi_add, R.string.cw_add) { show(INSTALL) }
+        add.setImageDrawable(ui.tinted(R.drawable.pi_add, ui.onPrimary))
+        add.background = ui.ripple(ui.round(ui.primary, 15), 15)
+        row.addView(add, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)).apply { marginStart = ui.dp(6) })
         return row
     }
 
@@ -360,6 +312,7 @@ class GamesFragment : Fragment() {
         val since = System.currentTimeMillis() - DAY_MS
         return when (filter) {
             LibraryFilter.ALL -> games
+            LibraryFilter.FAVORITES -> games.filter { actions.isFavorite(it) }
             LibraryFilter.PLAYED -> games.filter { lastPlayed(it) > since }
             LibraryFilter.ADDED -> games.filter { preferences.getLong(it.keyAddedToLibraryTime, 0L) > since }
             LibraryFilter.INSTALLED -> games.filter { it.isInstalled }
@@ -382,53 +335,41 @@ class GamesFragment : Fragment() {
         val root = view ?: return
         // As linhas são refeitas: com controle, o foco volta para onde estava
         val focused = root.findFocus()?.contentDescription?.takeIf { !root.isInTouchMode }
-        words.removeAllViews()
-        words.addView(
-            parts.words(listOf(R.string.cashew_home, R.string.cashew_library, R.string.cashew_install), tab) { show(it) },
-            FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { marginStart = if (wide) 0 else -ui.dp(14) }
-        )
+        parts.select(dock, tab)
         back.isEnabled = tab != HOME || findBar.isVisible
         val all = library()
-        dock.isVisible = !wide && all.isNotEmpty() && tab != INSTALL
         refresh.isEnabled = tab != INSTALL
 
         val box = ui.column()
         box.setPadding(ui.dp(6), 0, ui.dp(6), 0)
         var shown: List<Game> = emptyList()
         when {
-            tab == INSTALL -> tools.install(ui, box)
+            tab == INSTALL -> {
+                ui.add(box, ui.title(ui.str(R.string.cw_hub)), 12)
+                tools.hub(ui, box)
+            }
 
             all.isEmpty() -> empty(box)
 
             tab == HOME -> {
                 val recent = all.sortedByDescending { lastPlayed(it) }
-                val game = recent.firstOrNull { it.path == featuredPath } ?: recent.first()
-                loadFacts(game)
-                ui.add(
-                    box,
-                    parts.stage(
-                        game,
-                        wide,
-                        resources.configuration.screenHeightDp,
-                        facts.takeIf { factsPath == game.path }
-                    ) { resetToAuto(game) },
-                    6
-                )
-                if (recent.size > 1) {
-                    ui.add(
-                        box,
-                        parts.recents(recent, game) {
-                            featuredPath = it.path
-                            render()
-                        },
-                        14
-                    )
-                }
-                ui.add(box, parts.summary(R.string.cashew_my_games, all.size), 22)
-                shown = sorted(all)
+                val game = recent.first()
+                ui.add(box, parts.stage(game, wide, lastPlayed(game) > 0), 8)
+                val played = recent.drop(1).filter { lastPlayed(it) > 0 }
+                shown = played.ifEmpty { recent.drop(1) }.take(6)
+                val section = ui.row()
+                val title = if (played.isEmpty()) R.string.cw_collection else R.string.cw_recent
+                section.addView(ui.heading(ui.str(title)), ui.weight())
+                section.addView(ui.button(ui.str(R.string.cw_all), Ui.Kind.QUIET) { show(LIBRARY) })
+                ui.add(box, section, 16)
             }
 
             else -> {
+                val toolbar = ui.row()
+                toolbar.addView(ui.heading(ui.str(R.string.cw_collection)), ui.weight())
+                toolbar.addView(ui.iconButton(R.drawable.pi_list, R.string.cashew_sort) { sortSheet() })
+                toolbar.addView(ui.iconButton(R.drawable.pi_view_covers, R.string.cashew_view) { viewSheet() })
+                ui.add(box, toolbar, 6)
                 shown = search(sorted(filtered(all)))
                 ui.add(
                     box,
@@ -446,7 +387,7 @@ class GamesFragment : Fragment() {
         }
         box.addView(View(requireContext()), LinearLayout.LayoutParams(1, ui.dp(12)))
 
-        val look = libraryView
+        val look = if (tab == HOME) LibraryView.GRID else libraryView
         if (look == LibraryView.CAROUSEL && shown.isNotEmpty()) {
             ui.add(box, carousel(shown), 0)
             shown = emptyList()
@@ -466,12 +407,17 @@ class GamesFragment : Fragment() {
         }
     }
 
+    private fun coverAdapter() = CoverAdapter(ui, actions) { game ->
+        actions.toggleFavorite(game)
+        if (filter == LibraryFilter.FAVORITES && tab == LIBRARY) render()
+    }
+
     private fun columns(look: LibraryView): Int {
         val room = resources.configuration.screenWidthDp - 40
         val cell = when (look) {
             LibraryView.LIST -> 380
             LibraryView.COVERS -> 84
-            else -> 112
+            else -> if (wide) 164 else 140
         }
         return (room / cell).coerceAtLeast(1)
     }
@@ -485,7 +431,7 @@ class GamesFragment : Fragment() {
         strip.isNestedScrollingEnabled = false
         val side = ((resources.configuration.screenWidthDp - 40 - size) / 2).coerceAtLeast(0)
         strip.setPadding(ui.dp(side), 0, ui.dp(side), 0)
-        val adapter = CoverAdapter(ui, actions::isInserted, actions::play, actions::openPage)
+        val adapter = coverAdapter()
         strip.adapter = object : RecyclerView.Adapter<CoverAdapter.Cell>() {
             override fun getItemCount() = adapter.itemCount
             override fun getItemViewType(position: Int) = adapter.getItemViewType(position)
@@ -507,7 +453,12 @@ class GamesFragment : Fragment() {
 
     private fun empty(box: LinearLayout) {
         val card = ui.card()
-        val frame = org.citra.citra_emu.ui.cashew.CashewFrameView(requireContext())
+        val frame = android.widget.ImageView(requireContext()).apply {
+            setImageResource(R.drawable.cw_sunset)
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            drawable?.isFilterBitmap = false
+            CoverAdapter.clip(ui, this, 18)
+        }
         card.addView(frame, LinearLayout.LayoutParams(Ui.MATCH, ui.dp(120)))
         if (gamesViewModel.isReloading.value) {
             ui.add(card, ui.heading(ui.str(R.string.cashew_searching)), 16)
@@ -530,33 +481,6 @@ class GamesFragment : Fragment() {
             )
         }
         ui.add(box, card, 12)
-    }
-
-    private fun loadFacts(game: Game) {
-        if (factsPath == game.path) return
-        factsJob?.cancel()
-        val app = requireContext()
-        factsJob = viewLifecycleOwner.lifecycleScope.launch {
-            val read = withContext(Dispatchers.IO) { GameFacts.read(app, game) }
-            facts = read
-            factsPath = game.path
-            render()
-        }
-    }
-
-    private fun resetToAuto(game: Game) {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.cashew_auto_reset)
-            .setMessage(getString(R.string.cashew_auto_reset_ask, game.title))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.cashew_auto_reset) { _, _ ->
-                viewLifecycleOwner.lifecycleScope.launch {
-                    withContext(Dispatchers.IO) { SettingsFile.deletePerAppFile(GameActions.gameId(game)) }
-                    factsPath = null
-                    render()
-                }
-            }
-            .show()
     }
 
     private fun sortSheet() = Sheets.show(
@@ -671,6 +595,5 @@ class GamesFragment : Fragment() {
         const val PREF_SORT = "CashewLibrarySort"
         const val STATE_TAB = "tab"
         const val STATE_FIND = "find"
-        const val STATE_FEATURED = "featured"
     }
 }

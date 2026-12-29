@@ -81,6 +81,16 @@ class GameActions(private val fragment: Fragment) {
         pendingCompressPath = null
     }
 
+    private fun favoriteKey(game: Game) = "cashew.favorite." +
+        (if (game.titleId == 0L) game.path else gameId(game))
+
+    fun isFavorite(game: Game) = preferences.getBoolean(favoriteKey(game), false)
+
+    fun toggleFavorite(game: Game) {
+        val selected = !isFavorite(game)
+        preferences.edit { putBoolean(favoriteKey(game), selected) }
+    }
+
     // ---- Jogar ----
 
     fun play(game: Game) {

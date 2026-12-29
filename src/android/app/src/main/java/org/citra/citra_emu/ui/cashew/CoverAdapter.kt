@@ -23,12 +23,11 @@ import androidx.recyclerview.widget.RecyclerView
 import org.citra.citra_emu.R
 import org.citra.citra_emu.model.Game
 
-/** Os jogos em capas (com ou sem nome) ou em linhas, com o toque do Cashew Native: toque joga, segurar abre a página */
+/** Os jogos em capas (com ou sem nome) ou em linhas, toque abre a página, segurar inicia o jogo */
 class CoverAdapter(
     private val ui: Ui,
-    private val isInserted: (Game) -> Boolean,
-    private val onPlay: (Game) -> Unit,
-    private val onPage: (Game) -> Unit
+    private val actions: GameActions,
+    private val onFavorite: (Game) -> Unit
 ) : ListAdapter<Game, CoverAdapter.Cell>(Diff) {
     var view = LibraryView.GRID
         set(value) {
@@ -53,9 +52,9 @@ class CoverAdapter(
     override fun onBindViewHolder(holder: Cell, position: Int) = holder.bind(getItem(position))
 
     private fun touch(v: View, game: Game) {
-        v.setOnClickListener { onPlay(game) }
+        v.setOnClickListener { actions.openPage(game) }
         v.setOnLongClickListener {
-            onPage(game)
+            actions.play(game)
             true
         }
     }
@@ -69,6 +68,21 @@ class CoverAdapter(
         private val name: TextView? =
             if (named) ui.ellipsized(ui.text("", 14, ui.text, 600), 2) else null
         private val frame = FrameLayout(ui.ctx)
+        private val favorite = ImageView(ui.ctx).apply {
+            val inset = ui.dp(13)
+            setPadding(inset, inset, inset, inset)
+            ui.tappable(this, 24) {}
+            ui.role(this, "android.widget.Button")
+        }
+        private val time = if (named) ui.small("") else null
+
+        private fun updateFavorite(game: Game) {
+            val selected = actions.isFavorite(game)
+            favorite.isSelected = selected
+            favorite.contentDescription = ui.str(if (selected) R.string.cw_unlike else R.string.cw_like) +
+                " · " + GameActions.title(game)
+            favorite.setImageResource(if (selected) R.drawable.cw_liked else R.drawable.cw_heart)
+        }
 
         init {
             val p = ui.dp(4)
@@ -81,6 +95,10 @@ class CoverAdapter(
                 FrameLayout.LayoutParams(ui.dp(26), ui.dp(26), Gravity.TOP or Gravity.END).apply {
                     setMargins(0, ui.dp(6), ui.dp(6), 0)
                 }
+            )
+            frame.addView(
+                favorite,
+                FrameLayout.LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP or Gravity.START)
             )
             val ring = StateListDrawable()
             ring.addState(
@@ -105,6 +123,7 @@ class CoverAdapter(
                 lp.setMargins(p, p, p, 0)
                 col.addView(it, lp)
             }
+            time?.let { col.addView(it, ui.fill(2).apply { marginStart = p }) }
             val side = ui.dp(2)
             col.layoutParams = RecyclerView.LayoutParams(Ui.MATCH, Ui.WRAP).apply {
                 setMargins(side, 0, side, ui.dp(if (named) 16 else 4))
@@ -114,7 +133,16 @@ class CoverAdapter(
         override fun bind(game: Game) {
             showCover(ui, art, game)
             name?.text = GameActions.title(game)
-            mark.visibility = if (isInserted(game)) View.VISIBLE else View.GONE
+            time?.apply {
+                text = GameActions.playTime(game)
+                visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+            }
+            updateFavorite(game)
+            favorite.setOnClickListener {
+                onFavorite(game)
+                updateFavorite(game)
+            }
+            mark.visibility = if (actions.isInserted(game)) View.VISIBLE else View.GONE
             frame.contentDescription = describe(game)
             touch(frame, game)
         }
@@ -157,7 +185,7 @@ class CoverAdapter(
             time.text = played
             time.visibility = if (played == null) View.GONE else View.VISIBLE
             clock.visibility = time.visibility
-            mark.visibility = if (isInserted(game)) View.VISIBLE else View.GONE
+            mark.visibility = if (actions.isInserted(game)) View.VISIBLE else View.GONE
             itemView.contentDescription = describe(game)
             touch(itemView, game)
         }
@@ -224,6 +252,7 @@ enum class LibrarySort(val key: String, val label: Int, val icon: Int) {
 
 enum class LibraryFilter(val label: Int) {
     ALL(R.string.cashew_filter_all),
+    FAVORITES(R.string.cw_favorites),
     PLAYED(R.string.cashew_filter_played),
     ADDED(R.string.cashew_filter_added),
     INSTALLED(R.string.cashew_filter_installed)

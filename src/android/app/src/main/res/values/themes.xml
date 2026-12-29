@@ -39,6 +39,8 @@
     </style>
 
     <style name="Theme.Citra.Cashew" parent="Theme.Citra">
+        <item name="android:fontFamily">@font/manrope</item>
+        <item name="fontFamily">@font/manrope</item>
         <!-- Cashew 3DS -->
         <item name="colorPrimary">@color/citra_primary_cashew</item>
         <item name="colorOnPrimary">@color/citra_onPrimary_cashew</item>
@@ -62,13 +64,13 @@
         <item name="colorOnSurfaceInverse">@color/citra_inverseOnSurface_cashew</item>
         <item name="colorSurfaceInverse">@color/citra_inverseSurface_cashew</item>
         <item name="colorPrimaryInverse">@color/citra_inversePrimary_cashew</item>
-        <item name="colorSurfaceContainerLowest">#FF101231</item>
-        <item name="colorSurfaceContainerLow">#FF1B1D46</item>
-        <item name="colorSurfaceContainer">#FF212453</item>
-        <item name="colorSurfaceContainerHigh">#FF2C3068</item>
-        <item name="colorSurfaceContainerHighest">#FF363A78</item>
-        <item name="colorSurfaceBright">#FF2C3068</item>
-        <item name="colorSurfaceDim">#FF15173A</item>
+        <item name="colorSurfaceContainerLowest">#FF100F16</item>
+        <item name="colorSurfaceContainerLow">#FF1B1926</item>
+        <item name="colorSurfaceContainer">#FF24222F</item>
+        <item name="colorSurfaceContainerHigh">#FF2C293B</item>
+        <item name="colorSurfaceContainerHighest">#FF393544</item>
+        <item name="colorSurfaceBright">#FF2C293B</item>
+        <item name="colorSurfaceDim">#FF13121B</item>
     </style>
 
     <style name="Theme.Citra.Blue" parent="Theme.Citra">

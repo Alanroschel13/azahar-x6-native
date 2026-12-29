@@ -120,7 +120,7 @@ class GameMenu @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         header.addView(if (page == null) gameHeader() else pageHeader(page.title))
         list.removeAllViews()
         (page?.build ?: home)().forEach { e ->
-            if (e == null) list.addView(hairline()) else list.addView(row(e), ui.fill(2))
+            if (e == null) list.addView(hairline()) else list.addView(row(e), ui.fill(6))
         }
         if (at != null) list.getChildAt(at.coerceAtMost(list.childCount - 1))?.requestFocus()
     }
@@ -153,7 +153,7 @@ class GameMenu @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
 
     private fun pageHeader(name: CharSequence): View {
         val row = ui.row()
-        row.minimumHeight = ui.dp(48)
+        row.minimumHeight = ui.dp(54)
         row.addView(ui.iconButton(R.drawable.ic_cw_back, R.string.back) { back() })
         row.addView(ui.ellipsized(ui.text(name, 18, ui.text, 700), 1), ui.weight(8))
         return row
@@ -161,7 +161,7 @@ class GameMenu @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
 
     private fun row(e: Entry): View {
         val row = ui.row()
-        row.minimumHeight = ui.dp(48)
+        row.minimumHeight = ui.dp(54)
         row.setPadding(ui.dp(8), ui.dp(6), ui.dp(8), ui.dp(6))
         if (e.icon != 0) row.addView(ui.tileIcon(ui.icon(e.icon), 32, 10, 20))
         val col = ui.column()
@@ -184,8 +184,8 @@ class GameMenu @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
 
             e.page -> row.addView(ui.image(ui.tinted(R.drawable.ic_cw_chevron, ui.text2), 18))
         }
-        val fill = ui.round(if (e.radio && e.checked == true) ui.card else Color.TRANSPARENT, 12)
-        ui.tappable(row, 12, fill) {
+        val fill = ui.round(if (e.radio && e.checked == true) ui.stroke else ui.card, 16)
+        ui.tappable(row, 16, fill) {
             e.run()
             if (isShown) reload()
         }
@@ -208,7 +208,7 @@ class GameMenu @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         foot.removeAllViews()
         if (!asking) {
             val row = ui.row()
-            row.minimumHeight = ui.dp(48)
+            row.minimumHeight = ui.dp(54)
             row.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4))
             row.addView(ui.tileIcon(ui.tinted(R.drawable.ic_cw_close, ui.danger), 32, 10, 18))
             row.addView(ui.text(ui.str(R.string.emulation_close_game), 15, ui.danger, 500), ui.weight(12))

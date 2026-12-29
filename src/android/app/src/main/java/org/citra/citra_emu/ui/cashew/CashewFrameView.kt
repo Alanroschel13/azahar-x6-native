@@ -20,17 +20,31 @@ import android.view.View
 import com.google.android.material.R as MaterialR
 import com.google.android.material.color.MaterialColors
 
-/**
- * Cashew 3DS: a capa do jogo vista pela silhueta da castanha, com a borda indo do coral à manga.
- * Mesma forma do Cashew Native (PeanutArt / CashewFrame), em unidades de 108. A tela de carregamento desenha só a
- * parte da borda que já foi feita ([progress]). Sem capa, a castanha é preenchida com as duas cores.
- */
+/** A borda da castanha acompanha o progresso de carregamento do jogo. */
 class CashewFrameView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyle: Int = 0
 ) : View(context, attrs, defStyle) {
-    private val unit = wide(nut())
+    private val unit = Path().apply {
+        moveTo(36f, 19f)
+        cubicTo(41f, 34f, 26f, 47f, 12f, 41f)
+        cubicTo(0f, 36f, 2f, 18f, 12f, 19f)
+        cubicTo(18f, 19f, 17f, 28f, 23f, 26f)
+        cubicTo(29f, 23f, 17f, 11f, 26f, 7f)
+        quadTo(34f, 4f, 36f, 19f)
+        close()
+    }
+    private val sprout = Path().apply {
+        moveTo(35f, 11f)
+        quadTo(35f, 1f, 47f, 2f)
+        quadTo(46f, 13f, 35f, 11f)
+        close()
+    }
+    private val leaf = Path()
+    private val green = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = MaterialColors.getColor(this@CashewFrameView, MaterialR.attr.colorTertiary)
+    }
     private val shape = Path()
     private val done = Path()
     private val length = PathMeasure()
@@ -70,13 +84,14 @@ class CashewFrameView @JvmOverloads constructor(
     private fun fit(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
         val room = edge.strokeWidth
-        unit.computeBounds(box, true)
+        box.set(0f, 0f, 48f, 48f)
         val s = minOf((w - 2 * room) / box.width(), (h - 2 * room) / box.height())
         m.setTranslate(-box.centerX(), -box.centerY())
         m.postScale(s, s)
         m.postTranslate(w / 2f, h / 2f)
         shape.reset()
         unit.transform(m, shape)
+        sprout.transform(m, leaf)
         length.setPath(shape, false)
         shape.computeBounds(box, true)
         val colours =
@@ -96,6 +111,7 @@ class CashewFrameView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
+        canvas.drawPath(leaf, green)
         canvas.drawPath(shape, fill)
         edge.alpha = 60
         canvas.drawPath(shape, edge)
@@ -106,33 +122,6 @@ class CashewFrameView @JvmOverloads constructor(
             done.rewind()
             length.getSegment(0f, length.length * progress, done, true)
             canvas.drawPath(done, edge)
-        }
-    }
-
-    companion object {
-        /** A castanha do Cashew Native, em 108 unidades */
-        fun nut(): Path = Path().apply {
-            moveTo(70f, 20f)
-            cubicTo(86f, 30f, 90f, 55f, 76f, 73f)
-            cubicTo(64f, 89f, 42f, 93f, 30f, 83f)
-            cubicTo(21f, 75f, 25f, 63f, 36f, 62f)
-            cubicTo(49f, 61f, 56f, 54f, 55f, 43f)
-            cubicTo(54f, 33f, 50f, 28f, 53f, 22f)
-            cubicTo(56f, 16f, 64f, 16f, 70f, 20f)
-            close()
-        }
-
-        /** A castanha bem mais grossa, com a curva mantida: espaço para reconhecer a capa */
-        private fun wide(nut: Path): Path {
-            val p = Paint().apply {
-                style = Paint.Style.FILL_AND_STROKE
-                strokeJoin = Paint.Join.ROUND
-                strokeWidth = 22f
-            }
-            val out = Path()
-            p.getFillPath(nut, out)
-            out.op(nut, Path.Op.UNION)
-            return out
         }
     }
 }
