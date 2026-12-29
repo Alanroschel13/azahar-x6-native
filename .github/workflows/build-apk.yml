@@ -29,12 +29,12 @@ jobs:
       CCACHE_SLOPPINESS: time_macros
       KEYDIR: /home/runner/x6-key
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           submodules: recursive
 
       - name: Cache de compilação
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.gradle/caches
@@ -44,7 +44,7 @@ jobs:
           restore-keys: x6-android-
 
       - name: Chave de assinatura (cache)
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: /home/runner/x6-key
           key: azahar-x6-keystore-v1
@@ -63,8 +63,8 @@ jobs:
         run: |
           mkdir -p "$KEYDIR"
           if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$KEYDIR/secret.jks"
-            echo "ANDROID_KEYSTORE_FILE=$KEYDIR/secret.jks" >> "$GITHUB_ENV"
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/secret.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/secret.jks" >> "$GITHUB_ENV"
             echo "ANDROID_KEYSTORE_PASS=$KS_PASS" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_ALIAS=$KS_ALIAS" >> "$GITHUB_ENV"
             echo "chave do secret"
@@ -92,12 +92,14 @@ jobs:
       - name: Achar o APK
         id: apk
         run: |
-          f=$(find src/android/app/build/outputs/apk -name '*.apk' | head -1)
+          f=$(ls src/android/app/build/outputs/apk/vanilla/release/*.apk | head -1)
+          test -f "$f"
           cp "$f" AzaharX6.apk
           ls -l AzaharX6.apk; sha256sum AzaharX6.apk
-          apksigner verify --print-certs AzaharX6.apk | grep -i "SHA-256" || true
+          apksigner verify --print-certs AzaharX6.apk | tee certs.txt
+          if grep -q "CN=Android Debug" certs.txt; then echo "APK com a chave de debug: abortando"; exit 1; fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: AzaharX6-build-${{ github.run_number }}
           path: AzaharX6.apk

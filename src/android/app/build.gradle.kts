@@ -179,7 +179,7 @@ android {
         register("googlePlay") {
             dimension = "version"
             versionNameSuffix = "-googleplay"
-            applicationId = "io.github.lime3ds.android"
+            applicationId = "com.x6native.azahar.play" // Azahar X6: pacote próprio
         }
     }
 
