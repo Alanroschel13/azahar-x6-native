@@ -567,7 +567,11 @@ struct Values {
     Setting<bool> dump_command_buffers{false, Keys::dump_command_buffers};
     SwitchableSetting<bool> spirv_shader_gen{true, Keys::spirv_shader_gen};
     SwitchableSetting<bool> disable_spirv_optimizer{true, Keys::disable_spirv_optimizer};
+#ifdef ANDROID // Azahar X6: compila shaders em várias threads (menos travadas na Mali)
+    SwitchableSetting<bool> async_shader_compilation{true, Keys::async_shader_compilation};
+#else
     SwitchableSetting<bool> async_shader_compilation{false, Keys::async_shader_compilation};
+#endif
     SwitchableSetting<bool> async_presentation{true, Keys::async_presentation};
     SwitchableSetting<bool> use_hw_shader{true, Keys::use_hw_shader};
     SwitchableSetting<bool> use_disk_shader_cache{true, Keys::use_disk_shader_cache};
@@ -575,7 +579,11 @@ struct Values {
                                                           Keys::use_limit_frames_ahead_of_gpu};
     SwitchableSetting<bool> use_skip_duplicate_frames{false, Keys::use_skip_duplicate_frames};
     SwitchableSetting<bool> shaders_accurate_mul{true, Keys::shaders_accurate_mul};
+#ifdef ANDROID // Azahar X6: 32 bits nos shaders; fp16 quebra a iluminação no driver da Arm
+    SwitchableSetting<bool> shaders_fast_precision{false, Keys::shaders_fast_precision};
+#else
     SwitchableSetting<bool> shaders_fast_precision{true, Keys::shaders_fast_precision};
+#endif
 #ifdef ANDROID // TODO: Fuck this -OS
     SwitchableSetting<bool> use_vsync{false, Keys::use_vsync};
 #else
@@ -584,7 +592,11 @@ struct Values {
     SwitchableSetting<bool> use_display_refresh_rate_detection{
         true, Keys::use_display_refresh_rate_detection};
     Setting<bool> use_shader_jit{true, Keys::use_shader_jit};
+#ifdef ANDROID // Azahar X6: 3x (1200x720) por padrão no POCO X6 Pro
+    SwitchableSetting<u32, true> resolution_factor{3, 0, 18, Keys::resolution_factor};
+#else
     SwitchableSetting<u32, true> resolution_factor{1, 0, 18, Keys::resolution_factor};
+#endif
     SwitchableSetting<AntiAliasingMethod> antialiasing{AntiAliasingMethod::None, "antialiasing"};
     SwitchableSetting<bool> use_integer_scaling{false, Keys::use_integer_scaling};
     SwitchableSetting<double, true> frame_limit{100, 0, 1000, Keys::frame_limit};

@@ -1,0 +1,112 @@
+# Azahar X6 Native: compila o APK no GitHub Actions e publica o release build-<n> com AzaharX6.apk.
+# Assinatura: a mesma chave em todos os builds, para atualizar por cima sem desinstalar.
+#   - melhor: secret ANDROID_KEYSTORE_B64 (base64 de um keystore) + ANDROID_KEYSTORE_PASS + ANDROID_KEY_ALIAS;
+#   - sem o secret, a chave é gerada uma vez e guardada no cache do Actions
+#     (o cache some após 7 dias sem uso: aí é preciso desinstalar e instalar de novo).
+# O keystore nunca vai para o repositório.
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', '.claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_SLOPPINESS: time_macros
+      KEYDIR: /home/runner/x6-key
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Cache de compilação
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ${{ env.CCACHE_DIR }}
+          key: x6-android-${{ github.sha }}
+          restore-keys: x6-android-
+
+      - name: Chave de assinatura (cache)
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/x6-key
+          key: azahar-x6-keystore-v1
+
+      - name: Ferramentas
+        run: |
+          sudo apt-get update -y -q
+          sudo apt-get install -y -q ccache apksigner
+          echo "y" | ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager "cmake;3.30.3" > /dev/null
+
+      - name: Preparar a chave
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          mkdir -p "$KEYDIR"
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$KEYDIR/secret.jks"
+            echo "ANDROID_KEYSTORE_FILE=$KEYDIR/secret.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASS=$KS_PASS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$KS_ALIAS" >> "$GITHUB_ENV"
+            echo "chave do secret"
+          else
+            if [ ! -f "$KEYDIR/x6.jks" ]; then
+              keytool -genkeypair -keystore "$KEYDIR/x6.jks" -storepass android -keypass android \
+                -alias x6 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Azahar X6" -noprompt
+              echo "chave nova gerada"
+            fi
+            echo "ANDROID_KEYSTORE_FILE=$KEYDIR/x6.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASS=android" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=x6" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        working-directory: src/android
+        env:
+          GIT_TAG_NAME: x6-build-${{ github.run_number }}
+        run: |
+          export NDK_CCACHE=$(which ccache)
+          chmod +x ./gradlew
+          JAVA_HOME=$JAVA_HOME_17_X64 ./gradlew --no-daemon assembleVanillaRelease
+          ccache -s
+
+      - name: Achar o APK
+        id: apk
+        run: |
+          f=$(find src/android/app/build/outputs/apk -name '*.apk' | head -1)
+          cp "$f" AzaharX6.apk
+          ls -l AzaharX6.apk; sha256sum AzaharX6.apk
+          apksigner verify --print-certs AzaharX6.apk | grep -i "SHA-256" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AzaharX6-build-${{ github.run_number }}
+          path: AzaharX6.apk
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" AzaharX6.apk \
+            --title "Azahar X6 build ${{ github.run_number }}" \
+            --notes "Build automático do commit ${{ github.sha }}. Teste no POCO X6 Pro (Mali-G615 MC6). Veja docs/ESTADO_ATUAL.md para as mudanças e como reverter cada uma." \
+            --latest
