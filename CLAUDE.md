@@ -1,6 +1,6 @@
-# Azahar X6 Native: notas para o Claude
+# Cashew 3DS: notas para o Claude
 
-Fork pessoal do **Azahar** (emulador de 3DS, sucessor do Citra / Lime3DS), ajustado para o **POCO X6 Pro** do usuário:
+**Cashew 3DS**: emulador de 3DS com identidade própria, fork do **Azahar** (sucessor do Citra / Lime3DS), ajustado para o **POCO X6 Pro** do usuário:
 Dimensity 8300 Ultra (MT6897), Mali-G615 MC6, HyperOS / Android 16, driver da Arm r44p1, 12 GB de RAM.
 O usuário escreve em **português do Brasil**: responda em português.
 
@@ -12,7 +12,8 @@ Projeto irmão com as lições de Mali: `Alanroschel13/x6-native` (`docs/LICOES_
 
 ## Base
 - Importado do `azahar-emu/azahar` commit `bfb6fce` (2026-12-29), num commit único. Licença GPL-2.0-or-later:
-  mantenha `license.txt`, os créditos e o aviso de que é um fork modificado.
+  mantenha `license.txt`, os cabeçalhos de copyright dos arquivos e o crédito ao Azahar no Sobre (Colaboradores).
+  A marca visível (nome, ícone, cores, links) é do Cashew 3DS; o crédito ao projeto original não sai.
 - Stack: C++ (`src/core`, `src/video_core`, `src/audio_core`), CPU ARM11 pelo dynarmic, GPU PICA200 em Vulkan / OpenGL ES;
   app Android em **Kotlin com Gradle** (`src/android`), código nativo pelo CMake do NDK.
 - As dependências são submódulos (`externals/`). O checkout precisa de `submodules: recursive`.
@@ -21,12 +22,13 @@ Projeto irmão com as lições de Mali: `Alanroschel13/x6-native` (`docs/LICOES_
 - Os builds rodam no GitHub Actions (`.github/workflows/build-apk.yml`). Um push na main dispara o build sozinho.
   Mudanças só em `.md`, `docs/` e `.claude/` não disparam. À mão:
   `gh api -X POST repos/Alanroschel13/azahar-x6-native/actions/workflows/build-apk.yml/dispatches -f ref=main`
-- O release sai como `build-<n>`, com o arquivo `AzaharX6.apk`. Confira por REST:
+- O release sai como `build-<n>`, com o arquivo `Cashew3DS.apk`. Confira por REST:
   `gh api repos/Alanroschel13/azahar-x6-native/releases/tags/build-<n>`. GraphQL não funciona nas sessões do Claude Code.
 - Push: `git -c push.negotiate=true push`. O aviso "push negotiation failed" é inofensivo.
 - Nunca faça commit de keystore. A assinatura usa o cache do Actions, ou os secrets
   `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASS` e `ANDROID_KEY_ALIAS`.
-- O pacote é `com.x6native.azahar` e o nome é "Azahar X6". **Não mude o pacote**: o usuário perderia o setup e os saves.
+- O pacote é `com.x6native.cashew3ds` e o nome é "Cashew 3DS". **Não mude o pacote**: o usuário perderia o setup e os saves.
+- Identidade: castanha de caju; tema padrão "Cashew" (primária #8E4E14 / #FFB77C no escuro, fundo do ícone #2B1B12).
 
 ## Regras
 - Uma mudança por build, sempre reversível pelo menu de configurações. Meça antes e depois.

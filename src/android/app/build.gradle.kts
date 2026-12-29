@@ -21,7 +21,7 @@ plugins {
  * next 680 years.
  */
 val autoVersion = (((System.currentTimeMillis() / 1000) - 1451606400) / 10).toInt()
-val abiFilter = listOf("arm64-v8a") // Azahar X6: só o POCO X6 Pro (arm64)
+val abiFilter = listOf("arm64-v8a") // Cashew 3DS: só o POCO X6 Pro (arm64)
 
 val downloadedJniLibsPath = "${layout.buildDirectory.get().asFile.path}/downloadedJniLibs"
 
@@ -61,8 +61,8 @@ android {
     }
 
     defaultConfig {
-        // Azahar X6: pacote próprio, instala ao lado do Azahar oficial. Não mudar: o usuário perderia o setup.
-        applicationId = "com.x6native.azahar"
+        // Cashew 3DS: pacote próprio. Não mudar: o usuário perderia o setup.
+        applicationId = "com.x6native.cashew3ds"
         minSdk = 29
         targetSdk = 37
         versionCode = autoVersion
@@ -179,7 +179,7 @@ android {
         register("googlePlay") {
             dimension = "version"
             versionNameSuffix = "-googleplay"
-            applicationId = "com.x6native.azahar.play" // Azahar X6: pacote próprio
+            applicationId = "com.x6native.cashew3ds.play" // Cashew 3DS: pacote próprio
         }
     }
 

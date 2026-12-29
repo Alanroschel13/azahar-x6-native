@@ -28,6 +28,7 @@ object ThemeUtil {
     private fun getSelectedStaticThemeColor(): Int {
         val themeIndex = preferences.getInt(CitraSettings.PREF_STATIC_THEME_COLOR, 0)
         val themes = arrayOf(
+            R.style.Theme_Citra_Cashew,
             R.style.Theme_Citra_Blue,
             R.style.Theme_Citra_Cyan,
             R.style.Theme_Citra_Red,

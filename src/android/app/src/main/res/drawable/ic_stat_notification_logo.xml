@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cashew 3DS: castanha de caju (vetor original do projeto) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:pathData="M346.6,287.9 A100,100 0 1,1 224.1,165.4"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="112"
+        android:strokeAlpha="1"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M276.6,293.9 A66,66 0 1,0 408.6,293.9 A66,66 0 1,0 276.6,293.9 Z"
+        android:fillColor="#FFFFFF" />
+</vector>

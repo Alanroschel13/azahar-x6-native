@@ -1,6 +1,16 @@
 # Estado atual (2026-12-29)
 
-## build-1: base do fork
+## build-4: nova identidade, Cashew 3DS
+- Nome **Cashew 3DS**, pacote `com.x6native.cashew3ds` (o anterior nunca chegou a ser instalado).
+- Ícone novo em vetor (castanha de caju sobre fundo café), também no ícone monocromático e na notificação.
+- Tema **Cashew** como padrão (claro e escuro); os temas antigos continuam em Configurações → Tema.
+- "Azahar" trocado por "Cashew 3DS" nos textos do app em todos os idiomas.
+- Site, código e suporte apontam para este repositório; o aviso de atualização do Azahar oficial foi desligado.
+- Mantido por exigência da GPL: `license.txt`, cabeçalhos de copyright e o crédito ao Azahar em Sobre → Colaboradores.
+  Os links de ajuda (como extrair jogos, pasta de dados) ainda vão para a wiki do Azahar, até termos a nossa.
+- Próximo passo de UI/UX: redesenho da tela inicial e da lista de jogos, depois de o usuário ver esta identidade no celular.
+
+## build-1 a build-3: base do fork (Azahar X6)
 - Azahar `bfb6fce` importado sem mudanças no núcleo.
 - Pacote próprio `com.x6native.azahar`, nome "Azahar X6": instala ao lado do Azahar oficial.
 - Só arm64 (o x86_64 saiu do APK).

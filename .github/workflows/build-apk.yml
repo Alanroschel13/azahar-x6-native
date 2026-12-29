@@ -1,4 +1,4 @@
-# Azahar X6 Native: compila o APK no GitHub Actions e publica o release build-<n> com AzaharX6.apk.
+# Cashew 3DS: compila o APK no GitHub Actions e publica o release build-<n> com Cashew3DS.apk.
 # Assinatura: a mesma chave em todos os builds, para atualizar por cima sem desinstalar.
 #   - melhor: secret ANDROID_KEYSTORE_B64 (base64 de um keystore) + ANDROID_KEYSTORE_PASS + ANDROID_KEY_ALIAS;
 #   - sem o secret, a chave é gerada uma vez e guardada no cache do Actions
@@ -71,7 +71,7 @@ jobs:
           else
             if [ ! -f "$KEYDIR/x6.jks" ]; then
               keytool -genkeypair -keystore "$KEYDIR/x6.jks" -storepass android -keypass android \
-                -alias x6 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Azahar X6" -noprompt
+                -alias x6 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Cashew 3DS" -noprompt
               echo "chave nova gerada"
             fi
             echo "ANDROID_KEYSTORE_FILE=$KEYDIR/x6.jks" >> "$GITHUB_ENV"
@@ -82,7 +82,7 @@ jobs:
       - name: Build
         working-directory: src/android
         env:
-          GIT_TAG_NAME: x6-build-${{ github.run_number }}
+          GIT_TAG_NAME: cashew-build-${{ github.run_number }}
         run: |
           export NDK_CCACHE=$(which ccache)
           chmod +x ./gradlew
@@ -94,21 +94,21 @@ jobs:
         run: |
           f=$(ls src/android/app/build/outputs/apk/vanilla/release/*.apk | head -1)
           test -f "$f"
-          cp "$f" AzaharX6.apk
-          ls -l AzaharX6.apk; sha256sum AzaharX6.apk
-          apksigner verify --print-certs AzaharX6.apk | tee certs.txt
+          cp "$f" Cashew3DS.apk
+          ls -l Cashew3DS.apk; sha256sum Cashew3DS.apk
+          apksigner verify --print-certs Cashew3DS.apk | tee certs.txt
           if grep -q "CN=Android Debug" certs.txt; then echo "APK com a chave de debug: abortando"; exit 1; fi
 
       - uses: actions/upload-artifact@v7
         with:
-          name: AzaharX6-build-${{ github.run_number }}
-          path: AzaharX6.apk
+          name: Cashew3DS-build-${{ github.run_number }}
+          path: Cashew3DS.apk
 
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" AzaharX6.apk \
-            --title "Azahar X6 build ${{ github.run_number }}" \
+          gh release create "build-${{ github.run_number }}" Cashew3DS.apk \
+            --title "Cashew 3DS build ${{ github.run_number }}" \
             --notes "Build automático do commit ${{ github.sha }}. Teste no POCO X6 Pro (Mali-G615 MC6). Veja docs/ESTADO_ATUAL.md para as mudanças e como reverter cada uma." \
             --latest

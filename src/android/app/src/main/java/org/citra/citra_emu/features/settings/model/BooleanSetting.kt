@@ -92,7 +92,7 @@ enum class BooleanSetting(
     SHADERS_FAST_PRECISION(
         SettingKeys.shaders_fast_precision(),
         CitraSettings.SECTION_RENDERER,
-        false // Azahar X6: 32 bits no driver da Arm
+        false // Cashew 3DS: 32 bits no driver da Arm
     ),
     DISK_SHADER_CACHE(SettingKeys.use_disk_shader_cache(), CitraSettings.SECTION_RENDERER, true),
     DUMP_TEXTURES(SettingKeys.dump_textures(), CitraSettings.SECTION_UTILITY, false),
@@ -161,7 +161,7 @@ enum class BooleanSetting(
         CitraSettings.SECTION_RENDERER,
         false
     ),
-    CHECK_FOR_UPDATES(SettingKeys.check_for_update_on_start(), CitraSettings.SECTION_MISC, true);
+    CHECK_FOR_UPDATES(SettingKeys.check_for_update_on_start(), CitraSettings.SECTION_MISC, false);
 
     override fun valueFromString(string: String): Boolean? = when (string.trim().lowercase()) {
         "1", "true" -> true
