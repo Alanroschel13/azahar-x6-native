@@ -13,11 +13,14 @@
 #include "core/arm/dynarmic/arm_exclusive_monitor.h"
 #include "core/arm/dynarmic/arm_tick_counts.h"
 #include "core/arm/exception_handler.h"
+#include "core/cashew_recomp/recomp.h"
 #include "core/core.h"
 #include "core/core_timing.h"
 #ifdef ENABLE_GDBSTUB
 #include "core/gdbstub/gdbstub.h"
 #endif
+#include "core/hle/kernel/kernel.h"
+#include "core/hle/kernel/process.h"
 #include "core/hle/kernel/svc.h"
 #include "core/memory.h"
 
@@ -194,6 +197,16 @@ void ARM_Dynarmic::Run() {
     MICROPROFILE_SCOPE(ARM_Jit);
     if (break_flag) [[unlikely]] {
         return;
+    }
+
+    // Cashew 3DS, recompilador etapa 2: o código do jogo é traduzido para ARM64 antes de ele chegar lá
+    if (GetID() == 0 && CashewRecomp::PrecompilePending()) [[unlikely]] {
+        const auto process = system.Kernel().GetCurrentProcess();
+        if (process && process->codeset) {
+            CashewRecomp::PrecompileSlice(process->codeset->program_id, 2000, [this](u32 pc, bool thumb) {
+                return jit->PrecompileBlock(pc, thumb);
+            });
+        }
     }
 
     jit->Run();

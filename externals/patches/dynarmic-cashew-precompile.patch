@@ -1,0 +1,113 @@
+diff --git a/src/dynarmic/backend/arm64/a32_interface.cpp b/src/dynarmic/backend/arm64/a32_interface.cpp
+index 6b38c41..2e2378a 100644
+--- a/src/dynarmic/backend/arm64/a32_interface.cpp
++++ b/src/dynarmic/backend/arm64/a32_interface.cpp
+@@ -118,6 +118,17 @@ struct Jit::Impl final {
+         current_state.SetFpscr(value);
+     }
+ 
++    bool PrecompileBlock(std::uint32_t pc, bool thumb) {
++        // Keeps half of the code cache free: the JIT clears the whole cache when it runs out
++        if (current_address_space.RemainingCodeSize() < conf.code_cache_size / 2) {
++            return false;
++        }
++        // Low bits of the upper descriptor: T (bit 0), E (bit 1), IT state (bits 8-15); FPSCR mode above bit 16
++        const u32 upper = (current_state.upper_location_descriptor & 0xFFFF0002) | (thumb ? 1 : 0);
++        current_address_space.GetOrEmit(IR::LocationDescriptor{(thumb ? pc & ~1u : pc & ~3u) | (static_cast<u64>(upper) << 32)});
++        return true;
++    }
++
+     void ClearExclusiveState() {
+         current_state.exclusive_state = false;
+     }
+@@ -232,6 +243,10 @@ void Jit::ClearExclusiveState() {
+     impl->ClearExclusiveState();
+ }
+ 
++bool Jit::PrecompileBlock(std::uint32_t pc, bool thumb) {
++    return impl->PrecompileBlock(pc, thumb);
++}
++
+ void Jit::DumpDisassembly() const {
+     impl->DumpDisassembly();
+ }
+diff --git a/src/dynarmic/backend/arm64/address_space.h b/src/dynarmic/backend/arm64/address_space.h
+index 835566b..5055db2 100644
+--- a/src/dynarmic/backend/arm64/address_space.h
++++ b/src/dynarmic/backend/arm64/address_space.h
+@@ -45,6 +45,9 @@ public:
+ 
+     void DumpDisassembly() const;
+ 
++    /// Cashew 3DS: free bytes left in the code cache (used by Jit::PrecompileBlock)
++    size_t RemainingCodeSize() { return GetRemainingSize(); }
++
+ protected:
+     virtual EmitConfig GetEmitConfig() = 0;
+     virtual void RegisterNewBasicBlock(const IR::Block& block, const EmittedBlockInfo& block_info) = 0;
+diff --git a/src/dynarmic/backend/riscv64/a32_interface.cpp b/src/dynarmic/backend/riscv64/a32_interface.cpp
+index dac4d2d..315274b 100644
+--- a/src/dynarmic/backend/riscv64/a32_interface.cpp
++++ b/src/dynarmic/backend/riscv64/a32_interface.cpp
+@@ -210,6 +210,10 @@ void Jit::ClearExclusiveState() {
+     impl->ClearExclusiveState();
+ }
+ 
++bool Jit::PrecompileBlock(std::uint32_t, bool) {
++    return false;
++}
++
+ void Jit::DumpDisassembly() const {
+     impl->DumpDisassembly();
+ }
+diff --git a/src/dynarmic/backend/x64/a32_interface.cpp b/src/dynarmic/backend/x64/a32_interface.cpp
+index d690aad..6618017 100644
+--- a/src/dynarmic/backend/x64/a32_interface.cpp
++++ b/src/dynarmic/backend/x64/a32_interface.cpp
+@@ -137,6 +137,16 @@ struct Jit::Impl {
+         Atomic::And(&jit_state.halt_reason, ~static_cast<u32>(hr));
+     }
+ 
++    bool PrecompileBlock(std::uint32_t pc, bool thumb) {
++        // Keeps half of the code cache free: the JIT clears the whole cache when it runs out
++        if (block_of_code.SpaceRemaining() < conf.code_cache_size / 2) {
++            return false;
++        }
++        const u32 upper = (jit_state.upper_location_descriptor & 0xFFFF0002) | (thumb ? 1 : 0);
++        GetBasicBlock(IR::LocationDescriptor{(thumb ? pc & ~1u : pc & ~3u) | (static_cast<u64>(upper) << 32)});
++        return true;
++    }
++
+     void ClearExclusiveState() {
+         jit_state.exclusive_state = 0;
+     }
+@@ -336,6 +346,10 @@ void Jit::ClearExclusiveState() {
+     impl->ClearExclusiveState();
+ }
+ 
++bool Jit::PrecompileBlock(std::uint32_t pc, bool thumb) {
++    return impl->PrecompileBlock(pc, thumb);
++}
++
+ void Jit::DumpDisassembly() const {
+     impl->DumpDisassembly();
+ }
+diff --git a/src/dynarmic/interface/A32/a32.h b/src/dynarmic/interface/A32/a32.h
+index e1c5b40..9477141 100644
+--- a/src/dynarmic/interface/A32/a32.h
++++ b/src/dynarmic/interface/A32/a32.h
+@@ -81,6 +81,14 @@ public:
+     /// Clears exclusive state for this core.
+     void ClearExclusiveState();
+ 
++    /**
++     * Cashew 3DS: translates the block at `pc` now, before the guest reaches it, with the key the JIT would use
++     * at this moment (current FPSCR mode and endianness, no IT state) in ARM or Thumb mode.
++     * Returns false, and translates nothing, once half of the code cache is in use.
++     * Call it from the thread that runs this Jit, never while Run() is executing.
++     */
++    bool PrecompileBlock(std::uint32_t pc, bool thumb);
++
+     /**
+      * Returns true if Jit::Run was called but hasn't returned yet.
+      * i.e.: We're in a callback.

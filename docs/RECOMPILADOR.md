@@ -14,10 +14,11 @@ vez, e guarda o resultado.
 | Etapa | O que faz | Estado |
 |---|---|---|
 | 1. Análise | Ao abrir o jogo, acha as funções, os blocos e as tabelas de salto do code.bin (ARM e Thumb) e grava o mapa | build-9 |
-| 2. Tradução | Traduz cada bloco do mapa para ARM64 e guarda em `cashew/recomp/<title id>.a64` | próxima |
-| 3. Execução | Ao abrir o jogo, carrega o ARM64 traduzido; o que não estiver no mapa (CROs, código gerado) vai para o dynarmic | depois |
-| 4. Botão Compilar | Na página do jogo: compilar, ver o progresso e o tamanho, apagar | depois |
-| 5. Patches por jogo | 60 fps e resolução, aplicados no código já traduzido | depois |
+| 2. Tradução antes | Traduz para ARM64 cada bloco do mapa nos primeiros segundos, antes de o jogo chegar nele | build-10 |
+| 3. Guardar no disco | Grava o ARM64 traduzido em `cashew/recomp/<title id>.a64` e carrega pronto na próxima vez (sem traduzir de novo) | próxima |
+| 4. Execução nativa | Funções inteiras em ARM64 (registradores do ARM11 fixos nos do ARM64, sem voltar ao despachante entre blocos); o que não estiver no mapa (CROs, código gerado) vai para o dynarmic | depois |
+| 5. Botão Compilar | Na página do jogo: compilar, ver o progresso e o tamanho, apagar | depois |
+| 6. Patches por jogo | 60 fps e resolução, aplicados no código já traduzido | depois |
 
 Cada etapa liga e desliga em Ajustes > Depuração, como as outras mudanças do Cashew 3DS.
 
@@ -59,3 +60,42 @@ Bytes aleatórios com ASan e UBSan: nenhum erro.
 - Os jogos de 3DS foram compilados com o ARMCC da Arm, não com o clang. Se a porcentagem vier baixa, o ARMCC tem
   padrões que o teste não cobre (por exemplo, `__ARM_common_switch8`, que guarda a tabela logo depois do BL):
   esses entram no analisador antes da etapa 2.
+
+## Etapa 2: tradução antes (build-10)
+
+O tradutor é o próprio dynarmic, que já traduz ARM11 para ARM64 corretamente. O que muda é quando: em vez de
+traduzir cada bloco na hora em que o jogo chega nele (o que trava a imagem numa área nova), o Cashew 3DS traduz
+todos os blocos do mapa logo depois de abrir o jogo.
+
+- `externals/patches/dynarmic-cashew-precompile.patch`: `Jit::PrecompileBlock(pc, thumb)` no dynarmic (ARM64 e x64).
+  Traduz com a mesma chave que o JIT usaria naquele momento (modo do FPSCR e endianness atuais) e para quando
+  metade do cache de código está em uso, para o JIT nunca precisar apagar tudo. O `externals/CMakeLists.txt` aplica
+  o patch no submódulo na configuração do build (uma vez; detecta se já está aplicado).
+- `analyzer.cpp` `PrecompileTargets`: onde o dynarmic começa um bloco: o começo de cada bloco do mapa, o ponto de
+  retorno de cada chamada e, em ARM, cada instrução em que a condição muda.
+- `arm_dynarmic.cpp` `Run`: na CPU 0, se o processo rodando é o jogo do mapa, traduz por até 2 ms antes de cada
+  rodada do JIT, até acabar. O log ganha `[cashew] recomp tradução <title id>: N de M blocos … ms de CPU`.
+- Opção: Ajustes > Depuração > "Recompilador: traduzir para ARM64 antes" (`cashew_recomp_precompile`).
+
+### Como foi testado
+
+`tests/precompile_test.cpp` (com `run_precompile.sh`) roda o programa de teste do ARM11 no dynarmic do PC (x64) duas
+vezes, chamando cada função com 10 argumentos diferentes: uma do jeito de hoje e outra com tudo traduzido antes.
+
+| Programa | Chamadas | Resultados iguais | Instruções traduzidas durante a execução: hoje → antes | Tradução antes |
+|---|---|---|---|---|
+| 300 funções, -O2 | 3000 | 3000 | 11211 → 1 | 4509 blocos, 48 ms |
+| 400 funções, -O3 | 4000 | 4000 | 16793 → 1 | 6133 blocos, 70 ms |
+| 400 funções, -Os | 4000 | 4000 | 12576 → 1 | 5088 blocos, 46 ms |
+| 300 funções, -O1 | 3000 | 3000 | 9257 → 1 | 3491 blocos, 40 ms |
+| 8000 funções (1 MB) | 80000 | 80000 | 278743 → 1 | 116114 blocos, 1,3 s |
+
+A instrução que sobra é o SVC do próprio teste (fora do programa). O lado ARM64 do patch foi compilado com o NDK.
+
+### O que conferir no celular
+
+- A linha `[cashew] recomp tradução`: quantos blocos e quantos ms. Um jogo de 3 a 5 MB deve levar alguns segundos de
+  CPU, espalhados pelas primeiras rodadas; se aparecer "parou na metade do cache", o jogo é grande demais para
+  traduzir tudo e o resto fica com o JIT, como hoje.
+- As linhas `[cashew] pace`: com a opção ligada, as travadas ao entrar numa área nova devem sumir ou diminuir.
+  Para comparar, desligue a opção, abra o mesmo trecho e mande os dois logs.

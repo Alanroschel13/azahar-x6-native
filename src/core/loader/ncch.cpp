@@ -174,7 +174,8 @@ ResultStatus AppLoader_NCCH::LoadExec(std::shared_ptr<Kernel::Process>& process)
         codeset->entrypoint = codeset->CodeSegment().addr;
 
         // Cashew 3DS: o recompilador analisa o código do jogo em segundo plano (Ajustes > Depuração)
-        if (Settings::values.cashew_recomp_analyze.GetValue()) {
+        if (Settings::values.cashew_recomp_analyze.GetValue() ||
+            Settings::values.cashew_recomp_precompile.GetValue()) {
             CashewRecomp::LoadedCode loaded;
             loaded.program_id = program_id;
             loaded.entry = codeset->entrypoint;

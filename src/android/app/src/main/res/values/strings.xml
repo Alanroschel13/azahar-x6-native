@@ -1162,5 +1162,7 @@
     <string name="cashew_pace_log">Measure in the log (pace)</string>
     <string name="cashew_recomp_analyze">Recompiler: analyse the game\'s code</string>
     <string name="cashew_recomp_analyze_description">When a game opens, finds its functions and blocks in the background and saves the map the recompiler uses. Writes a \"[cashew] recomp\" line to the log. The game never leaves the phone.</string>
+    <string name="cashew_recomp_precompile">Recompiler: translate to ARM64 ahead of time</string>
+    <string name="cashew_recomp_precompile_description">Uses the map to translate the game\'s code to ARM64 in the first seconds, before the game reaches it, so new areas do not stutter while the JIT translates. Turn off to compare in the log.</string>
     <string name="cashew_pace_log_description">Every 10 seconds, writes fps, frame times, each thread\'s CPU time and core, core clocks and temperature to the log. Share the log to compare builds.</string>
 </resources>

@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <atomic>
 #include <cstdio>
+#include <mutex>
 #include <span>
 #include <string>
 #include <thread>
@@ -17,6 +19,20 @@
 
 namespace CashewRecomp {
 namespace {
+
+/// Blocos esperando a tradução (etapa 2)
+struct Pending {
+    std::uint64_t program_id = 0;
+    std::vector<Detail::Target> targets;
+    std::size_t next = 0;
+    std::size_t done = 0;
+    double ms = 0;
+    bool reported = false;
+};
+std::mutex pending_mutex;
+Pending pending;
+std::atomic<bool> pending_flag{false};
+
 
 
 /// Mapa de blocos para a etapa de tradução. Formato (little-endian):
@@ -71,19 +87,70 @@ void Run(LoadedCode code) {
     const Result r = Analyze(prog);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 
+    std::size_t queued = 0;
+    if (Settings::values.cashew_recomp_precompile.GetValue()) {
+        std::vector<Detail::Target> targets;
+        for (const BlockStart& t : PrecompileTargets(prog, r)) targets.push_back({t.pc, t.thumb});
+        queued = targets.size();
+        std::scoped_lock lock(pending_mutex);
+        pending = Pending{};
+        pending.program_id = code.program_id;
+        pending.targets = std::move(targets);
+        pending_flag.store(!pending.targets.empty(), std::memory_order_release);
+    }
+
     const std::string dir = FileUtil::GetUserPath(FileUtil::UserPath::UserDir) + "cashew/recomp/";
     const std::string path = fmt::format("{}{:016X}.blocks", dir, code.program_id);
     const bool saved = FileUtil::CreateFullPath(dir) && WriteBlockMap(path, code, r);
 
-    LOG_INFO(Core, "[cashew] recomp análise {:016X}: código {} KB em 0x{:08X}; {} em {:.0f} ms; mapa {}",
+    LOG_INFO(Core, "[cashew] recomp análise {:016X}: código {} KB em 0x{:08X}; {} em {:.0f} ms; mapa {}; {} blocos na fila da tradução",
              code.program_id, code.code_size / 1024, code.code_addr, Summary(r), ms,
-             saved ? path : std::string("não gravado"));
+             saved ? path : std::string("não gravado"), queued);
 }
 
 } // namespace
 
+bool PrecompilePending() {
+    return pending_flag.load(std::memory_order_acquire);
+}
+
+namespace Detail {
+
+bool NextTargets(std::uint64_t program_id, std::vector<Target>& out, std::size_t max) {
+    out.clear();
+    std::scoped_lock lock(pending_mutex);
+    if (pending.program_id != program_id || pending.next >= pending.targets.size()) return false;
+    const std::size_t end = std::min(pending.targets.size(), pending.next + max);
+    out.assign(pending.targets.begin() + pending.next, pending.targets.begin() + end);
+    pending.next = end;
+    return true;
+}
+
+void Report(std::size_t done, double ms, bool full) {
+    std::scoped_lock lock(pending_mutex);
+    pending.done += done;
+    pending.ms += ms;
+    const bool finished = full || pending.next >= pending.targets.size();
+    if (!finished || pending.reported) return;
+    pending.reported = true;
+    pending_flag.store(false, std::memory_order_release);
+    LOG_INFO(Core, "[cashew] recomp tradução {:016X}: {} de {} blocos traduzidos para ARM64 antes do jogo chegar neles, "
+                   "{:.0f} ms de CPU no total{}",
+             pending.program_id, pending.done, pending.targets.size(), pending.ms,
+             full ? "; parou na metade do cache de código, o resto fica para o JIT" : "");
+}
+
+} // namespace Detail
+
 void OnGameLoaded(LoadedCode code) {
-    if (!Settings::values.cashew_recomp_analyze.GetValue()) return;
+    {
+        // Um jogo novo: o que sobrou do anterior não vale mais
+        std::scoped_lock lock(pending_mutex);
+        pending = Pending{};
+        pending_flag.store(false, std::memory_order_release);
+    }
+    if (!Settings::values.cashew_recomp_analyze.GetValue() && !Settings::values.cashew_recomp_precompile.GetValue())
+        return;
     if (code.code_size == 0 || code.image.empty()) return;
     // A thread leva a própria cópia do código: sair do jogo não espera nem trava por ela
     std::thread([c = std::move(code)]() mutable { Run(std::move(c)); }).detach();

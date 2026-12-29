@@ -33,6 +33,7 @@ struct Flow {
     bool branch_thumb = false;
     std::int64_t call = -1;    ///< alvo de BL / BLX
     bool call_thumb = false;
+    bool link = false;         ///< chamada (BL, BLX): a instrução seguinte é um ponto de retorno
     std::int64_t literal = -1; ///< endereço de um literal lido
     std::uint32_t literal_size = 0;
     bool literal_to_pc = false; ///< LDR PC, =endereço
@@ -61,6 +62,7 @@ Flow DecodeArm(std::uint32_t pc, std::uint32_t ins, std::uint32_t prev) {
             const std::int32_t off = SignExtend(ins & 0xFFFFFF, 24) * 4 + ((ins >> 23) & 2);
             f.call = static_cast<std::int64_t>(pc) + 8 + off;
             f.call_thumb = true;
+            f.link = true;
             return f;
         }
         if ((ins & 0x0D70F000) == 0x0550F000) return f;           // PLD
@@ -86,6 +88,7 @@ Flow DecodeArm(std::uint32_t pc, std::uint32_t ins, std::uint32_t prev) {
         if (!is_return && prev == 0xE1A0E00F) {
             f.ends = false;
             f.indirect = false;
+            f.link = true;
         }
     };
 
@@ -100,6 +103,7 @@ Flow DecodeArm(std::uint32_t pc, std::uint32_t ins, std::uint32_t prev) {
         const std::int64_t target = static_cast<std::int64_t>(pc) + 8 + SignExtend(ins & 0xFFFFFF, 24) * 4;
         if (ins & (1u << 24)) {
             f.call = target;
+            f.link = true;
         } else {
             f.branch = target;
             f.ends = true;
@@ -157,7 +161,10 @@ Flow DecodeArm(std::uint32_t pc, std::uint32_t ins, std::uint32_t prev) {
     default: { // 000 / 001: processamento de dados e afins
         if ((ins & 0x0FFFFFD0) == 0x012FFF10) { // BX / BLX registrador
             const std::uint32_t rm = ins & 0xF;
-            if (ins & 0x20) return f; // BLX: chamada indireta, continua
+            if (ins & 0x20) { // BLX: chamada indireta, continua
+                f.link = true;
+                return f;
+            }
             end_here(rm == 14);
             return f;
         }
@@ -201,6 +208,7 @@ Flow DecodeThumb(std::uint32_t pc, std::uint16_t ins, std::uint16_t next) {
         }
         const std::int32_t off = SignExtend(((ins & 0x7FFu) << 12) | ((next & 0x7FFu) << 1), 23);
         f.size = 4;
+        f.link = true;
         if (h == 0b11111) {
             f.call = static_cast<std::int64_t>(pc) + 4 + off;
             f.call_thumb = true;
@@ -255,7 +263,10 @@ Flow DecodeThumb(std::uint32_t pc, std::uint16_t ins, std::uint16_t next) {
         }
     }
     if ((ins & 0xFF00) == 0x4700) { // BX / BLX registrador
-        if (ins & 0x80) return f;  // BLX: chamada indireta
+        if (ins & 0x80) { // BLX: chamada indireta
+            f.link = true;
+            return f;
+        }
         const std::uint32_t rm = (ins >> 3) & 0xF;
         f.ends = true;
         f.is_return = rm == 14;
@@ -563,6 +574,10 @@ private:
                         if (InCode(v & ~1u)) pointers.push_back(v);
                     }
                 }
+                if (f.link) { // o retorno da chamada começa um bloco
+                    enders.insert(pc);
+                    leaders.insert(pc + f.size);
+                }
                 if (f.call >= 0) {
                     if (!InCode(f.call)) {
                         bad = true;
@@ -783,6 +798,35 @@ double Result::Coverage() const {
 
 Result Analyze(const Program& program) {
     return Analyzer(program).Run();
+}
+
+std::vector<BlockStart> PrecompileTargets(const Program& prog, const Result& r) {
+    std::vector<BlockStart> out;
+    const auto word = [&](std::uint32_t a) -> std::uint32_t {
+        const std::uint32_t off = a - prog.code.addr;
+        if (a < prog.code.addr || off + 4 > prog.code.bytes.size()) return 0;
+        const auto* b = prog.code.bytes.data() + off;
+        return b[0] | (b[1] << 8) | (b[2] << 16) | (static_cast<std::uint32_t>(b[3]) << 24);
+    };
+    for (const Function& f : r.functions) {
+        for (const Block& b : f.blocks) {
+            out.push_back({b.start, f.thumb});
+            if (f.thumb) continue; // sem IT no ARMv6K: o Thumb só muda de condição em saltos
+            std::uint32_t last = word(b.start) >> 28;
+            for (std::uint32_t pc = b.start + 4; pc < b.end; pc += 4) {
+                const std::uint32_t cond = word(pc) >> 28;
+                if (cond != last) out.push_back({pc, false});
+                last = cond;
+            }
+        }
+    }
+    std::sort(out.begin(), out.end(), [](const BlockStart& a, const BlockStart& b) {
+        return a.pc != b.pc ? a.pc < b.pc : a.thumb < b.thumb;
+    });
+    out.erase(std::unique(out.begin(), out.end(),
+                          [](const BlockStart& a, const BlockStart& b) { return a.pc == b.pc && a.thumb == b.thumb; }),
+              out.end());
+    return out;
 }
 
 std::string Summary(const Result& r) {

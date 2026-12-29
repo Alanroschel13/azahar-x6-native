@@ -47,6 +47,7 @@ object SettingKeys {
     external fun cashew_fast_cores(): String
     external fun cashew_pace_log(): String
     external fun cashew_recomp_analyze(): String
+    external fun cashew_recomp_precompile(): String
     external fun use_limit_frames_ahead_of_gpu(): String
     external fun use_skip_duplicate_frames(): String
     external fun use_shader_jit(): String

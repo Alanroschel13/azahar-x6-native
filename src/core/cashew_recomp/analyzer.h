@@ -75,6 +75,15 @@ struct Result {
 
 Result Analyze(const Program& program);
 
+struct BlockStart {
+    std::uint32_t pc;
+    bool thumb;
+};
+
+/// Onde o dynarmic começa um bloco, para traduzir antes: o começo de cada bloco do mapa e, em ARM,
+/// cada instrução em que a condição muda (o dynarmic corta o bloco ali). Em ordem de endereço.
+std::vector<BlockStart> PrecompileTargets(const Program& program, const Result& result);
+
 /// Resumo de uma linha, para o log
 std::string Summary(const Result& result);
 

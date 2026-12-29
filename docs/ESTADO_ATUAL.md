@@ -1,3 +1,11 @@
+## build-10: recompilador, etapa 2 (tradução para ARM64 antes de o jogo chegar)
+
+- O mapa da etapa 1 agora é traduzido para ARM64 nos primeiros segundos de jogo, pelo próprio dynarmic
+  (`Jit::PrecompileBlock`, patch em `externals/patches/`). Áreas novas não precisam esperar o JIT traduzir.
+- Ajustes > Depuração > "Recompilador: traduzir para ARM64 antes" (ligado). Linha `[cashew] recomp tradução` no log.
+- Testado no PC: mesmos resultados do JIT normal em 94 mil chamadas, e quase nada traduzido durante a execução.
+- Falta: medir no celular (pace com a opção ligada e desligada no mesmo trecho).
+
 ## build-9: recompilador, etapa 1 (análise do código do jogo)
 
 O Cashew 3DS começa a virar um recompilador, como o Cashew Native: o plano inteiro está em `docs/RECOMPILADOR.md`.

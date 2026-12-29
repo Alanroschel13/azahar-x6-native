@@ -118,6 +118,7 @@ enum class BooleanSetting(
     CASHEW_FAST_CORES(SettingKeys.cashew_fast_cores(), CitraSettings.SECTION_DEBUG, true),
     CASHEW_PACE_LOG(SettingKeys.cashew_pace_log(), CitraSettings.SECTION_DEBUG, true),
     CASHEW_RECOMP_ANALYZE(SettingKeys.cashew_recomp_analyze(), CitraSettings.SECTION_DEBUG, true),
+    CASHEW_RECOMP_PRECOMPILE(SettingKeys.cashew_recomp_precompile(), CitraSettings.SECTION_DEBUG, true),
     USE_LIMIT_FRAMES_AHEAD_OF_GPU(
         SettingKeys.use_limit_frames_ahead_of_gpu(),
         CitraSettings.SECTION_RENDERER,

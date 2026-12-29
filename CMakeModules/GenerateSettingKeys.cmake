@@ -12,6 +12,7 @@ foreach(KEY IN ITEMS
     "cashew_fast_cores"
     "cashew_pace_log"
     "cashew_recomp_analyze"
+    "cashew_recomp_precompile"
     "use_fastinterp"
     "cpu_clock_percentage"
     "is_new_3ds"

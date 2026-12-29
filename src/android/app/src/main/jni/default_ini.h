@@ -635,6 +635,10 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0: Off, 1 (default): On
 )") DECLARE_KEY(cashew_recomp_analyze) BOOST_HANA_STRING(R"(
 
+# Cashew 3DS: recompiler, step 2: translate the map's blocks to ARM64 before the game reaches them
+# 0: Off, 1 (default): On
+)") DECLARE_KEY(cashew_recomp_precompile) BOOST_HANA_STRING(R"(
+
 # Record frame time data, can be found in the log directory. Boolean value
 )") DECLARE_KEY(record_frame_times) BOOST_HANA_STRING(R"(
 
