@@ -122,11 +122,15 @@ class HomeParts(private val ui: Ui, private val actions: GameActions) {
         return c
     }
 
-    fun dock(vararg cells: View): LinearLayout = ui.row().apply {
+    /** A barra dos destinos: embaixo, com o celular em pé; na lateral esquerda, deitado (não cobre os jogos) */
+    fun dock(vertical: Boolean, vararg cells: View): LinearLayout = ui.row().apply {
+        orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         background = ui.round(ui.tint, 24, ui.stroke, 1)
         elevation = ui.dp(8).toFloat()
         val e = ui.dp(4)
         setPadding(e, e, e, e)
-        cells.forEach { addView(it, ui.weight()) }
+        cells.forEach {
+            addView(it, if (vertical) LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = ui.dp(2) } else ui.weight())
+        }
     }
 }

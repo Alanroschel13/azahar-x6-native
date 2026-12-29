@@ -1,3 +1,13 @@
+## build-8: acabamento da interface do Codex
+- **Fonte:** a Manrope variável começava no peso 200 e o texto saía fino. Agora são cinco pesos fixos
+  (`res/font/manrope_400…800.ttf`, tirados da variável com fontTools) numa família `res/font/manrope.xml`.
+- **Deitado:** a barra de destinos vai para a lateral esquerda e não cobre mais os jogos (`HomeParts.dock(vertical)`).
+- **Capas:** o coração só aparece nos favoritos. O toque longo abre um menu rápido (Jogar, Página do jogo,
+  Favoritar), em vez de iniciar o jogo.
+- **Página do jogo:** o favorito virou um coração ao lado do Jogar (antes, um botão da largura inteira).
+- **"+" do topo:** abre "Adicionar jogos" (escolher pasta, instalar CIA, Central).
+- **Título:** "Cashew 3DS" (antes "Cashew", igual ao Cashew Native).
+
 ## Interface Cashew • integração Android local
 
 A tela inicial usa o histórico e os ícones dos jogos instalados ou encontrados na pasta selecionada. A ilustração de fundo faz parte do tema. O botão Jogar inicia o título pelo fluxo habitual. A restauração de um estado continua sendo uma escolha explícita no menu de emulação.

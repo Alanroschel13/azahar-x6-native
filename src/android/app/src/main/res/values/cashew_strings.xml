@@ -131,5 +131,7 @@
     <string name="cw_recent">Recent</string>
     <string name="cw_session">Last session</string>
     <string name="cw_add">Add</string>
+    <string name="cw_game_page">Game page</string>
+    <string name="cw_add_games">Add games</string>
     <string name="cw_all">View all</string>
 </resources>

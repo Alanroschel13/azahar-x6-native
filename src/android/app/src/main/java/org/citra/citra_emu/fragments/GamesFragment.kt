@@ -157,6 +157,7 @@ class GamesFragment : Fragment() {
         root.addView(page)
 
         dock = parts.dock(
+            rail,
             parts.dockCell(R.drawable.cw_home, R.string.cashew_home) { show(HOME) },
             parts.dockCell(R.drawable.pi_view_covers, R.string.cw_collection) { show(LIBRARY) },
             parts.dockCell(R.drawable.pi_layers, R.string.cw_hub) { show(INSTALL) },
@@ -164,15 +165,26 @@ class GamesFragment : Fragment() {
                 findNavController().navigate(R.id.homeSettingsFragment)
             }
         )
-        val dockPlace = FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        val dockPlace = if (rail) {
+            FrameLayout.LayoutParams(ui.dp(RAIL_DP), Ui.WRAP, Gravity.START or Gravity.CENTER_VERTICAL)
+        } else {
+            FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        }
         root.addView(dock, dockPlace)
 
         ui.insets(root) { l, t, r, b ->
-            page.setPadding(l, t + ui.dp(4), r, 0)
+            val side = if (rail) ui.dp(RAIL_DP + 12) else 0
+            page.setPadding(l + side, t + ui.dp(4), r, 0)
             top.updatePadding(left = ui.gutter, right = ui.gutter)
-            list.setPadding(ui.gutter - ui.dp(6), ui.dp(4), ui.gutter - ui.dp(6), b + ui.dp(108))
-            dockPlace.width = (resources.displayMetrics.widthPixels - l - r - ui.dp(24)).coerceIn(1, ui.dp(460))
-            dockPlace.bottomMargin = b + ui.dp(14)
+            list.setPadding(ui.gutter - ui.dp(6), ui.dp(4), ui.gutter - ui.dp(6), b + ui.dp(if (rail) 24 else 108))
+            if (rail) {
+                dockPlace.marginStart = l + ui.dp(10)
+                dockPlace.topMargin = t
+                dockPlace.bottomMargin = b
+            } else {
+                dockPlace.width = (resources.displayMetrics.widthPixels - l - r - ui.dp(24)).coerceIn(1, ui.dp(460))
+                dockPlace.bottomMargin = b + ui.dp(14)
+            }
             dock.layoutParams = dockPlace
         }
         return root
@@ -213,6 +225,10 @@ class GamesFragment : Fragment() {
 
     private val wide: Boolean get() = resources.configuration.screenWidthDp >= 600
 
+    /** Deitado (mais largo que alto e pouca altura): a barra vai para a lateral */
+    private val rail: Boolean
+        get() = resources.configuration.let { it.screenWidthDp > it.screenHeightDp && it.screenHeightDp < 600 }
+
     // ---- Topo ----
 
     private fun title(): View {
@@ -220,9 +236,9 @@ class GamesFragment : Fragment() {
         row.minimumHeight = ui.dp(56)
         val badge = ui.image(androidx.core.content.ContextCompat.getDrawable(requireContext(), R.drawable.cashew_badge), 40)
         row.addView(badge)
-        row.addView(ui.ellipsized(ui.title("Cashew"), 1), ui.weight(8))
+        row.addView(ui.ellipsized(ui.title(ui.str(R.string.app_name)), 1), ui.weight(8))
         row.addView(ui.iconButton(R.drawable.pi_search, R.string.cashew_find) { openFind() })
-        val add = ui.iconButton(R.drawable.pi_add, R.string.cw_add) { show(INSTALL) }
+        val add = ui.iconButton(R.drawable.pi_add, R.string.cw_add_games) { addSheet() }
         add.setImageDrawable(ui.tinted(R.drawable.pi_add, ui.onPrimary))
         add.background = ui.ripple(ui.round(ui.primary, 15), 15)
         row.addView(add, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)).apply { marginStart = ui.dp(6) })
@@ -483,6 +499,17 @@ class GamesFragment : Fragment() {
         ui.add(box, card, 12)
     }
 
+    /** O "+": as formas de pôr jogos no Cashew 3DS, sem passar pela Central */
+    private fun addSheet() = Sheets.show(
+        requireContext(),
+        getString(R.string.cw_add_games),
+        listOf(
+            Sheets.Item(R.drawable.pi_folder_games, getString(R.string.cashew_pick_folder)) { tools.pickGamesFolder() },
+            Sheets.Item(R.drawable.pi_download, getString(R.string.install_cia_title)) { tools.installCia() },
+            Sheets.Item(R.drawable.pi_layers, getString(R.string.cw_hub)) { show(INSTALL) }
+        )
+    )
+
     private fun sortSheet() = Sheets.show(
         requireContext(),
         getString(R.string.cashew_sort),
@@ -594,6 +621,7 @@ class GamesFragment : Fragment() {
         const val PREF_VIEW = "CashewLibraryView"
         const val PREF_SORT = "CashewLibrarySort"
         const val STATE_TAB = "tab"
+        const val RAIL_DP = 84
         const val STATE_FIND = "find"
     }
 }

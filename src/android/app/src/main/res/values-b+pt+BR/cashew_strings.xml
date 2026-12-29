@@ -173,5 +173,7 @@
     <string name="cw_recent">Recentes</string>
     <string name="cw_session">Última sessão</string>
     <string name="cw_add">Adicionar</string>
+    <string name="cw_game_page">Página do jogo</string>
+    <string name="cw_add_games">Adicionar jogos</string>
     <string name="cw_all">Ver todos</string>
 </resources>

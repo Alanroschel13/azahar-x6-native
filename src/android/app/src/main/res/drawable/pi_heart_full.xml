@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cashew 3DS: coração cheio (favorito marcado) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M12 20.2 4.6 12.9a4.6 4.6 0 0 1 0-6.5 4.6 4.6 0 0 1 6.5 0l0.9 0.9 0.9-0.9a4.6 4.6 0 0 1 6.5 6.5Z"
+        android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:fillColor="#FFFFFFFF" />
+</vector>

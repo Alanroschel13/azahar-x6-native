@@ -71,8 +71,7 @@ class GamePageFragment : Fragment() {
         head.addView(cover(), LinearLayout.LayoutParams(ui.dp(120), ui.dp(120)))
         head.addView(names(24), ui.weight(16))
         ui.add(page.body, head)
-        ui.add(page.body, play(), 18)
-        ui.add(page.body, favorite(), 8)
+        ui.add(page.body, playRow(), 18)
         ui.add(page.body, factsPlace, 18)
         areas(page.body)
         return page.root
@@ -88,8 +87,7 @@ class GamePageFragment : Fragment() {
         left.addView(bar)
         left.addView(cover(), LinearLayout.LayoutParams(ui.dp(150), ui.dp(150)))
         ui.add(left, names(20), 12)
-        ui.add(left, play(), 14)
-        ui.add(left, favorite(), 8)
+        ui.add(left, playRow(), 14)
         val leftScroll = ScrollView(requireContext())
         leftScroll.isVerticalScrollBarEnabled = false
         leftScroll.clipToPadding = false
@@ -135,12 +133,28 @@ class GamePageFragment : Fragment() {
         return col
     }
 
-    private fun favorite(): View {
-        fun label() = ui.str(if (actions.isFavorite(game)) R.string.cw_unlike else R.string.cw_like)
-        return ui.button(label(), Ui.Kind.TONAL) { button ->
-            actions.toggleFavorite(game)
-            (button as android.widget.TextView).text = label()
+    /** Jogar, com o coração do favorito ao lado (do mesmo tamanho, sem competir com o Jogar) */
+    private fun playRow(): View {
+        val row = ui.row()
+        row.addView(play(), ui.weight())
+        val heart = android.widget.ImageView(requireContext())
+        val pad = ui.dp(14)
+        heart.setPadding(pad, pad, pad, pad)
+        fun paint() {
+            val liked = actions.isFavorite(game)
+            heart.setImageDrawable(
+                ui.tinted(if (liked) R.drawable.pi_heart_full else R.drawable.pi_heart, if (liked) ui.primary else ui.text)
+            )
+            heart.contentDescription = ui.str(if (liked) R.string.cw_unlike else R.string.cw_like)
         }
+        paint()
+        ui.tappable(heart, 15, ui.round(ui.tint, 15)) {
+            actions.toggleFavorite(game)
+            paint()
+        }
+        ui.role(heart, "android.widget.Button")
+        row.addView(heart, LinearLayout.LayoutParams(ui.dp(56), ui.dp(56)).apply { marginStart = ui.dp(10) })
+        return row
     }
 
     private fun play() = ui.button(ui.str(R.string.cashew_home_play), Ui.Kind.PRIMARY, R.drawable.ic_cw_play) {

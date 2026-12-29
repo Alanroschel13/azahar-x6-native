@@ -53,10 +53,30 @@ class CoverAdapter(
 
     private fun touch(v: View, game: Game) {
         v.setOnClickListener { actions.openPage(game) }
+        // Toque longo: um menu rápido, para não abrir um jogo sem querer
         v.setOnLongClickListener {
-            actions.play(game)
+            quick(game)
             true
         }
+    }
+
+    private fun quick(game: Game) {
+        val liked = actions.isFavorite(game)
+        Sheets.show(
+            ui.ctx,
+            GameActions.title(game),
+            listOf(
+                Sheets.Item(R.drawable.ic_cw_play, ui.str(R.string.cashew_home_play)) { actions.play(game) },
+                Sheets.Item(R.drawable.pi_game, ui.str(R.string.cw_game_page)) { actions.openPage(game) },
+                Sheets.Item(
+                    if (liked) R.drawable.cw_liked else R.drawable.cw_heart,
+                    ui.str(if (liked) R.string.cw_unlike else R.string.cw_like)
+                ) {
+                    onFavorite(game)
+                    currentList.indexOf(game).takeIf { it >= 0 }?.let { notifyItemChanged(it) }
+                }
+            )
+        )
     }
 
     private fun describe(game: Game) = listOf(GameActions.title(game), game.company)
@@ -68,20 +88,15 @@ class CoverAdapter(
         private val name: TextView? =
             if (named) ui.ellipsized(ui.text("", 14, ui.text, 600), 2) else null
         private val frame = FrameLayout(ui.ctx)
+        // Só aparece nos favoritos; marcar e desmarcar ficam no toque longo e na página do jogo
         private val favorite = ImageView(ui.ctx).apply {
-            val inset = ui.dp(13)
-            setPadding(inset, inset, inset, inset)
-            ui.tappable(this, 24) {}
-            ui.role(this, "android.widget.Button")
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         private val time = if (named) ui.small("") else null
 
         private fun updateFavorite(game: Game) {
-            val selected = actions.isFavorite(game)
-            favorite.isSelected = selected
-            favorite.contentDescription = ui.str(if (selected) R.string.cw_unlike else R.string.cw_like) +
-                " · " + GameActions.title(game)
-            favorite.setImageResource(if (selected) R.drawable.cw_liked else R.drawable.cw_heart)
+            favorite.setImageResource(R.drawable.cw_liked)
+            favorite.visibility = if (actions.isFavorite(game)) View.VISIBLE else View.GONE
         }
 
         init {
@@ -98,7 +113,9 @@ class CoverAdapter(
             )
             frame.addView(
                 favorite,
-                FrameLayout.LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP or Gravity.START)
+                FrameLayout.LayoutParams(ui.dp(30), ui.dp(30), Gravity.TOP or Gravity.START).apply {
+                    setMargins(ui.dp(9), ui.dp(9), 0, 0)
+                }
             )
             val ring = StateListDrawable()
             ring.addState(
@@ -138,12 +155,9 @@ class CoverAdapter(
                 visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
             }
             updateFavorite(game)
-            favorite.setOnClickListener {
-                onFavorite(game)
-                updateFavorite(game)
-            }
             mark.visibility = if (actions.isInserted(game)) View.VISIBLE else View.GONE
-            frame.contentDescription = describe(game)
+            frame.contentDescription = describe(game) +
+                (if (actions.isFavorite(game)) ", " + ui.str(R.string.cw_favorites) else "")
             touch(frame, game)
         }
     }
