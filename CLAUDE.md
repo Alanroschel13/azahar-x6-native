@@ -28,7 +28,9 @@ Projeto irmão com as lições de Mali: `Alanroschel13/x6-native` (`docs/LICOES_
 - Nunca faça commit de keystore. A assinatura usa o cache do Actions, ou os secrets
   `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASS` e `ANDROID_KEY_ALIAS`.
 - O pacote é `com.x6native.cashew3ds` e o nome é "Cashew 3DS". **Não mude o pacote**: o usuário perderia o setup e os saves.
-- Identidade: castanha de caju; tema padrão "Cashew" (primária #8E4E14 / #FFB77C no escuro, fundo do ícone #2B1B12).
+- Identidade: a do Cashew Native (`Alanroschel13/cashew-native`): índigo #15173A, cartões #212453, coral #FF6F5B, manga #FFC65C,
+  verde #4FDDB8, castanha manga no ícone. Escuro por padrão.
+- Medir: linhas `[cashew] pace` no log (`src/core/cashew_pace.cpp`); o usuário manda o log pelo botão Log.
 
 ## Regras
 - Uma mudança por build, sempre reversível pelo menu de configurações. Meça antes e depois.

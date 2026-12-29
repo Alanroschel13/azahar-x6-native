@@ -115,6 +115,8 @@ enum class BooleanSetting(
     HW_SHADER(SettingKeys.use_hw_shader(), CitraSettings.SECTION_RENDERER, true),
     SHADER_JIT(SettingKeys.use_shader_jit(), CitraSettings.SECTION_RENDERER, true),
     VSYNC(SettingKeys.use_vsync(), CitraSettings.SECTION_RENDERER, false),
+    CASHEW_FAST_CORES(SettingKeys.cashew_fast_cores(), CitraSettings.SECTION_DEBUG, true),
+    CASHEW_PACE_LOG(SettingKeys.cashew_pace_log(), CitraSettings.SECTION_DEBUG, true),
     USE_LIMIT_FRAMES_AHEAD_OF_GPU(
         SettingKeys.use_limit_frames_ahead_of_gpu(),
         CitraSettings.SECTION_RENDERER,
@@ -191,6 +193,7 @@ enum class BooleanSetting(
             LLE_APPLETS,
             TOGGLE_UNIQUE_DATA_CONSOLE_TYPE,
             VSYNC,
+            CASHEW_FAST_CORES,
             DEBUG_RENDERER,
             CPU_JIT,
             USE_FASTINTERP,

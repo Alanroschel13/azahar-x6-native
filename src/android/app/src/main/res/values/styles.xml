@@ -6,4 +6,10 @@
         <item name="labelBehavior">gone</item>
     </style>
 
+
+    <!-- Cashew 3DS: capas da faixa de recentes -->
+    <style name="CashewRecentShape" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">18dp</item>
+    </style>
 </resources>

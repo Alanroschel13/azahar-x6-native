@@ -1,38 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cashew 3DS: castanha de caju (vetor original do projeto) -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="512dp"
-    android:height="512dp"
-    android:viewportWidth="512"
-    android:viewportHeight="512">
-    <path
-        android:pathData="M96,0 L416,0 A96,96 0 0,1 512,96 L512,416 A96,96 0 0,1 416,512 L96,512 A96,96 0 0,1 0,416 L0,96 A96,96 0 0,1 96,0 Z"
-        android:fillColor="#2B1B12" />
-    <path
-        android:pathData="M346.6,287.9 A100,100 0 1,1 224.1,165.4"
-        android:strokeColor="#B8732F"
-        android:strokeWidth="112"
-        android:strokeAlpha="1"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M276.6,293.9 A66,66 0 1,0 408.6,293.9 A66,66 0 1,0 276.6,293.9 Z"
-        android:fillColor="#B8732F" />
-    <path
-        android:pathData="M346.6,287.9 A100,100 0 1,1 224.1,165.4"
-        android:strokeColor="#F0C07A"
-        android:strokeWidth="94"
-        android:strokeAlpha="1"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M286.6,293.9 A56,56 0 1,0 398.6,293.9 A56,56 0 1,0 286.6,293.9 Z"
-        android:fillColor="#F0C07A" />
-    <path
-        android:pathData="M311.0,367.7 A122,122 0 0,1 135.4,303.7"
-        android:strokeColor="#FBE6C2"
-        android:strokeWidth="18"
-        android:strokeAlpha="0.85"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
+<!-- Cashew 3DS: a castanha do Cashew Native sobre o índigo -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF15173A" android:pathData="M20,0 L88,0 A20,20 0 0,1 108,20 L108,88 A20,20 0 0,1 88,108 L20,108 A20,20 0 0,1 0,88 L0,20 A20,20 0 0,1 20,0 Z" />
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.8" android:scaleY="0.8" android:translateX="-1.5">
+    <path android:fillColor="#FFFFC65C" android:pathData="M70,20 C86,30 90,55 76,73 C64,89 42,93 30,83 C21,75 25,63 36,62 C49,61 56,54 55,43 C54,33 50,28 53,22 C56,16 64,16 70,20 Z" />
+    <path android:strokeColor="#FF15173A" android:strokeAlpha="0.45" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M70,31 C77,43 76,57 67,67 C59,76 47,79 39,76" />
+    </group>
 </vector>

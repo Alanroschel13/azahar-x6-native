@@ -96,6 +96,8 @@ class EmulationActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Cashew 3DS: o log atual passa a ser o desta sessão de jogo (compartilhar log)
+        Log.gameLaunched = true
         requestWindowFeature(Window.FEATURE_NO_TITLE)
 
         RefreshRateUtil.enforceRefreshRate(this, sixtyHz = true)

@@ -623,6 +623,14 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 )") DECLARE_KEY(update_check_channel) BOOST_HANA_STRING(R"(
 
 [Debugging]
+# Cashew 3DS: emulation threads on the fast cores (cpu_capacity)
+# 0: Off, 1 (default): On
+)") DECLARE_KEY(cashew_fast_cores) BOOST_HANA_STRING(R"(
+
+# Cashew 3DS: "[cashew] pace" lines in the log every 10 s (fps, frame times, threads, clocks, temperature)
+# 0: Off, 1 (default): On
+)") DECLARE_KEY(cashew_pace_log) BOOST_HANA_STRING(R"(
+
 # Record frame time data, can be found in the log directory. Boolean value
 )") DECLARE_KEY(record_frame_times) BOOST_HANA_STRING(R"(
 

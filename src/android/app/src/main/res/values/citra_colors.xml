@@ -1,30 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- Cashew 3DS: tema padrão (castanha de caju) -->
-    <color name="citra_primary_cashew">#8E4E14</color>
-    <color name="citra_primaryContainer_cashew">#FFDCC2</color>
-    <color name="citra_onPrimaryContainer_cashew">#2F1500</color>
-    <color name="citra_secondary_cashew">#745846</color>
-    <color name="citra_secondaryContainer_cashew">#FFDCC2</color>
-    <color name="citra_onSecondaryContainer_cashew">#2B1709</color>
-    <color name="citra_tertiary_cashew">#5D6136</color>
-    <color name="citra_tertiaryContainer_cashew">#E2E6AF</color>
-    <color name="citra_onTertiaryContainer_cashew">#1A1D00</color>
-    <color name="citra_background_cashew">#FFF8F5</color>
-    <color name="citra_onBackground_cashew">#221A14</color>
-    <color name="citra_surface_cashew">#FFF8F5</color>
-    <color name="citra_onSurface_cashew">#221A14</color>
-    <color name="citra_surfaceVariant_cashew">#F3DFD2</color>
-    <color name="citra_onSurfaceVariant_cashew">#52443B</color>
-    <color name="citra_outline_cashew">#84746A</color>
-    <color name="citra_inverseOnSurface_cashew">#FBEEE6</color>
-    <color name="citra_inverseSurface_cashew">#382E28</color>
-    <color name="citra_inversePrimary_cashew">#FFB77C</color>
-    <color name="citra_surfaceTint_cashew">#8E4E14</color>
-    <color name="citra_onPrimary_cashew">#FFFFFF</color>
-    <color name="citra_onSecondary_cashew">#FFFFFF</color>
-    <color name="citra_onTertiary_cashew">#FFFFFF</color>
+    <!-- Cashew 3DS: tema padrão, a noite índigo do Cashew Native (coral, manga e verde) -->
+    <color name="citra_primary_cashew">#FF6F5B</color>
+    <color name="citra_primaryContainer_cashew">#7A2E2A</color>
+    <color name="citra_onPrimaryContainer_cashew">#FFDAD4</color>
+    <color name="citra_secondary_cashew">#FFC65C</color>
+    <color name="citra_secondaryContainer_cashew">#363A78</color>
+    <color name="citra_onSecondaryContainer_cashew">#F5F3FF</color>
+    <color name="citra_tertiary_cashew">#4FDDB8</color>
+    <color name="citra_tertiaryContainer_cashew">#1E4F45</color>
+    <color name="citra_onTertiaryContainer_cashew">#B7F5E3</color>
+    <color name="citra_background_cashew">#15173A</color>
+    <color name="citra_onBackground_cashew">#F5F3FF</color>
+    <color name="citra_surface_cashew">#15173A</color>
+    <color name="citra_onSurface_cashew">#F5F3FF</color>
+    <color name="citra_surfaceVariant_cashew">#212453</color>
+    <color name="citra_onSurfaceVariant_cashew">#B1B4DE</color>
+    <color name="citra_outline_cashew">#6A6FB0</color>
+    <color name="citra_inverseOnSurface_cashew">#15173A</color>
+    <color name="citra_inverseSurface_cashew">#F5F3FF</color>
+    <color name="citra_inversePrimary_cashew">#B33A2C</color>
+    <color name="citra_surfaceTint_cashew">#FF6F5B</color>
+    <color name="citra_onPrimary_cashew">#2B0710</color>
+    <color name="citra_onSecondary_cashew">#15173A</color>
+    <color name="citra_onTertiary_cashew">#04251D</color>
 
     <!-- Blue Theme Colors -->
     <color name="citra_primary_blue">#154FE2</color>

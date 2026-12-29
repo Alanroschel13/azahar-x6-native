@@ -62,7 +62,7 @@ object ThemeUtil {
 
     fun setThemeMode(activity: AppCompatActivity) {
         val themeMode = PreferenceManager.getDefaultSharedPreferences(activity.applicationContext)
-            .getInt(CitraSettings.PREF_THEME_MODE, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+            .getInt(CitraSettings.PREF_THEME_MODE, AppCompatDelegate.MODE_NIGHT_YES) // Cashew 3DS: escuro por padrão
         activity.delegate.localNightMode = themeMode
         val windowController = WindowCompat.getInsetsController(
             activity.window,

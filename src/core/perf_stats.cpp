@@ -14,6 +14,7 @@
 #include "common/file_util.h"
 #include "common/settings.h"
 #include "core/core_timing.h"
+#include "core/cashew_pace.h"
 #include "core/perf_stats.h"
 #include "video_core/gpu.h"
 
@@ -106,6 +107,10 @@ void PerfStats::EndSystemFrame() {
 
     previous_frame_length = frame_end - previous_frame_end;
     previous_frame_end = frame_end;
+
+    // Cashew 3DS: medição pace (trabalho e intervalo do quadro)
+    CashewPace::OnSystemFrame(std::chrono::duration<double, std::milli>(frame_time).count(),
+                              std::chrono::duration<double, std::milli>(previous_frame_length).count());
 }
 
 void PerfStats::EndGameFrame() {
@@ -113,6 +118,7 @@ void PerfStats::EndGameFrame() {
 
     game_frames += 1;
     total_game_frames += 1;
+    CashewPace::OnGameFrame();
     PerfStats::game_frames_updated = true;
 }
 

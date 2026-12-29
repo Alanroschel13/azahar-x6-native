@@ -72,6 +72,12 @@
         android:icon="@drawable/ic_network"
         android:title="@string/multiplayer" />
 
+    <!-- Cashew 3DS: compartilhar o log sem sair do jogo -->
+    <item
+        android:id="@+id/menu_cashew_share_log"
+        android:icon="@drawable/ic_share"
+        android:title="@string/share_log" />
+
     <item
         android:id="@+id/menu_exit"
         android:icon="@drawable/ic_exit"

@@ -562,6 +562,9 @@ struct Values {
     // clang-format on
     SwitchableSetting<u32> physical_device{0, Keys::physical_device};
     Setting<bool> use_gles{false, Keys::use_gles};
+    // Cashew 3DS: threads da emulação nos núcleos fortes, e linhas "[cashew] pace" no log a cada 10 s
+    Setting<bool> cashew_fast_cores{true, Keys::cashew_fast_cores};
+    Setting<bool> cashew_pace_log{true, Keys::cashew_pace_log};
     Setting<bool> renderer_debug{false, Keys::renderer_debug};
     Setting<bool> pica_debugging{false, Keys::pica_debugging};
     Setting<bool> dump_command_buffers{false, Keys::dump_command_buffers};

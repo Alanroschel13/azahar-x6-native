@@ -1959,6 +1959,28 @@ class SettingsFragmentPresenter(
                     BooleanSetting.SHADER_JIT.defaultValue
                 )
             )
+            // Cashew 3DS: ajustes do X6
+            add(HeaderSetting(R.string.cashew_x6_header))
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.CASHEW_FAST_CORES,
+                    R.string.cashew_fast_cores,
+                    R.string.cashew_fast_cores_description,
+                    BooleanSetting.CASHEW_FAST_CORES.key,
+                    BooleanSetting.CASHEW_FAST_CORES.defaultValue
+                )
+            )
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.CASHEW_PACE_LOG,
+                    R.string.cashew_pace_log,
+                    R.string.cashew_pace_log_description,
+                    BooleanSetting.CASHEW_PACE_LOG.key,
+                    BooleanSetting.CASHEW_PACE_LOG.defaultValue
+                )
+            )
             add(
                 SwitchSetting(
                     editingSettings,
@@ -2092,7 +2114,7 @@ class SettingsFragmentPresenter(
                     R.array.themeModeEntries,
                     R.array.themeModeValues,
                     getValue = {
-                        preferences.getInt(CitraSettings.PREF_THEME_MODE, -1)
+                        preferences.getInt(CitraSettings.PREF_THEME_MODE, 2) // Cashew 3DS: escuro
                     },
                     setValue = {
                         preferences.edit()

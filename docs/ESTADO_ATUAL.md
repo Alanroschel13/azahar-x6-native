@@ -1,5 +1,26 @@
 # Estado atual (2026-12-29)
 
+## build-5: cara e medição do Cashew Native
+- **Identidade do Cashew Native** (`Alanroschel13/cashew-native`): noite índigo `#15173A`, cartões `#212453`, coral `#FF6F5B`
+  para jogar, manga `#FFC65C` e verde `#4FDDB8`; ícone com a castanha manga do Cashew Native. Escuro por padrão.
+- **Tela inicial** (`ui/cashew/CashewHomeAdapter.kt`): o último jogo em destaque, com a capa dentro da silhueta da castanha
+  (`CashewFrameView`, borda coral → manga), botões Jogar, Ajustes (deste jogo) e Log, faixa de recentes e a biblioteca embaixo.
+- **Compartilhar log** na tela inicial, em Ajustes e no menu do jogo (`utils/LogShare.kt`).
+- **Medição pace** (`src/core/cashew_pace.cpp`), a cada 10 s no log:
+  - `[cashew] pace até o quadro N`: fps do sistema e do jogo, intervalo do quadro p50/p90/máx, trabalho da emulação p50/p90,
+    % de quadros acima de 20 ms, resolução e se os shaders estão em 32 bits;
+  - `[cashew] pace threads`: ms de CPU por segundo de cada thread, o núcleo (`@N`) e `*` se está fixada nos fortes;
+  - `[cashew] pace aparelho`: clock dos núcleos 0-7 e temperatura da bateria.
+  A leitura do `/proc` roda numa thread à parte, não na emulação.
+- **Núcleos fortes** (lição do Galar e do Let's Go): a thread da emulação, `VulkanWorker` e `VulkanPresent` ficam nos núcleos
+  de `cpu_capacity` >= 60 % do maior (no MT6897, do 4 ao 7). O log diz `[cashew] núcleos fortes: 4,5,6,7`.
+- As duas opções ficam em Configurações → Depuração → Cashew 3DS · X6 e vêm ligadas.
+
+### Como medir um jogo
+1. Jogue 1 a 2 minutos na mesma cena (ex.: uma rota, uma batalha).
+2. Toque em **Log** na tela inicial (ou no menu do jogo → Compartilhar log) e mande o arquivo.
+3. Compare as linhas `[cashew] pace` entre builds: fps, intervalo p90 (travadas) e as threads mais ocupadas.
+
 ## build-4: nova identidade, Cashew 3DS
 - Nome **Cashew 3DS**, pacote `com.x6native.cashew3ds` (o anterior nunca chegou a ser instalado).
 - Ícone novo em vetor (castanha de caju sobre fundo café), também no ícone monocromático e na notificação.

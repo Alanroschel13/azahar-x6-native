@@ -22,6 +22,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -40,6 +41,7 @@ import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.updatechecker.UpdateChecker
 import org.citra.citra_emu.model.Game
+import org.citra.citra_emu.ui.cashew.CashewHomeAdapter
 import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.viewmodel.CompressProgressDialogViewModel
 import org.citra.citra_emu.viewmodel.GamesViewModel
@@ -52,6 +54,7 @@ class GamesFragment : Fragment() {
     private val gamesViewModel: GamesViewModel by activityViewModels()
     private val homeViewModel: HomeViewModel by activityViewModels()
     private lateinit var gameAdapter: GameAdapter
+    private lateinit var cashewHome: CashewHomeAdapter
 
     private val openImageLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -157,12 +160,18 @@ class GamesFragment : Fragment() {
             }
         )
 
+        // Cashew 3DS: o destaque do Cashew Native acima da lista, ocupando a linha inteira
+        cashewHome = CashewHomeAdapter(requireActivity())
         binding.gridGames.apply {
-            layoutManager = GridLayoutManager(
-                requireContext(),
-                resources.getInteger(R.integer.game_grid_columns)
-            )
-            adapter = this@GamesFragment.gameAdapter
+            val columns = resources.getInteger(R.integer.game_grid_columns)
+            val concat = ConcatAdapter(cashewHome, this@GamesFragment.gameAdapter)
+            layoutManager = GridLayoutManager(requireContext(), columns).apply {
+                spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                    override fun getSpanSize(position: Int): Int =
+                        if (concat.getWrappedAdapterAndPosition(position).first === cashewHome) columns else 1
+                }
+            }
+            adapter = concat
         }
 
         binding.swipeRefresh.apply {
@@ -297,10 +306,12 @@ class GamesFragment : Fragment() {
     private fun setAdapter(games: List<Game>) {
         val preferences = PreferenceManager.getDefaultSharedPreferences(CitraApplication.appContext)
         if (preferences.getBoolean(CitraSettings.PREF_SHOW_HOME_APPS, false)) {
-            (binding.gridGames.adapter as GameAdapter).submitList(games)
+            gameAdapter.submitList(games)
+            cashewHome.update(games)
         } else {
             val filteredList = games.filter { !it.isSystemTitle }
-            (binding.gridGames.adapter as GameAdapter).submitList(filteredList)
+            gameAdapter.submitList(filteredList)
+            cashewHome.update(filteredList)
         }
     }
 

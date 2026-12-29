@@ -9,6 +9,8 @@ foreach(KEY IN ITEMS
     "use_artic_base_controller"
     "enable_gamemode"
     "use_cpu_jit"
+    "cashew_fast_cores"
+    "cashew_pace_log"
     "use_fastinterp"
     "cpu_clock_percentage"
     "is_new_3ds"

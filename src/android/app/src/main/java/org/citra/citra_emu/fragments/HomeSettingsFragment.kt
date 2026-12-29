@@ -42,6 +42,7 @@ import org.citra.citra_emu.ui.main.MainActivity
 import org.citra.citra_emu.utils.GameHelper
 import org.citra.citra_emu.utils.GpuDriverHelper
 import org.citra.citra_emu.utils.Log
+import org.citra.citra_emu.utils.LogShare
 import org.citra.citra_emu.utils.PermissionsHandler
 import org.citra.citra_emu.viewmodel.DriverViewModel
 import org.citra.citra_emu.viewmodel.HomeViewModel
@@ -253,32 +254,7 @@ class HomeSettingsFragment : Fragment() {
             homeViewModel.setGamesDir(requireActivity(), result.path!!)
         }
 
-    private fun shareLog() {
-        val logDirectory = DocumentFile.fromTreeUri(
-            requireContext(),
-            PermissionsHandler.citraDirectory
-        )?.findFile("log")
-        val currentLog = logDirectory?.findFile("azahar_log.txt")
-        val oldLog = logDirectory?.findFile("azahar_log.old.txt")
-
-        val intent = Intent().apply {
-            action = Intent.ACTION_SEND
-            type = "text/plain"
-        }
-        if (!Log.gameLaunched && oldLog?.exists() == true) {
-            intent.putExtra(Intent.EXTRA_STREAM, oldLog.uri)
-            startActivity(Intent.createChooser(intent, getText(R.string.share_log)))
-        } else if (currentLog?.exists() == true) {
-            intent.putExtra(Intent.EXTRA_STREAM, currentLog.uri)
-            startActivity(Intent.createChooser(intent, getText(R.string.share_log)))
-        } else {
-            Toast.makeText(
-                requireContext(),
-                getText(R.string.share_log_not_found),
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
+    private fun shareLog() = LogShare.share(requireContext())
 
     private fun setInsets() = ViewCompat.setOnApplyWindowInsetsListener(
         binding.root

@@ -1050,4 +1050,19 @@
     <string name="update_check_channel_stable">Estável</string>
     <string name="update_check_channel_prerelease">Pré-lançamento</string>
 
+    <!-- Cashew 3DS: tela inicial -->
+    <string name="cashew_home_last">Último jogo</string>
+    <string name="cashew_home_first">Pronto para jogar</string>
+    <string name="cashew_home_play">Jogar</string>
+    <string name="cashew_home_settings">Ajustes</string>
+    <string name="cashew_home_log">Log</string>
+    <string name="cashew_home_recent">Recentes</string>
+    <string name="cashew_home_tuned">Ajustado para o POCO X6 Pro · Mali</string>
+    <string name="cashew_home_library">Biblioteca · %1$d jogos</string>
+    <string name="cashew_home_open_game">Abrir %1$s</string>
+    <string name="cashew_x6_header">Cashew 3DS · X6</string>
+    <string name="cashew_fast_cores">Emulação nos núcleos fortes</string>
+    <string name="cashew_fast_cores_description">Mantém as threads da emulação e do Vulkan fora dos núcleos pequenos, como nos apps X6. Vale a partir do próximo jogo aberto.</string>
+    <string name="cashew_pace_log">Medir no log (pace)</string>
+    <string name="cashew_pace_log_description">A cada 10 segundos, grava no log o fps, os tempos do quadro, a CPU e o núcleo de cada thread, o clock dos núcleos e a temperatura. Compartilhe o log para comparar builds.</string>
 </resources>

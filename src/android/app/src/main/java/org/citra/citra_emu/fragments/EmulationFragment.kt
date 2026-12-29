@@ -72,6 +72,7 @@ import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.model.Game
+import org.citra.citra_emu.utils.LogShare
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.DirectoryInitialization.DirectoryInitializationState
 import org.citra.citra_emu.utils.EmulationLifecycleUtil
@@ -402,6 +403,11 @@ class EmulationFragment :
 
                 R.id.menu_multiplayer -> {
                     emulationActivity.displayMultiplayerDialog()
+                    true
+                }
+
+                R.id.menu_cashew_share_log -> {
+                    LogShare.share(requireContext(), current = true)
                     true
                 }
 
