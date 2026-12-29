@@ -129,8 +129,8 @@ class ChatAdapter(private val messages: List<ChatMessage>) :
             binding.messageText.text = message.message
             binding.userIcon.setImageResource(
                 when (message.nickname) {
-                    "System" -> R.drawable.ic_system
-                    else -> R.drawable.ic_user
+                    "System" -> R.drawable.pi_info
+                    else -> R.drawable.pi_user
                 }
             )
         }

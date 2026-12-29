@@ -72,9 +72,7 @@ class SettingsActivity :
 
         presenter.onCreate(savedInstanceState, menuTag, gameId, gameTitle)
 
-        // Show "Back" button in the action bar for navigation
-        setSupportActionBar(binding.toolbarSettings)
-        supportActionBar!!.setDisplayHomeAsUpEnabled(true)
+        binding.buttonBack.setOnClickListener { navigateBack() }
 
         if (InsetsHelper.getSystemGestureType(applicationContext) !=
             InsetsHelper.GESTURE_NAVIGATION
@@ -98,11 +96,6 @@ class SettingsActivity :
         )
 
         setInsets()
-    }
-
-    override fun onSupportNavigateUp(): Boolean {
-        navigateBack()
-        return true
     }
 
     private fun navigateBack() {
@@ -246,7 +239,7 @@ class SettingsActivity :
     }
 
     fun setToolbarTitle(title: String) {
-        binding.toolbarSettingsLayout.title = title
+        binding.title.text = title
     }
 
     private val settingsFragment: SettingsFragment?
@@ -254,19 +247,15 @@ class SettingsActivity :
 
     private fun setInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(
-            binding.frameContent
+            binding.page
         ) { view: View, windowInsets: WindowInsetsCompat ->
             val barInsets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             val cutoutInsets = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
             view.updatePadding(
                 left = barInsets.left + cutoutInsets.left,
+                top = maxOf(barInsets.top, cutoutInsets.top),
                 right = barInsets.right + cutoutInsets.right
             )
-
-            val mlpAppBar = binding.appbarSettings.layoutParams as MarginLayoutParams
-            mlpAppBar.leftMargin = barInsets.left + cutoutInsets.left
-            mlpAppBar.rightMargin = barInsets.right + cutoutInsets.right
-            binding.appbarSettings.layoutParams = mlpAppBar
 
             val mlpShade = binding.navigationBarShade.layoutParams as MarginLayoutParams
             mlpShade.height = barInsets.bottom

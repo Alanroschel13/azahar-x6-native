@@ -17,13 +17,13 @@ import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import androidx.appcompat.app.AlertDialog
-import androidx.core.content.ContextCompat
 import androidx.core.text.HtmlCompat
 import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.navigation.findNavController
 import androidx.preference.PreferenceManager
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.textview.MaterialTextView
@@ -75,8 +75,11 @@ class SystemFilesFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        homeViewModel.setNavigationVisibility(visible = false, animated = true)
         homeViewModel.setStatusBarShadeVisibility(visible = false)
+
+        binding.toolbarSystemFiles.setNavigationOnClickListener {
+            binding.root.findNavController().popBackStack()
+        }
 
         // TODO: Remove workaround for text filtering issue in material components when fixed
         // https://github.com/material-components/material-components-android/issues/1464
@@ -227,22 +230,22 @@ class SystemFilesFragment : Fragment() {
 
                     if (!setupStateCached!![0]) {
                         textO3ds = getString(R.string.setup_system_files_possible)
-                        colorO3ds = R.color.citra_primary_blue
+                        colorO3ds = com.google.android.material.R.attr.colorSecondary
 
                         textN3ds = getString(R.string.setup_system_files_o3ds_needed)
-                        colorN3ds = R.color.citra_primary_yellow
+                        colorN3ds = com.google.android.material.R.attr.colorOnSurfaceVariant
 
                         buttonN3ds.isEnabled = false
                     } else {
                         textO3ds = getString(R.string.setup_system_files_completed)
-                        colorO3ds = R.color.citra_primary_green
+                        colorO3ds = com.google.android.material.R.attr.colorTertiary
 
                         if (!setupStateCached!![1]) {
                             textN3ds = getString(R.string.setup_system_files_possible)
-                            colorN3ds = R.color.citra_primary_blue
+                            colorN3ds = com.google.android.material.R.attr.colorSecondary
                         } else {
                             textN3ds = getString(R.string.setup_system_files_completed)
-                            colorN3ds = R.color.citra_primary_green
+                            colorN3ds = com.google.android.material.R.attr.colorTertiary
                         }
                     }
 
@@ -250,7 +253,7 @@ class SystemFilesFragment : Fragment() {
                         MaterialTextView(it1).apply {
                             text = textO3ds
                             textSize = 12f
-                            setTextColor(ContextCompat.getColor(requireContext(), colorO3ds))
+                            setTextColor(MaterialColors.getColor(this, colorO3ds))
                         }
                     }
 
@@ -258,7 +261,7 @@ class SystemFilesFragment : Fragment() {
                         MaterialTextView(it1).apply {
                             text = textN3ds
                             textSize = 12f
-                            setTextColor(ContextCompat.getColor(requireContext(), colorN3ds))
+                            setTextColor(MaterialColors.getColor(this, colorN3ds))
                         }
                     }
 

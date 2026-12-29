@@ -5,28 +5,35 @@
 package org.citra.citra_emu.ui.cashew
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.RectF
 import android.graphics.Shader
 import android.util.AttributeSet
-import androidx.appcompat.widget.AppCompatImageView
+import android.view.View
+import com.google.android.material.R as MaterialR
+import com.google.android.material.color.MaterialColors
 
 /**
  * Cashew 3DS: a capa do jogo vista pela silhueta da castanha, com a borda indo do coral à manga.
- * Mesma forma do Cashew Native (PeanutArt / CashewFrame), em unidades de 108.
- * Sem capa, a castanha é preenchida com as duas cores.
+ * Mesma forma do Cashew Native (PeanutArt / CashewFrame), em unidades de 108. A tela de carregamento desenha só a
+ * parte da borda que já foi feita ([progress]). Sem capa, a castanha é preenchida com as duas cores.
  */
 class CashewFrameView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyle: Int = 0
-) : AppCompatImageView(context, attrs, defStyle) {
+) : View(context, attrs, defStyle) {
     private val unit = wide(nut())
     private val shape = Path()
+    private val done = Path()
+    private val length = PathMeasure()
     private val box = RectF()
     private val m = Matrix()
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -35,15 +42,32 @@ class CashewFrameView @JvmOverloads constructor(
         strokeJoin = Paint.Join.ROUND
         strokeWidth = 5f * resources.displayMetrics.density
     }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val start = MaterialColors.getColor(this, MaterialR.attr.colorPrimary)
+    private val end = MaterialColors.getColor(this, MaterialR.attr.colorSecondary)
+
+    var art: Bitmap? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            fit(width, height)
+            invalidate()
+        }
+
+    /** Quanto da borda aparece, de 0 a 1 */
+    var progress = 1f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            invalidate()
+        }
 
     init {
-        scaleType = ScaleType.CENTER_CROP
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = fit(w, h)
+
+    private fun fit(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
         val room = edge.strokeWidth
         unit.computeBounds(box, true)
@@ -53,29 +77,39 @@ class CashewFrameView @JvmOverloads constructor(
         m.postTranslate(w / 2f, h / 2f)
         shape.reset()
         unit.transform(m, shape)
+        length.setPath(shape, false)
         shape.computeBounds(box, true)
-        val gradient = LinearGradient(box.left, box.bottom, box.right, box.top, CORAL, MANGO, Shader.TileMode.CLAMP)
-        edge.shader = gradient
-        fill.shader = LinearGradient(box.left, box.bottom, box.right, box.top, CORAL, MANGO, Shader.TileMode.CLAMP)
+        val colours =
+            LinearGradient(box.left, box.bottom, box.right, box.top, start, end, Shader.TileMode.CLAMP)
+        edge.shader = colours
+        val b = art
+        if (b == null) {
+            fill.shader = colours
+            return
+        }
+        val cover = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        val k = maxOf(box.width() / b.width, box.height() / b.height)
+        m.setScale(k, k)
+        m.postTranslate(box.centerX() - b.width * k / 2f, box.centerY() - b.height * k / 2f)
+        cover.setLocalMatrix(m)
+        fill.shader = cover
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (shape.isEmpty) return
-        if (drawable == null) {
-            canvas.drawPath(shape, fill)
-        } else {
-            val save = canvas.save()
-            canvas.clipPath(shape)
-            super.onDraw(canvas)
-            canvas.restoreToCount(save)
-        }
+        canvas.drawPath(shape, fill)
+        edge.alpha = 60
         canvas.drawPath(shape, edge)
+        edge.alpha = 255
+        if (progress >= 1f) {
+            canvas.drawPath(shape, edge)
+        } else if (progress > 0f) {
+            done.rewind()
+            length.getSegment(0f, length.length * progress, done, true)
+            canvas.drawPath(done, edge)
+        }
     }
 
     companion object {
-        const val CORAL = 0xFFFF6F5B.toInt()
-        const val MANGO = 0xFFFFC65C.toInt()
-
         /** A castanha do Cashew Native, em 108 unidades */
         fun nut(): Path = Path().apply {
             moveTo(70f, 20f)

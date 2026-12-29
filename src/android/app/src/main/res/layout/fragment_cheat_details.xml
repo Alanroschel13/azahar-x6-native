@@ -22,8 +22,8 @@
             <com.google.android.material.appbar.MaterialToolbar
                 android:id="@+id/toolbar_cheat_details"
                 android:layout_width="match_parent"
-                android:layout_height="?attr/actionBarSize"
-                app:navigationIcon="@drawable/ic_back"
+                android:layout_height="56dp"
+                app:navigationIcon="@drawable/ic_cw_back"
                 app:title="@string/cheats" />
 
         </com.google.android.material.appbar.AppBarLayout>
@@ -127,6 +127,7 @@
 
         <LinearLayout
             android:id="@+id/button_container"
+            android:paddingHorizontal="14dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
@@ -136,36 +137,44 @@
 
             <Button
                 android:id="@+id/button_delete"
+                style="@style/Cashew.Button.Tonal"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_margin="@dimen/spacing_large"
+                android:layout_marginHorizontal="6dp"
+                android:layout_marginVertical="14dp"
                 android:layout_weight="1"
                 android:nextFocusUp="@id/appbar_cheat_details"
                 android:text="@string/cheats_delete" />
 
             <Button
                 android:id="@+id/button_edit"
+                style="@style/Cashew.Button"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_margin="@dimen/spacing_large"
+                android:layout_marginHorizontal="6dp"
+                android:layout_marginVertical="14dp"
                 android:layout_weight="1"
                 android:nextFocusUp="@id/appbar_cheat_details"
                 android:text="@string/cheats_edit" />
 
             <Button
                 android:id="@+id/button_cancel"
+                style="@style/Cashew.Button.Tonal"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_margin="@dimen/spacing_large"
+                android:layout_marginHorizontal="6dp"
+                android:layout_marginVertical="14dp"
                 android:layout_weight="1"
                 android:nextFocusUp="@id/edit_code_input"
                 android:text="@android:string/cancel" />
 
             <Button
                 android:id="@+id/button_ok"
+                style="@style/Cashew.Button"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_margin="@dimen/spacing_large"
+                android:layout_marginHorizontal="6dp"
+                android:layout_marginVertical="14dp"
                 android:layout_weight="1"
                 android:nextFocusUp="@id/edit_code_input"
                 android:text="@android:string/ok" />

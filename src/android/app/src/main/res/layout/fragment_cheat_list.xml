@@ -21,9 +21,9 @@
             <com.google.android.material.appbar.MaterialToolbar
                 android:id="@+id/toolbar_cheat_list"
                 android:layout_width="match_parent"
-                android:layout_height="?attr/actionBarSize"
+                android:layout_height="56dp"
                 app:title="@string/cheats"
-                app:navigationIcon="@drawable/ic_back" />
+                app:navigationIcon="@drawable/ic_cw_back" />
 
         </com.google.android.material.appbar.AppBarLayout>
 
@@ -36,11 +36,24 @@
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/text_empty"
+        style="@style/Cashew.Body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:padding="32dp"
+        android:text="@string/cashew_cheats_empty"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/fab"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:src="@drawable/ic_add"
+        android:src="@drawable/pi_add"
         android:contentDescription="@string/cheats_add"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintBottom_toBottomOf="parent" />

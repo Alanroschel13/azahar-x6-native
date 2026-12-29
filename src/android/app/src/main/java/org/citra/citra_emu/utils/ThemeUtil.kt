@@ -68,6 +68,13 @@ object ThemeUtil {
             activity.window,
             activity.window.decorView
         )
+        // As cores do Cashew são escuras também no modo claro: os ícones das barras ficam claros
+        if (!preferences.getBoolean(CitraSettings.PREF_MATERIAL_YOU, false) &&
+            preferences.getInt(CitraSettings.PREF_STATIC_THEME_COLOR, 0) == 0
+        ) {
+            setDarkModeSystemBars(windowController)
+            return
+        }
         when (themeMode) {
             AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM -> when (isNightMode(activity)) {
                 false -> setLightModeSystemBars(windowController)

@@ -4,11 +4,17 @@
 
 package org.citra.citra_emu.viewmodel
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class EmulationViewModel : ViewModel() {
+    /** Quando o jogo começou, para o menu dizer há quanto tempo se joga */
+    @Volatile
+    var startedAt = 0L
+        private set
+
     val emulationStarted get() = _emulationStarted.asStateFlow()
     private val _emulationStarted = MutableStateFlow(false)
 
@@ -39,6 +45,7 @@ class EmulationViewModel : ViewModel() {
     }
 
     fun setEmulationStarted(started: Boolean) {
+        if (started && startedAt == 0L) startedAt = SystemClock.elapsedRealtime()
         _emulationStarted.value = started
     }
 }

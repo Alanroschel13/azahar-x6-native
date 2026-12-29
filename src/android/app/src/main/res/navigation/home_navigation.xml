@@ -12,17 +12,7 @@
     <fragment
         android:id="@+id/homeSettingsFragment"
         android:name="org.citra.citra_emu.fragments.HomeSettingsFragment"
-        android:label="HomeSettingsFragment" >
-        <action
-            android:id="@+id/action_homeSettingsFragment_to_aboutFragment"
-            app:destination="@id/aboutFragment" />
-        <action
-            android:id="@+id/action_homeSettingsFragment_to_systemFilesFragment"
-            app:destination="@id/systemFilesFragment" />
-        <action
-            android:id="@+id/action_homeSettingsFragment_to_driverManagerFragment"
-            app:destination="@id/driverManagerFragment" />
-    </fragment>
+        android:label="HomeSettingsFragment" />
 
     <fragment
         android:id="@+id/firstTimeSetupFragment"
@@ -36,9 +26,17 @@
     </fragment>
 
     <fragment
-        android:id="@+id/searchFragment"
-        android:name="org.citra.citra_emu.fragments.SearchFragment"
-        android:label="SearchFragment" />
+        android:id="@+id/gamePageFragment"
+        android:name="org.citra.citra_emu.fragments.GamePageFragment"
+        android:label="GamePageFragment">
+        <argument
+            android:name="game"
+            app:argType="org.citra.citra_emu.model.Game" />
+    </fragment>
+
+    <action
+        android:id="@+id/action_global_gamePageFragment"
+        app:destination="@id/gamePageFragment" />
 
     <fragment
         android:id="@+id/aboutFragment"

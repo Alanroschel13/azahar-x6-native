@@ -1,9 +1,10 @@
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
 package org.citra.citra_emu.fragments
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -14,24 +15,20 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewGroup.MarginLayoutParams
+import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
-import androidx.navigation.findNavController
+import androidx.navigation.fragment.findNavController
 import com.google.android.material.transition.MaterialSharedAxis
 import org.citra.citra_emu.BuildConfig
 import org.citra.citra_emu.R
-import org.citra.citra_emu.databinding.FragmentAboutBinding
+import org.citra.citra_emu.ui.cashew.CashewFrameView
+import org.citra.citra_emu.ui.cashew.Ui
 import org.citra.citra_emu.viewmodel.HomeViewModel
 
+/** Sobre o Cashew 3DS: a versão, os links e o crédito a quem fez o emulador */
 class AboutFragment : Fragment() {
-    private var _binding: FragmentAboutBinding? = null
-    private val binding get() = _binding!!
-
     private val homeViewModel: HomeViewModel by activityViewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,77 +43,57 @@ class AboutFragment : Fragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = FragmentAboutBinding.inflate(layoutInflater)
-        return binding.root
+        val ui = Ui(requireContext())
+        val page = ui.Page(ui.str(R.string.about), { findNavController().popBackStack() })
+        page.body.addView(CashewFrameView(requireContext()), LinearLayout.LayoutParams(Ui.MATCH, ui.dp(150)))
+        ui.add(page.body, ui.text(ui.str(R.string.app_name), 30, ui.text, 800), 18)
+        ui.add(page.body, ui.text(ui.str(R.string.citra_description), 15, ui.text2), 6)
+        ui.group(
+            page.body,
+            0,
+            Ui.SECTION_GAP,
+            ui.Row(
+                R.drawable.pi_users,
+                ui.str(R.string.contributors),
+                ui.str(R.string.contributors_description)
+            ) { openLink(R.string.contributors_link) },
+            ui.Row(
+                R.drawable.pi_info,
+                ui.str(R.string.licenses),
+                ui.str(R.string.licenses_description)
+            ) {
+                exitTransition = MaterialSharedAxis(MaterialSharedAxis.X, true)
+                findNavController().navigate(R.id.action_aboutFragment_to_licensesFragment)
+            },
+            ui.Row(R.drawable.pi_copies, ui.str(R.string.build), BuildConfig.VERSION_NAME, false) { copyBuild() }
+        )
+        ui.group(
+            page.body,
+            0,
+            Ui.GAP,
+            ui.Row(R.drawable.pi_globe, ui.str(R.string.cashew_website)) { openLink(R.string.website_link) },
+            ui.Row(R.drawable.pi_question, ui.str(R.string.cashew_support)) { openLink(R.string.support_link) }
+        )
+        return page.root
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        homeViewModel.setNavigationVisibility(visible = false, animated = true)
+    override fun onResume() {
+        super.onResume()
         homeViewModel.setStatusBarShadeVisibility(visible = false)
-
-        binding.toolbarAbout.setNavigationOnClickListener {
-            binding.root.findNavController().popBackStack()
-        }
-
-        binding.buttonContributors.setOnClickListener {
-            openLink(
-                getString(R.string.contributors_link)
-            )
-        }
-        binding.buttonLicenses.setOnClickListener {
-            exitTransition = MaterialSharedAxis(MaterialSharedAxis.X, true)
-            binding.root.findNavController().navigate(R.id.action_aboutFragment_to_licensesFragment)
-        }
-
-        binding.textBuildHash.text = BuildConfig.VERSION_NAME
-        binding.buttonBuildHash.setOnClickListener {
-            val clipBoard =
-                requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val clip = ClipData.newPlainText(getString(R.string.build), BuildConfig.GIT_HASH)
-            clipBoard.setPrimaryClip(clip)
-
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                Toast.makeText(
-                    requireContext(),
-                    R.string.copied_to_clipboard,
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-
-        binding.buttonDiscord.setOnClickListener { openLink(getString(R.string.support_link)) }
-        binding.buttonWebsite.setOnClickListener { openLink(getString(R.string.website_link)) }
-        binding.buttonGithub.setOnClickListener { openLink(getString(R.string.github_link)) }
-
-        setInsets()
     }
 
-    private fun openLink(link: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
-        startActivity(intent)
+    private fun copyBuild() {
+        val clipBoard =
+            requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipBoard.setPrimaryClip(ClipData.newPlainText(getString(R.string.build), BuildConfig.GIT_HASH))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(requireContext(), R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
+        }
     }
 
-    private fun setInsets() = ViewCompat.setOnApplyWindowInsetsListener(
-        binding.root
-    ) { _: View, windowInsets: WindowInsetsCompat ->
-        val barInsets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
-        val cutoutInsets = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
-
-        val leftInsets = barInsets.left + cutoutInsets.left
-        val rightInsets = barInsets.right + cutoutInsets.right
-
-        val mlpAppBar = binding.toolbarAbout.layoutParams as MarginLayoutParams
-        mlpAppBar.leftMargin = leftInsets
-        mlpAppBar.rightMargin = rightInsets
-        binding.toolbarAbout.layoutParams = mlpAppBar
-
-        val mlpScrollAbout = binding.scrollAbout.layoutParams as MarginLayoutParams
-        mlpScrollAbout.leftMargin = leftInsets
-        mlpScrollAbout.rightMargin = rightInsets
-        binding.scrollAbout.layoutParams = mlpScrollAbout
-
-        binding.contentAbout.updatePadding(bottom = barInsets.bottom)
-
-        windowInsets
+    private fun openLink(link: Int) = try {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(getString(link))))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(requireContext(), getString(link), Toast.LENGTH_LONG).show()
     }
 }

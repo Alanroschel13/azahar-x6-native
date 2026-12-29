@@ -19,6 +19,8 @@ import kotlin.getValue
 import org.citra.citra_emu.databinding.FragmentSettingsBinding
 import org.citra.citra_emu.features.settings.model.SettingsViewModel
 import org.citra.citra_emu.features.settings.model.view.SettingsItem
+import org.citra.citra_emu.ui.cashew.GroupedCards
+import org.citra.citra_emu.ui.cashew.Ui
 
 class SettingsFragment :
     Fragment(),
@@ -62,6 +64,11 @@ class SettingsFragment :
         binding.listSettings.apply {
             adapter = settingsAdapter
             layoutManager = LinearLayoutManager(activity)
+            addItemDecoration(
+                GroupedCards(Ui(requireContext())) {
+                    settingsAdapter?.getItemViewType(it) == SettingsItem.TYPE_HEADER
+                }
+            )
         }
         fragmentPresenter.onViewCreated(settingsAdapter!!)
 
@@ -106,12 +113,15 @@ class SettingsFragment :
             binding.root
         ) { _: View, windowInsets: WindowInsetsCompat ->
             val barInsets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val cutoutInsets = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
-
+            val ui = Ui(requireContext())
+            // Em tela larga a lista fica numa coluna confortável no meio
+            val room = resources.configuration.screenWidthDp
+            val side = maxOf(ui.gutter, ui.dp((room - 760) / 2))
             binding.listSettings.updatePadding(
-                left = barInsets.left + cutoutInsets.left,
-                right = barInsets.right + cutoutInsets.right,
-                bottom = barInsets.bottom
+                left = side,
+                top = ui.dp(8),
+                right = side,
+                bottom = barInsets.bottom + ui.dp(24)
             )
             windowInsets
         }

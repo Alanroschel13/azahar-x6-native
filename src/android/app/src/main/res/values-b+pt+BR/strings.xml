@@ -82,7 +82,7 @@
     <string name="permission_denied">Permissão negada</string>
     <string name="add_games_warning">Pular seleção da pasta de aplicativos?</string>
     <string name="add_games_warning_description">Os softwares não serão exibidos na lista de Aplicativos se uma pasta não for selecionada.</string>
-    <string name="permissions">Premissões</string>
+    <string name="permissions">Permissões</string>
     <string name="select_emulator_data_folders">Pastas de Dados</string>
     <string name="select_emulator_data_folders_description"><![CDATA[Selecione pastas de dados<br/>(Pasta de usuário é necessária)]]></string>
     <string name="permissions_description">Conceda permissões opcionais para usar recursos específicos do emulador.</string>
@@ -1051,15 +1051,10 @@
     <string name="update_check_channel_prerelease">Pré-lançamento</string>
 
     <!-- Cashew 3DS: tela inicial -->
-    <string name="cashew_home_last">Último jogo</string>
     <string name="cashew_home_first">Pronto para jogar</string>
     <string name="cashew_home_play">Jogar</string>
     <string name="cashew_home_settings">Ajustes</string>
-    <string name="cashew_home_log">Log</string>
-    <string name="cashew_home_recent">Recentes</string>
     <string name="cashew_home_tuned">Ajustado para o POCO X6 Pro · Mali</string>
-    <string name="cashew_home_library">Biblioteca · %1$d jogos</string>
-    <string name="cashew_home_open_game">Abrir %1$s</string>
     <string name="cashew_x6_header">Cashew 3DS · X6</string>
     <string name="cashew_fast_cores">Emulação nos núcleos fortes</string>
     <string name="cashew_fast_cores_description">Mantém as threads da emulação e do Vulkan fora dos núcleos pequenos, como nos apps X6. Vale a partir do próximo jogo aberto.</string>

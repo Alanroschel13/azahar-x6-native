@@ -49,6 +49,7 @@ class LicenseAdapter(private val activity: AppCompatActivity, var licenses: List
 
             val context = CitraApplication.appContext
             binding.textSettingName.text = context.getString(license.titleId)
+            binding.textSettingValue.visibility = View.GONE
             binding.textSettingDescription.text = context.getString(license.descriptionId)
         }
     }

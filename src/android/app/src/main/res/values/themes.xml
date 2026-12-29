@@ -17,6 +17,25 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="sliderStyle">@style/CitraSlider</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+
+        <!-- Cashew 3DS: ícones, diálogos e controles do Cashew Native em todos os temas -->
+        <item name="pnIconInk">?attr/colorOnSurface</item>
+        <item name="pnIconKernel">?attr/colorSecondary</item>
+        <item name="pnSolidBase">#FFF5F3FF</item>
+        <item name="pnSolidAccent">#FFFFC65C</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Cashew.Dialog</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.Cashew.Dialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Cashew.Sheet</item>
+        <item name="materialButtonStyle">@style/Cashew.Button</item>
+        <item name="materialSwitchStyle">@style/Cashew.Switch</item>
+        <item name="textInputStyle">@style/Cashew.TextField</item>
+        <item name="toolbarStyle">@style/Cashew.Toolbar</item>
+        <item name="appBarLayoutStyle">@style/Cashew.AppBar</item>
+        <item name="floatingActionButtonStyle">@style/Cashew.Fab</item>
+        <item name="extendedFloatingActionButtonStyle">@style/Cashew.FabWide</item>
+        <item name="chipStyle">@style/Cashew.Chip</item>
+        <item name="popupMenuStyle">@style/Cashew.PopupMenu</item>
     </style>
 
     <style name="Theme.Citra.Cashew" parent="Theme.Citra">

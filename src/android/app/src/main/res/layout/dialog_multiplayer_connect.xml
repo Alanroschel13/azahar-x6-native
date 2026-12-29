@@ -21,19 +21,20 @@
             android:text="@string/multiplayer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textAppearance="?attr/textAppearanceHeadline6"
+            android:textAppearance="@style/Cashew.Title"
             android:gravity="center"
             android:layout_marginTop="4dp"
             android:textColor="?attr/colorOnSurface" />
 
         <ImageView
-            android:layout_width="140dp"
-            android:layout_height="114dp"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
             android:layout_gravity="center"
             android:layout_marginTop="16dp"
             android:layout_marginBottom="24dp"
-            android:src="@drawable/ic_network"
-            app:tint="?attr/colorPrimary" />
+            android:background="@drawable/cashew_card"
+            android:padding="16dp"
+            android:src="@drawable/pi_users" />
 
 
         <LinearLayout
@@ -41,25 +42,18 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginBottom="8dp"
-            android:layout_marginHorizontal="16dp">
+            android:layout_marginHorizontal="4dp">
 
-            <Space
-                android:layout_width="40dp"
-                android:layout_height="match_parent" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_lobby_browser"
-                style="@style/Widget.Material3.Button"
+                style="@style/Cashew.Button"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/multiplayer_public_room"
-                app:cornerRadius="16dp"
-                app:icon="@drawable/ic_search" />
+                app:icon="@drawable/pi_search" />
 
-            <Space
-                android:layout_width="40dp"
-                android:layout_height="match_parent" />
 
 
 
@@ -69,32 +63,30 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:layout_marginHorizontal="16dp"
+            android:layout_marginHorizontal="4dp"
             android:layout_marginBottom="8dp">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_join"
-                style="@style/Widget.Material3.Button.ElevatedButton"
+                style="@style/Cashew.Button.Tonal"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/multiplayer_join_room"
-                app:icon="@drawable/ic_install"
-                app:cornerRadius="16dp" />
+                app:icon="@drawable/pi_link" />
 
             <Space
-                android:layout_width="16dp"
+                android:layout_width="10dp"
                 android:layout_height="match_parent" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_create"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="@style/Cashew.Button.Tonal"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/multiplayer_create_room"
-                app:icon="@drawable/ic_add"
-                app:cornerRadius="16dp" />
+                app:icon="@drawable/pi_add" />
         </LinearLayout>
 
     </LinearLayout>

@@ -22,6 +22,8 @@ import org.citra.citra_emu.R
 import org.citra.citra_emu.adapters.LicenseAdapter
 import org.citra.citra_emu.databinding.FragmentLicensesBinding
 import org.citra.citra_emu.model.License
+import org.citra.citra_emu.ui.cashew.GroupedCards
+import org.citra.citra_emu.ui.cashew.Ui
 import org.citra.citra_emu.viewmodel.HomeViewModel
 
 class LicensesFragment : Fragment() {
@@ -46,7 +48,6 @@ class LicensesFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        homeViewModel.setNavigationVisibility(visible = false, animated = true)
         homeViewModel.setStatusBarShadeVisibility(visible = false)
 
         binding.toolbarLicenses.setNavigationOnClickListener {
@@ -168,6 +169,7 @@ class LicensesFragment : Fragment() {
 
         binding.listLicenses.apply {
             layoutManager = LinearLayoutManager(requireContext())
+            addItemDecoration(GroupedCards(Ui(requireContext())) { false })
             adapter = LicenseAdapter(requireActivity() as AppCompatActivity, licenses)
         }
 

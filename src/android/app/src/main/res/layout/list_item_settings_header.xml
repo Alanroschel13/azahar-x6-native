@@ -3,28 +3,29 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:focusable="false"
     android:clickable="false"
-    android:padding="16dp">
+    android:focusable="false"
+    android:orientation="vertical"
+    android:paddingHorizontal="4dp"
+    android:paddingTop="22dp"
+    android:paddingBottom="8dp">
 
-<com.google.android.material.textview.MaterialTextView
-
-    android:id="@+id/text_header_name"
-    style="@style/TextAppearance.Material3.TitleSmall"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_gravity="start|center_vertical"
-    android:textAlignment="viewStart"
-    android:textColor="?attr/colorPrimary"
-    android:textStyle="bold"
-    tools:text="CPU Settings" />
     <com.google.android.material.textview.MaterialTextView
-        android:id="@+id/text_header_description"
-        style="@style/TextAppearance.Material3.BodySmall"
+        android:id="@+id/text_header_name"
+        style="@style/Cashew.Section"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/spacing_small"
+        android:accessibilityHeading="true"
+        android:textAlignment="viewStart"
+        tools:text="CPU Settings" />
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/text_header_description"
+        style="@style/Cashew.Small"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
         android:textAlignment="viewStart"
         tools:text="@string/app_disclaimer" />
+
 </LinearLayout>

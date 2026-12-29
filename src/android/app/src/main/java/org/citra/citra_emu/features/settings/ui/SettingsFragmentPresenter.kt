@@ -164,7 +164,7 @@ class SettingsFragmentPresenter(
                 SubmenuSetting(
                     R.string.preferences_general,
                     0,
-                    R.drawable.ic_general_settings,
+                    R.drawable.pi_gauge,
                     CitraSettings.SECTION_CORE
                 )
             )
@@ -172,7 +172,7 @@ class SettingsFragmentPresenter(
                 SubmenuSetting(
                     R.string.preferences_system,
                     0,
-                    R.drawable.ic_system_settings,
+                    R.drawable.pi_console,
                     CitraSettings.SECTION_SYSTEM
                 )
             )
@@ -180,7 +180,7 @@ class SettingsFragmentPresenter(
                 SubmenuSetting(
                     R.string.preferences_camera,
                     0,
-                    R.drawable.ic_camera_settings,
+                    R.drawable.pi_picture,
                     CitraSettings.SECTION_CAMERA
                 )
             )
@@ -188,7 +188,7 @@ class SettingsFragmentPresenter(
                 SubmenuSetting(
                     R.string.preferences_controls,
                     0,
-                    R.drawable.ic_controls_settings,
+                    R.drawable.pi_controller,
                     CitraSettings.SECTION_CONTROLS
                 )
             )
@@ -196,7 +196,7 @@ class SettingsFragmentPresenter(
                 SubmenuSetting(
                     R.string.preferences_graphics,
                     0,
-                    R.drawable.ic_graphics,
+                    R.drawable.pi_gpu,
                     CitraSettings.SECTION_RENDERER
                 )
             )
@@ -204,7 +204,7 @@ class SettingsFragmentPresenter(
                 SubmenuSetting(
                     R.string.preferences_layout,
                     0,
-                    R.drawable.ic_fit_screen,
+                    R.drawable.pi_display,
                     CitraSettings.SECTION_LAYOUT
                 )
             )
@@ -212,7 +212,7 @@ class SettingsFragmentPresenter(
                 SubmenuSetting(
                     R.string.preferences_network,
                     0,
-                    R.drawable.ic_network,
+                    R.drawable.pi_globe,
                     CitraSettings.SECTION_NETWORK
                 )
             )
@@ -220,7 +220,7 @@ class SettingsFragmentPresenter(
                 SubmenuSetting(
                     R.string.preferences_audio,
                     0,
-                    R.drawable.ic_audio,
+                    R.drawable.pi_audio,
                     CitraSettings.SECTION_AUDIO
                 )
             )
@@ -228,7 +228,7 @@ class SettingsFragmentPresenter(
                 SubmenuSetting(
                     R.string.preferences_debug,
                     0,
-                    R.drawable.ic_code,
+                    R.drawable.pi_developer,
                     CitraSettings.SECTION_DEBUG
                 )
             )
@@ -242,7 +242,7 @@ class SettingsFragmentPresenter(
                     },
                     0,
                     false,
-                    R.drawable.ic_restore,
+                    R.drawable.pi_undo,
                     {
                         ResetSettingsDialogFragment().show(
                             settingsActivity.supportFragmentManager,
@@ -840,7 +840,7 @@ class SettingsFragmentPresenter(
                     R.string.controller_auto_map,
                     R.string.controller_auto_map_description,
                     true,
-                    R.drawable.ic_controller,
+                    R.drawable.pi_controller,
                     { settingsAdapter.onClickAutoMap() },
                     onLongClick = { settingsAdapter.onLongClickAutoMap() }
                 )
@@ -1442,7 +1442,7 @@ class SettingsFragmentPresenter(
                 SubmenuSetting(
                     R.string.performance_overlay_options,
                     R.string.performance_overlay_options_description,
-                    R.drawable.ic_stats,
+                    R.drawable.pi_gauge,
                     CitraSettings.SECTION_PERFORMANCE_OVERLAY
                 )
             )
@@ -1450,7 +1450,7 @@ class SettingsFragmentPresenter(
                 SubmenuSetting(
                     R.string.emulation_landscape_custom_layout,
                     0,
-                    R.drawable.ic_fit_screen,
+                    R.drawable.pi_display,
                     CitraSettings.SECTION_CUSTOM_LANDSCAPE
                 )
             )
@@ -1458,7 +1458,7 @@ class SettingsFragmentPresenter(
                 SubmenuSetting(
                     R.string.emulation_portrait_custom_layout,
                     0,
-                    R.drawable.ic_portrait_fit_screen,
+                    R.drawable.pi_phone,
                     CitraSettings.SECTION_CUSTOM_PORTRAIT
                 )
             )

@@ -34,89 +34,80 @@
             android:focusableInTouchMode="true"
             android:visibility="invisible" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/done_control_config"
-            style="@style/Widget.Material3.Button.ElevatedButton"
+            style="@style/Cashew.Button"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:text="@string/emulation_done"
-            android:visibility="gone" />
+            android:visibility="gone"
+            app:icon="@drawable/pi_check"
+            app:iconTint="?attr/colorOnPrimary" />
 
-        <com.google.android.material.card.MaterialCardView
+        <FrameLayout
             android:id="@+id/loading_indicator"
-            style="?attr/materialCardViewOutlinedStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="?attr/colorSurface"
+            android:clickable="true"
             android:focusable="false">
 
-            <androidx.constraintlayout.widget.ConstraintLayout
+            <LinearLayout
                 android:id="@+id/loading_layout"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_margin="24dp"
+                android:layout_gravity="center"
                 android:gravity="center_horizontal"
-                android:orientation="horizontal">
+                android:orientation="vertical"
+                android:padding="24dp">
 
-                <ImageView
+                <org.citra.citra_emu.ui.cashew.CashewFrameView
                     android:id="@+id/loading_image"
-                    android:layout_width="64dp"
-                    android:layout_height="64dp"
-                    app:layout_constraintBottom_toBottomOf="parent"
-                    app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintTop_toTopOf="parent"
-                    tools:src="@drawable/no_icon" />
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/cashew_loading_art" />
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="20dp"
-                    android:orientation="vertical"
-                    android:animateLayoutChanges="true"
-                    app:layout_constraintBottom_toBottomOf="parent"
-                    app:layout_constraintStart_toEndOf="@+id/loading_image"
-                    app:layout_constraintTop_toTopOf="parent">
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/loading_title"
+                    style="@style/Cashew.Title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    tools:text="@string/games" />
 
-                    <com.google.android.material.textview.MaterialTextView
-                        android:id="@+id/loading_title"
-                        style="@style/TextAppearance.Material3.TitleMedium"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:textAlignment="viewStart"
-                        tools:text="@string/games" />
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/loading_text"
+                    style="@style/Cashew.Body"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:text="@string/loading"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
 
-                    <com.google.android.material.textview.MaterialTextView
-                        android:id="@+id/loading_text"
-                        style="@style/TextAppearance.Material3.TitleSmall"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/loading"
-                        android:textAlignment="viewStart" />
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/loading_progress_indicator"
+                    android:layout_width="192dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:indeterminate="true"
+                    app:trackColor="?attr/colorSurfaceContainerHigh"
+                    app:trackCornerRadius="8dp" />
 
-                    <com.google.android.material.progressindicator.LinearProgressIndicator
-                        android:id="@+id/loading_progress_indicator"
-                        android:layout_width="192dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:indeterminate="true"
-                        app:trackCornerRadius="8dp" />
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/loading_progress_text"
+                    style="@style/Cashew.Small"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    tools:text="10/100" />
 
-                    <com.google.android.material.textview.MaterialTextView
-                        android:id="@+id/loading_progress_text"
-                        style="@style/TextAppearance.Material3.LabelSmall"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:textAlignment="viewStart"
-                        tools:text="10/100" />
+            </LinearLayout>
 
-                </LinearLayout>
-
-            </androidx.constraintlayout.widget.ConstraintLayout>
-
-        </com.google.android.material.card.MaterialCardView>
+        </FrameLayout>
 
         <TextView
             android:id="@+id/performance_overlay_show_text"
@@ -125,20 +116,22 @@
             android:layout_gravity="left"
             android:clickable="false"
             android:focusable="false"
+            android:fontFamily="sans-serif-medium"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
             android:shadowColor="@android:color/black"
+            android:shadowRadius="3"
             android:textColor="@android:color/white"
             android:textSize="12sp"
             tools:ignore="RtlHardcoded" />
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
-    <com.google.android.material.navigation.NavigationView
+    <org.citra.citra_emu.ui.cashew.GameMenu
         android:id="@+id/in_game_menu"
-        android:layout_width="wrap_content"
+        android:layout_width="312dp"
         android:layout_height="match_parent"
         android:layout_gravity="start"
-        app:headerLayout="@layout/header_in_game"
-        app:menu="@menu/menu_in_game"
-        tools:visibility="gone" />
+        android:elevation="16dp" />
 
 </androidx.drawerlayout.widget.DrawerLayout>

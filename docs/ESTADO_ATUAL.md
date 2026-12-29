@@ -1,5 +1,17 @@
 # Estado atual (2026-12-29)
 
+## build-6: a interface inteira do Cashew Native
+Pedido do usuário: trocar a interface toda, não só o tema. Todas as telas do Azahar foram substituídas:
+- **Início / Biblioteca / Instalar** (`fragments/GamesFragment.kt`), sem a barra de abas do Azahar. Dock com Buscar, Ordenar e Visual.
+- **Página do jogo** (`GamePageFragment.kt`): ajustes só do jogo, conteúdo, saves, atalho.
+- **Ajustes** (`HomeSettingsFragment.kt`) em cartões; as listas de ajustes são agrupadas em cartões (`ui/cashew/GroupedCards.kt`).
+- **Menu dentro do jogo** (`ui/cashew/GameMenu.kt`), montado por páginas no `EmulationFragment.kt`; tela de carregamento com a castanha.
+- Primeiro uso, arquivos do sistema, drivers, sobre, licenças, truques, multijogador e diálogos com os estilos de `values/cashew_ui.xml`.
+- Peças em `ui/cashew/` (`Ui.kt` é a base: textos, botões, linhas, grupos, páginas).
+- Textos do Azahar que ainda estavam em inglês foram traduzidos em `values-b+pt+BR/cashew_strings.xml`.
+- O núcleo do emulador (C++) não mudou nesta versão.
+- Conferido por imagens renderizadas (Robolectric, retrato e paisagem), **não no celular**: falta testar toque, animações e um jogo rodando.
+
 ## build-5: cara e medição do Cashew Native
 - **Identidade do Cashew Native** (`Alanroschel13/cashew-native`): noite índigo `#15173A`, cartões `#212453`, coral `#FF6F5B`
   para jogar, manga `#FFC65C` e verde `#4FDDB8`; ícone com a castanha manga do Cashew Native. Escuro por padrão.

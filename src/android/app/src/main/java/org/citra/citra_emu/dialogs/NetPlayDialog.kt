@@ -159,8 +159,8 @@ class NetPlayDialog(context: Context) : BottomSheetDialog(context) {
                 binding.itemTextNetplayName.text = item.name
                 binding.itemIcon.apply {
                     val iconRes = when (item.option) {
-                        NetPlayItems.MULTIPLAYER_ROOM_TEXT -> R.drawable.ic_system
-                        NetPlayItems.MULTIPLAYER_ROOM_COUNT -> R.drawable.ic_joined
+                        NetPlayItems.MULTIPLAYER_ROOM_TEXT -> R.drawable.pi_info
+                        NetPlayItems.MULTIPLAYER_ROOM_COUNT -> R.drawable.pi_users
                         else -> 0
                     }
                     visibility = if (iconRes != 0) {
@@ -534,7 +534,7 @@ class NetPlayDialog(context: Context) : BottomSheetDialog(context) {
 
             holder.binding.apply {
                 banText.text = item
-                icon.setImageResource(if (isUsername) R.drawable.ic_user else R.drawable.ic_ip)
+                icon.setImageResource(if (isUsername) R.drawable.pi_user else R.drawable.pi_globe)
                 btnUnban.setOnClickListener { onUnban(item) }
             }
         }

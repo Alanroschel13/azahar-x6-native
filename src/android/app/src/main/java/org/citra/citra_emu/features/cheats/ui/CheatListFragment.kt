@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.MarginLayoutParams
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
@@ -20,7 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.google.android.material.divider.MaterialDividerItemDecoration
+import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import org.citra.citra_emu.R
@@ -50,12 +51,13 @@ class CheatListFragment : Fragment() {
 
         binding.cheatList.adapter = CheatsAdapter(requireActivity(), cheatsViewModel)
         binding.cheatList.layoutManager = LinearLayoutManager(requireContext())
-        binding.cheatList.addItemDecoration(
-            MaterialDividerItemDecoration(
-                requireContext(),
-                MaterialDividerItemDecoration.VERTICAL
-            )
-        )
+        binding.cheatList.adapter?.registerAdapterDataObserver(object :
+            RecyclerView.AdapterDataObserver() {
+            override fun onChanged() = showEmpty()
+            override fun onItemRangeInserted(start: Int, count: Int) = showEmpty()
+            override fun onItemRangeRemoved(start: Int, count: Int) = showEmpty()
+        })
+        showEmpty()
 
         viewLifecycleOwner.lifecycleScope.apply {
             launch {
@@ -107,6 +109,11 @@ class CheatListFragment : Fragment() {
         }
 
         setInsets()
+    }
+
+    private fun showEmpty() {
+        val binding = _binding ?: return
+        binding.textEmpty.isVisible = binding.cheatList.adapter?.itemCount == 0
     }
 
     private fun setInsets() {

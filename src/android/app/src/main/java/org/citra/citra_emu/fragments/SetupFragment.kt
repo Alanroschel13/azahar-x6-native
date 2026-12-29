@@ -109,7 +109,7 @@ class SetupFragment : Fragment() {
         pages.apply {
             add(
                 SetupPage(
-                    R.drawable.ic_citra_full,
+                    R.drawable.cashew_badge,
                     R.string.welcome,
                     R.string.welcome_description,
                     0,
@@ -118,7 +118,7 @@ class SetupFragment : Fragment() {
                     pageButtons = mutableListOf<PageButton>().apply {
                         add(
                             PageButton(
-                                R.drawable.ic_arrow_forward,
+                                R.drawable.ic_cw_chevron,
                                 R.string.get_started,
                                 0,
                                 buttonAction = {
@@ -135,7 +135,7 @@ class SetupFragment : Fragment() {
 
             add(
                 SetupPage(
-                    R.drawable.ic_permission,
+                    R.drawable.pi_lock,
                     R.string.permissions,
                     R.string.permissions_description,
                     0,
@@ -145,7 +145,7 @@ class SetupFragment : Fragment() {
                         if (!BuildUtil.isGooglePlayBuild) {
                             add(
                                 PageButton(
-                                    R.drawable.ic_folder,
+                                    R.drawable.pi_folder,
                                     R.string.filesystem_permission,
                                     R.string.filesystem_permission_description,
                                     buttonAction = {
@@ -197,7 +197,7 @@ class SetupFragment : Fragment() {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
                             add(
                                 PageButton(
-                                    R.drawable.ic_network,
+                                    R.drawable.pi_globe,
                                     R.string.lan_permission,
                                     R.string.lan_permission_description,
                                     buttonAction = {
@@ -227,7 +227,7 @@ class SetupFragment : Fragment() {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                             add(
                                 PageButton(
-                                    R.drawable.ic_notification,
+                                    R.drawable.pi_info,
                                     R.string.notifications_permission,
                                     R.string.notifications_permission_description,
                                     buttonAction = {
@@ -254,7 +254,7 @@ class SetupFragment : Fragment() {
                         }
                         add(
                             PageButton(
-                                R.drawable.ic_microphone,
+                                R.drawable.pi_audio,
                                 R.string.microphone_permission,
                                 R.string.microphone_permission_description,
                                 buttonAction = {
@@ -276,7 +276,7 @@ class SetupFragment : Fragment() {
                         )
                         add(
                             PageButton(
-                                R.drawable.ic_camera,
+                                R.drawable.pi_picture,
                                 R.string.camera_permission,
                                 R.string.camera_permission_description,
                                 buttonAction = {
@@ -338,7 +338,7 @@ class SetupFragment : Fragment() {
 
             add(
                 SetupPage(
-                    R.drawable.ic_folder,
+                    R.drawable.pi_folder,
                     R.string.select_emulator_data_folders,
                     R.string.select_emulator_data_folders_description,
                     0,
@@ -347,7 +347,7 @@ class SetupFragment : Fragment() {
                     pageButtons = mutableListOf<PageButton>().apply {
                         add(
                             PageButton(
-                                R.drawable.ic_home,
+                                R.drawable.pi_folder_saves,
                                 R.string.select_citra_user_folder,
                                 R.string.select_citra_user_folder_description,
                                 buttonAction = {
@@ -373,7 +373,7 @@ class SetupFragment : Fragment() {
                         )
                         add(
                             PageButton(
-                                R.drawable.ic_controller,
+                                R.drawable.pi_folder_games,
                                 R.string.games,
                                 R.string.games_description,
                                 buttonAction = {
@@ -414,16 +414,16 @@ class SetupFragment : Fragment() {
 
             add(
                 SetupPage(
-                    R.drawable.ic_check,
+                    R.drawable.pi_check,
                     R.string.done,
                     R.string.done_description,
-                    R.drawable.ic_arrow_forward,
+                    R.drawable.ic_cw_chevron,
                     false,
                     R.string.text_continue,
                     pageButtons = mutableListOf<PageButton>().apply {
                         add(
                             PageButton(
-                                R.drawable.ic_arrow_forward,
+                                R.drawable.ic_cw_chevron,
                                 R.string.text_continue,
                                 0,
                                 buttonAction = {
@@ -453,7 +453,6 @@ class SetupFragment : Fragment() {
             }
         })
 
-        homeViewModel.setNavigationVisibility(visible = false, animated = false)
 
         requireActivity().onBackPressedDispatcher.addCallback(
             viewLifecycleOwner,
@@ -689,21 +688,9 @@ class SetupFragment : Fragment() {
         val rightPadding = barInsets.right + cutoutInsets.right
         val bottomPadding = barInsets.bottom + cutoutInsets.bottom
 
-        if (resources.getBoolean(R.bool.small_layout)) {
-            binding.viewPager2
-                .updatePadding(left = leftPadding, top = topPadding, right = rightPadding)
-            binding.constraintButtons
-                .updatePadding(left = leftPadding, right = rightPadding, bottom = bottomPadding)
-        } else {
-            binding.viewPager2.updatePadding(top = topPadding, bottom = bottomPadding)
-            binding.constraintButtons
-                .setPadding(
-                    leftPadding + rightPadding,
-                    topPadding,
-                    rightPadding + leftPadding,
-                    bottomPadding
-                )
-        }
+        binding.viewPager2.updatePadding(left = leftPadding, top = topPadding, right = rightPadding)
+        binding.constraintButtons
+            .updatePadding(left = leftPadding, right = rightPadding, bottom = bottomPadding)
         windowInsets
     }
 }

@@ -10,7 +10,7 @@
         android:id="@+id/icon"
         android:layout_width="24dp"
         android:layout_height="24dp"
-        android:src="@drawable/ic_user"
+        android:src="@drawable/pi_user"
         android:layout_marginEnd="16dp"/>
 
     <TextView
@@ -21,7 +21,7 @@
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_unban"
-        style="@style/Widget.Material3.Button.TextButton"
+        style="@style/Cashew.Button.Quiet"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/multiplayer_unban"/>

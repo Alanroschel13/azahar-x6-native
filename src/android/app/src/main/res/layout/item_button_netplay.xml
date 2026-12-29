@@ -4,14 +4,16 @@
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:padding="8dp">
+    android:paddingVertical="8dp"
+    android:paddingStart="16dp"
+    android:paddingEnd="8dp">
 
     <TextView
         android:id="@+id/item_button_netplay_name"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:textAppearance="?attr/textAppearanceBodyLarge" />
+        android:textAppearance="@style/Cashew.RowTitle" />
 
     <ImageButton
         android:id="@+id/item_button_more"
@@ -19,7 +21,8 @@
         android:layout_height="48dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/multiplayer_more_options"
-        android:src="@drawable/ic_more_vert"
+        android:src="@drawable/ic_cw_more"
+        android:tint="?attr/colorOnSurfaceVariant"
         android:padding="12dp" />
 
 </LinearLayout>

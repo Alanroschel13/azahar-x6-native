@@ -28,16 +28,11 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.PopupMenu
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.coordinatorlayout.widget.CoordinatorLayout
-import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.get
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.drawerlayout.widget.DrawerLayout.DrawerListener
 import androidx.fragment.app.Fragment
@@ -51,6 +46,7 @@ import androidx.preference.PreferenceManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.slider.Slider
 import java.io.File
+import java.text.DateFormat
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.citra.citra_emu.CitraApplication
@@ -72,14 +68,15 @@ import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.model.Game
-import org.citra.citra_emu.utils.LogShare
+import org.citra.citra_emu.ui.cashew.Covers
+import org.citra.citra_emu.ui.cashew.GameMenu
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.DirectoryInitialization.DirectoryInitializationState
 import org.citra.citra_emu.utils.EmulationLifecycleUtil
 import org.citra.citra_emu.utils.EmulationMenuSettings
 import org.citra.citra_emu.utils.GameHelper
-import org.citra.citra_emu.utils.GameIconUtils
 import org.citra.citra_emu.utils.Log
+import org.citra.citra_emu.utils.LogShare
 import org.citra.citra_emu.utils.TurboHelper
 import org.citra.citra_emu.utils.ViewUtils
 import org.citra.citra_emu.viewmodel.EmulationViewModel
@@ -181,14 +178,6 @@ class EmulationFragment :
         savedInstanceState: Bundle?
     ): View {
         _binding = FragmentEmulationBinding.inflate(inflater)
-        binding.inGameMenu.menu.findItem(R.id.menu_secondary_screen_layout).isVisible =
-            emulationActivity.secondaryDisplayManager.availableDisplays.isNotEmpty()
-        binding.inGameMenu.menu.findItem(R.id.menu_landscape_screen_layout).isVisible =
-            CitraApplication.appContext.resources.configuration.orientation !=
-            Configuration.ORIENTATION_PORTRAIT
-        binding.inGameMenu.menu.findItem(R.id.menu_portrait_screen_layout).isVisible =
-            CitraApplication.appContext.resources.configuration.orientation ==
-            Configuration.ORIENTATION_PORTRAIT
         return binding.root
     }
 
@@ -228,6 +217,8 @@ class EmulationFragment :
 
             override fun onDrawerOpened(drawerView: View) {
                 binding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
+                binding.inGameMenu.reload()
+                binding.inGameMenu.focusFirst()
                 binding.surfaceInputOverlay.isClickable = false
                 binding.surfaceInputOverlay.isFocusable = false
                 binding.surfaceInputOverlay.isFocusableInTouchMode = false
@@ -239,196 +230,20 @@ class EmulationFragment :
                 binding.surfaceInputOverlay.isFocusable = true
                 binding.surfaceInputOverlay.isFocusableInTouchMode = true
                 binding.surfaceInputOverlay.requestFocus()
-                if (drawerView == binding.inGameMenu) {
-                    binding.inGameMenu.menu.findItem(R.id.menu_secondary_screen_layout).isVisible =
-                        emulationActivity.secondaryDisplayManager.availableDisplays.isNotEmpty()
-                }
+                binding.inGameMenu.closed()
             }
 
             override fun onDrawerStateChanged(newState: Int) {
                 // No op
             }
         })
-        binding.inGameMenu.menu.findItem(R.id.menu_lock_drawer).apply {
-            val titleId =
-                if (EmulationMenuSettings.drawerLockMode == DrawerLayout.LOCK_MODE_LOCKED_CLOSED) {
-                    R.string.unlock_drawer
-                } else {
-                    R.string.lock_drawer
-                }
-            val iconId =
-                if (EmulationMenuSettings.drawerLockMode == DrawerLayout.LOCK_MODE_UNLOCKED) {
-                    R.drawable.ic_unlocked
-                } else {
-                    R.drawable.ic_lock
-                }
-
-            title = getString(titleId)
-            icon = ResourcesCompat.getDrawable(
-                resources,
-                iconId,
-                requireContext().theme
-            )
-        }
-
-        binding.inGameMenu.getHeaderView(0).apply {
-            val titleView = findViewById<TextView>(R.id.text_game_title)
-            val iconView = findViewById<ImageView>(R.id.game_icon)
-
-            titleView.text = game.title
-
-            GameIconUtils.loadGameIcon(requireActivity(), game, iconView)
-        }
-
-        binding.inGameMenu.setNavigationItemSelectedListener {
-            when (it.itemId) {
-                R.id.menu_emulation_pause -> {
-                    if (emulationState.isPaused) {
-                        emulationState.unpause()
-                        it.title = resources.getString(R.string.pause_emulation)
-                        it.icon = ResourcesCompat.getDrawable(
-                            resources,
-                            R.drawable.ic_pause,
-                            requireContext().theme
-                        )
-                    } else {
-                        emulationState.pause()
-                        it.title = resources.getString(R.string.resume_emulation)
-                        it.icon = ResourcesCompat.getDrawable(
-                            resources,
-                            R.drawable.ic_play,
-                            requireContext().theme
-                        )
-                    }
-                    true
-                }
-
-                R.id.menu_emulation_savestates -> {
-                    showSavestateMenu()
-                    true
-                }
-
-                R.id.menu_overlay_options -> {
-                    showOverlayMenu()
-                    true
-                }
-
-                R.id.menu_amiibo -> {
-                    showAmiiboMenu()
-                    true
-                }
-
-                R.id.menu_landscape_screen_layout -> {
-                    showLandscapeScreenLayoutMenu()
-                    true
-                }
-
-                R.id.menu_portrait_screen_layout -> {
-                    showPortraitScreenLayoutMenu()
-                    true
-                }
-
-                R.id.menu_secondary_screen_layout -> {
-                    showSecondaryScreenLayoutMenu()
-                    true
-                }
-
-                R.id.menu_swap_screens -> {
-                    screenAdjustmentUtil.swapScreen()
-                    true
-                }
-
-                R.id.menu_rotate_upright -> {
-                    screenAdjustmentUtil.toggleScreenUpright()
-                    true
-                }
-
-                R.id.menu_lock_drawer -> {
-                    when (EmulationMenuSettings.drawerLockMode) {
-                        DrawerLayout.LOCK_MODE_UNLOCKED -> {
-                            EmulationMenuSettings.drawerLockMode =
-                                DrawerLayout.LOCK_MODE_LOCKED_CLOSED
-                            it.title = resources.getString(R.string.unlock_drawer)
-                            it.icon = ResourcesCompat.getDrawable(
-                                resources,
-                                R.drawable.ic_lock,
-                                requireContext().theme
-                            )
-                        }
-
-                        DrawerLayout.LOCK_MODE_LOCKED_CLOSED -> {
-                            EmulationMenuSettings.drawerLockMode = DrawerLayout.LOCK_MODE_UNLOCKED
-                            it.title = resources.getString(R.string.lock_drawer)
-                            it.icon = ResourcesCompat.getDrawable(
-                                resources,
-                                R.drawable.ic_unlocked,
-                                requireContext().theme
-                            )
-                        }
-                    }
-                    true
-                }
-
-                R.id.menu_cheats -> {
-                    val action = EmulationNavigationDirections
-                        .actionGlobalCheatsActivity(NativeLibrary.getRunningTitleId())
-                    binding.root.findNavController().navigate(action)
-                    true
-                }
-
-                R.id.menu_settings -> {
-                    SettingsActivity.launch(
-                        requireContext(),
-                        SettingsFile.FILE_NAME_CONFIG,
-                        null,
-                        null
-                    )
-
-                    true
-                }
-
-                R.id.menu_application_settings -> {
-                    val titleId = NativeLibrary.getRunningTitleId()
-
-                    val gameId = String.format("%016X", titleId)
-                    SettingsActivity.launch(
-                        requireContext(),
-                        SettingsFile.FILE_NAME_CONFIG,
-                        gameId,
-                        game.title
-                    )
-
-                    true
-                }
-
-                R.id.menu_multiplayer -> {
-                    emulationActivity.displayMultiplayerDialog()
-                    true
-                }
-
-                R.id.menu_cashew_share_log -> {
-                    LogShare.share(requireContext(), current = true)
-                    true
-                }
-
-                R.id.menu_exit -> {
-                    emulationState.pause()
-                    MaterialAlertDialogBuilder(requireContext())
-                        .setTitle(R.string.emulation_close_game)
-                        .setMessage(R.string.emulation_close_game_message)
-                        .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
-                            EmulationLifecycleUtil.closeGame()
-                        }
-                        .setNegativeButton(android.R.string.cancel) { _: DialogInterface?, _: Int ->
-                            emulationState.unpause()
-                        }
-                        .setOnCancelListener { emulationState.unpause() }
-                        .show()
-                    true
-                }
-
-                else -> true
-            }
+        binding.drawerLayout.setScrimColor(0x66000000)
+        val cover = Covers.of(game)
+        binding.inGameMenu.apply {
+            setup(game.title, cover, ::playingFor, ::menuHome)
+            onAskStop = { emulationState.pause() }
+            onKeepPlaying = { emulationState.unpause() }
+            onStop = { EmulationLifecycleUtil.closeGame() }
         }
 
         requireActivity().onBackPressedDispatcher.addCallback(
@@ -440,7 +255,7 @@ class EmulationFragment :
                     }
 
                     if (binding.drawerLayout.isOpen) {
-                        binding.drawerLayout.close()
+                        if (!binding.inGameMenu.back()) binding.drawerLayout.close()
                     } else {
                         binding.drawerLayout.open()
                     }
@@ -448,7 +263,8 @@ class EmulationFragment :
             }
         )
 
-        GameIconUtils.loadGameIcon(requireActivity(), game, binding.loadingImage)
+        binding.loadingImage.art = cover
+        binding.loadingImage.progress = 0f
         binding.loadingTitle.text = game.title
 
         viewLifecycleOwner.lifecycleScope.apply {
@@ -467,12 +283,15 @@ class EmulationFragment :
                             if (it < binding.loadingProgressIndicator.max) {
                                 binding.loadingProgressIndicator.progress = it
                             }
+                            binding.loadingImage.progress =
+                                it.toFloat() / emulationViewModel.totalShaders.value.coerceAtLeast(1)
                         }
 
                         if (it == emulationViewModel.totalShaders.value) {
                             binding.loadingText.setText(R.string.loading)
                             binding.loadingProgressIndicator.isIndeterminate = true
                             binding.loadingProgressText.visibility = View.GONE
+                            binding.loadingImage.progress = 1f
                         }
                     }
                 }
@@ -499,12 +318,7 @@ class EmulationFragment :
                         if (started) {
                             ViewUtils.hideView(binding.loadingIndicator)
                             ViewUtils.showView(binding.surfaceInputOverlay)
-                            binding.inGameMenu.menu.findItem(R.id.menu_emulation_savestates)
-                                .setVisible(NativeLibrary.getSavestateInfo() != null)
-                            binding.inGameMenu.menu.findItem(
-                                R.id.menu_application_settings
-                            ).isVisible =
-                                NativeLibrary.getRunningTitleId() != 0L
+                            binding.inGameMenu.reload()
                             binding.drawerLayout.setDrawerLockMode(
                                 EmulationMenuSettings.drawerLockMode
                             )
@@ -537,14 +351,7 @@ class EmulationFragment :
             val position = activeSettings.get(IntSetting.PERFORMANCE_OVERLAY_POSITION)
             updateStatsPosition(position)
 
-            binding.inGameMenu.menu.findItem(R.id.menu_emulation_pause)?.let { menuItem ->
-                menuItem.title = resources.getString(R.string.pause_emulation)
-                menuItem.icon = ResourcesCompat.getDrawable(
-                    resources,
-                    R.drawable.ic_pause,
-                    requireContext().theme
-                )
-            }
+            binding.inGameMenu.reload()
             return
         }
 
@@ -610,111 +417,318 @@ class EmulationFragment :
         }
     }
 
-    private fun showSavestateMenu() {
-        val popupMenu = PopupMenu(
-            requireContext(),
-            binding.inGameMenu.findViewById(R.id.menu_emulation_savestates)
-        )
+    // ---- O menu dentro do jogo ----
 
-        popupMenu.menuInflater.inflate(R.menu.menu_savestates, popupMenu.menu)
+    private fun item(
+        icon: Int,
+        name: Int,
+        value: CharSequence? = null,
+        checked: Boolean? = null,
+        enabled: Boolean = true,
+        run: () -> Unit
+    ) = GameMenu.Entry(icon, getString(name), value, checked = checked, enabled = enabled, run = run)
 
-        popupMenu.setOnMenuItemClickListener {
-            when (it.itemId) {
-                R.id.menu_emulation_save_state -> {
-                    showStateSubmenu(true)
-                    true
-                }
-
-                R.id.menu_emulation_load_state -> {
-                    showStateSubmenu(false)
-                    true
-                }
-
-                else -> true
-            }
+    private fun page(icon: Int, name: Int, value: CharSequence? = null, build: () -> List<GameMenu.Entry?>) =
+        GameMenu.Entry(icon, getString(name), value, page = true) {
+            binding.inGameMenu.open(getString(name), build)
         }
 
-        popupMenu.show()
+    private fun choice(name: CharSequence, on: Boolean, enabled: Boolean = true, run: () -> Unit) =
+        GameMenu.Entry(0, name, checked = on, radio = true, enabled = enabled, run = run)
+
+    private fun playingFor(): String {
+        val since = emulationViewModel.startedAt
+        val minutes = if (since == 0L) 0 else ((SystemClock.elapsedRealtime() - since) / 60_000).toInt()
+        return when {
+            minutes < 1 -> getString(R.string.cashew_just_started)
+            minutes < 60 -> getString(R.string.cashew_playing_min, minutes)
+            else -> getString(R.string.cashew_playing_hours, minutes / 60, minutes % 60)
+        }
     }
 
-    private fun showStateSubmenu(isSaving: Boolean) {
-        val savestates = NativeLibrary.getSavestateInfo()
+    private fun menuHome(): List<GameMenu.Entry?> {
+        if (_binding == null || !isAdded) return emptyList()
+        val started = emulationViewModel.emulationStarted.value
+        val paused = emulationState.isPaused
+        return buildList {
+            add(
+                item(
+                    if (paused) R.drawable.pi_play else R.drawable.pi_pause,
+                    if (paused) R.string.resume_emulation else R.string.pause_emulation
+                ) { togglePause() }
+            )
+            if (started && NativeLibrary.getSavestateInfo() != null) {
+                add(page(R.drawable.pi_save_down, R.string.savestates, build = ::menuStates))
+            }
+            add(page(R.drawable.pi_display, R.string.cashew_menu_screens, build = ::menuScreens))
+            add(page(R.drawable.pi_touch_controls, R.string.cashew_menu_controls, build = ::menuControls))
+            add(page(R.drawable.pi_amiibo, R.string.menu_emulation_amiibo, build = ::menuAmiibo))
+            add(
+                item(R.drawable.pi_star, R.string.cheats) {
+                    val action = EmulationNavigationDirections
+                        .actionGlobalCheatsActivity(NativeLibrary.getRunningTitleId())
+                    binding.root.findNavController().navigate(action)
+                }
+            )
+            add(null)
+            add(page(R.drawable.pi_settings, R.string.cashew_menu_settings, build = ::menuSettings))
+            add(item(R.drawable.pi_users, R.string.multiplayer) { emulationActivity.displayMultiplayerDialog() })
+            add(
+                item(R.drawable.pi_log, R.string.share_log) {
+                    LogShare.share(requireContext(), current = true)
+                }
+            )
+        }
+    }
 
-        val popupMenu = PopupMenu(
-            requireContext(),
-            binding.inGameMenu.findViewById(R.id.menu_emulation_savestates)
+    private fun menuSettings(): List<GameMenu.Entry?> = buildList {
+        val titleId = NativeLibrary.getRunningTitleId()
+        if (titleId != 0L) {
+            add(
+                item(R.drawable.pi_game, R.string.cashew_menu_game_settings, game.title) {
+                    SettingsActivity.launch(
+                        requireContext(),
+                        SettingsFile.FILE_NAME_CONFIG,
+                        String.format("%016X", titleId),
+                        game.title
+                    )
+                }
+            )
+        }
+        add(
+            item(R.drawable.pi_settings, R.string.cashew_menu_all_settings) {
+                SettingsActivity.launch(requireContext(), SettingsFile.FILE_NAME_CONFIG, null, null)
+            }
         )
-
-        popupMenu.menu.apply {
-            for (i in 0 until NativeLibrary.SAVESTATE_SLOT_COUNT) {
-                val slot = i
-                var enableClick = isSaving
-                val text = if (slot == NativeLibrary.QUICKSAVE_SLOT) {
-                    getString(R.string.emulation_quicksave_slot)
+        add(
+            item(
+                R.drawable.pi_gauge,
+                R.string.cashew_counter,
+                checked = activeSettings.get(BooleanSetting.PERF_OVERLAY_ENABLE)
+            ) {
+                activeSettings.setByCurrentState(
+                    BooleanSetting.PERF_OVERLAY_ENABLE,
+                    !activeSettings.get(BooleanSetting.PERF_OVERLAY_ENABLE)
+                )
+                SettingsFile.saveSetting(BooleanSetting.PERF_OVERLAY_ENABLE, activeSettings)
+                updateShowPerformanceOverlay()
+            }
+        )
+        val unlocked = EmulationMenuSettings.drawerLockMode == DrawerLayout.LOCK_MODE_UNLOCKED
+        add(
+            item(R.drawable.pi_menu, R.string.cashew_lock_menu, checked = unlocked) {
+                EmulationMenuSettings.drawerLockMode = if (unlocked) {
+                    DrawerLayout.LOCK_MODE_LOCKED_CLOSED
                 } else {
-                    getString(R.string.emulation_empty_state_slot, slot)
-                }
-
-                add(text).setEnabled(enableClick).setOnMenuItemClickListener {
-                    if (isSaving) {
-                        NativeLibrary.saveState(slot)
-                        Toast.makeText(
-                            context,
-                            getString(R.string.saving),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    } else {
-                        NativeLibrary.loadState(slot)
-                        binding.drawerLayout.close()
-                        Toast.makeText(
-                            context,
-                            getString(R.string.loading),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                    true
+                    DrawerLayout.LOCK_MODE_UNLOCKED
                 }
             }
-        }
-
-        savestates?.forEach {
-            var text: String
-            if (it.slot == NativeLibrary.QUICKSAVE_SLOT) {
-                text = getString(R.string.emulation_occupied_quicksave_slot, it.time)
-            } else {
-                text = getString(R.string.emulation_occupied_state_slot, it.slot, it.time)
-            }
-            popupMenu.menu.getItem(it.slot).setTitle(text).setEnabled(true)
-        }
-
-        popupMenu.show()
+        )
     }
 
-    private fun showLoadStateSubmenu() {
-        val savestates = NativeLibrary.getSavestateInfo()
+    private fun menuStates(): List<GameMenu.Entry?> = listOf(
+        page(R.drawable.pi_save_down, R.string.emulation_save_state) { menuSlots(true) },
+        page(R.drawable.pi_save_up, R.string.emulation_load_state) { menuSlots(false) }
+    )
 
-        val popupMenu = PopupMenu(
-            requireContext(),
-            binding.inGameMenu.findViewById(R.id.menu_emulation_savestates)
-        )
-
-        popupMenu.menu.apply {
-            for (i in 0 until NativeLibrary.SAVESTATE_SLOT_COUNT) {
-                val slot = i + 1
-                val text = getString(R.string.emulation_empty_state_slot, slot)
-                add(text).setEnabled(false).setOnMenuItemClickListener {
+    private fun menuSlots(isSaving: Boolean): List<GameMenu.Entry?> {
+        val saved = NativeLibrary.getSavestateInfo()?.associateBy { it.slot } ?: emptyMap()
+        return (0 until NativeLibrary.SAVESTATE_SLOT_COUNT).map { slot ->
+            val state = saved[slot]
+            val name = if (slot == NativeLibrary.QUICKSAVE_SLOT) {
+                getString(R.string.cashew_slot_quick)
+            } else {
+                getString(R.string.cashew_slot, slot)
+            }
+            val time = state?.time?.let {
+                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(it)
+            } ?: getString(R.string.cashew_slot_empty)
+            GameMenu.Entry(0, name, time, enabled = isSaving || state != null) {
+                if (isSaving) {
+                    NativeLibrary.saveState(slot)
+                    Toast.makeText(context, getString(R.string.saving), Toast.LENGTH_SHORT).show()
+                } else {
                     NativeLibrary.loadState(slot)
-                    true
+                    binding.drawerLayout.close()
+                    Toast.makeText(context, getString(R.string.loading), Toast.LENGTH_SHORT).show()
                 }
             }
         }
+    }
 
-        savestates?.forEach {
-            val text = getString(R.string.emulation_occupied_state_slot, it.slot, it.time)
-            popupMenu.menu[it.slot - 1].setTitle(text).setEnabled(true)
+    private fun menuScreens(): List<GameMenu.Entry?> = buildList {
+        val portrait = CitraApplication.appContext.resources.configuration.orientation ==
+            Configuration.ORIENTATION_PORTRAIT
+        if (portrait) {
+            val now = activeSettings.get(IntSetting.PORTRAIT_SCREEN_LAYOUT)
+            val layouts = listOf(
+                PortraitScreenLayout.TOP_FULL_WIDTH.int to R.string.emulation_portrait_layout_top_full,
+                PortraitScreenLayout.ORIGINAL.int to R.string.emulation_screen_layout_original,
+                PortraitScreenLayout.CUSTOM_PORTRAIT_LAYOUT.int to R.string.emulation_screen_layout_custom
+            )
+            val selected = if (layouts.any { it.first == now }) now else layouts[0].first
+            layouts.forEach { (id, name) ->
+                add(
+                    choice(getString(name), id == selected) {
+                        if (id == PortraitScreenLayout.CUSTOM_PORTRAIT_LAYOUT.int) customLayoutHint()
+                        screenAdjustmentUtil.changePortraitOrientation(id)
+                    }
+                )
+            }
+        } else {
+            val now = activeSettings.get(IntSetting.SCREEN_LAYOUT)
+            val layouts = listOf(
+                ScreenLayout.LARGE_SCREEN.int to R.string.emulation_screen_layout_largescreen,
+                ScreenLayout.SINGLE_SCREEN.int to R.string.emulation_screen_layout_single,
+                ScreenLayout.SIDE_SCREEN.int to R.string.emulation_screen_layout_sidebyside,
+                ScreenLayout.HYBRID_SCREEN.int to R.string.emulation_screen_layout_hybrid,
+                ScreenLayout.ORIGINAL.int to R.string.emulation_screen_layout_original,
+                ScreenLayout.CUSTOM_LAYOUT.int to R.string.emulation_screen_layout_custom
+            )
+            val selected = if (layouts.any { it.first == now }) now else layouts[0].first
+            layouts.forEach { (id, name) ->
+                add(
+                    choice(getString(name), id == selected) {
+                        if (id == ScreenLayout.CUSTOM_LAYOUT.int) customLayoutHint()
+                        screenAdjustmentUtil.changeScreenOrientation(id)
+                    }
+                )
+            }
         }
+        add(null)
+        add(item(R.drawable.pi_swap_on, R.string.emulation_swap_screens) { screenAdjustmentUtil.swapScreen() })
+        add(
+            item(R.drawable.pi_screen_rotate, R.string.emulation_rotate_upright) {
+                screenAdjustmentUtil.toggleScreenUpright()
+            }
+        )
+        if (emulationActivity.secondaryDisplayManager.availableDisplays.isNotEmpty()) {
+            add(
+                page(
+                    R.drawable.pi_external,
+                    R.string.emulation_secondary_display_management,
+                    build = ::menuSecondary
+                )
+            )
+        }
+    }
 
-        popupMenu.show()
+    private fun customLayoutHint() =
+        Toast.makeText(requireContext(), R.string.emulation_adjust_custom_layout, Toast.LENGTH_LONG).show()
+
+    private fun menuSecondary(): List<GameMenu.Entry?> = buildList {
+        val manager = emulationActivity.secondaryDisplayManager
+        val now = activeSettings.get(IntSetting.SECONDARY_DISPLAY_LAYOUT)
+        val on = now != SecondaryDisplayLayout.NONE.int &&
+            activeSettings.get(BooleanSetting.ENABLE_SECONDARY_DISPLAY)
+        if (!on) activeSettings.setByCurrentState(BooleanSetting.ENABLE_SECONDARY_DISPLAY, false)
+        add(
+            item(R.drawable.pi_external, R.string.emulation_secondary_display_enable, checked = on) {
+                if (on) {
+                    screenAdjustmentUtil.disableSecondaryDisplay()
+                } else {
+                    screenAdjustmentUtil.enableSecondaryDisplay(now)
+                }
+                manager.updateDisplay()
+            }
+        )
+        add(null)
+        val layouts = listOf(
+            SecondaryDisplayLayout.REVERSE_PRIMARY.int to R.string.emulation_secondary_display_opposite,
+            SecondaryDisplayLayout.TOP_SCREEN.int to R.string.emulation_top_screen,
+            SecondaryDisplayLayout.BOTTOM_SCREEN.int to R.string.emulation_bottom_screen,
+            SecondaryDisplayLayout.SIDE_BY_SIDE.int to R.string.emulation_screen_layout_sidebyside,
+            SecondaryDisplayLayout.ORIGINAL.int to R.string.emulation_screen_layout_original,
+            SecondaryDisplayLayout.HYBRID.int to R.string.emulation_screen_layout_hybrid,
+            SecondaryDisplayLayout.LARGE_SCREEN.int to R.string.emulation_screen_layout_largescreen
+        )
+        val selected = if (now == SecondaryDisplayLayout.NONE.int) layouts[0].first else now
+        layouts.forEach { (id, name) ->
+            add(choice(getString(name), id == selected, on) { screenAdjustmentUtil.changeSecondaryOrientation(id) })
+        }
+        val displays = manager.availableDisplays
+        if (on && displays.size > 1) {
+            add(null)
+            displays.forEach { d ->
+                add(
+                    choice("${d.displayId} · ${d.name}", d.displayId == manager.currentDisplayId) {
+                        manager.preferredDisplayId = d.displayId
+                        manager.updateDisplay()
+                    }
+                )
+            }
+        }
+    }
+
+    private fun menuAmiibo(): List<GameMenu.Entry?> = listOf(
+        item(R.drawable.pi_amiibo, R.string.menu_emulation_amiibo_load) {
+            emulationActivity.openAmiiboFileLauncher.launch(false)
+        },
+        item(R.drawable.pi_trash, R.string.menu_emulation_amiibo_remove) { NativeLibrary.removeAmiibo() }
+    )
+
+    private fun menuControls(): List<GameMenu.Entry?> = listOf(
+        item(
+            R.drawable.pi_touch_controls,
+            R.string.emulation_show_controller_overlay,
+            checked = EmulationMenuSettings.showOverlay
+        ) {
+            EmulationMenuSettings.showOverlay = !EmulationMenuSettings.showOverlay
+            binding.surfaceInputOverlay.refreshControls()
+        },
+        item(
+            R.drawable.pi_haptics,
+            R.string.emulation_haptic_feedback,
+            checked = EmulationMenuSettings.hapticFeedback
+        ) { EmulationMenuSettings.hapticFeedback = !EmulationMenuSettings.hapticFeedback },
+        null,
+        item(R.drawable.pi_edit, R.string.emulation_edit_layout) {
+            editControlsPlacement()
+            binding.drawerLayout.close()
+        },
+        item(R.drawable.pi_buttons, R.string.emulation_toggle_controls) { showToggleControlsDialog() },
+        page(R.drawable.pi_resize, R.string.emulation_control_scale, build = ::menuScales),
+        item(R.drawable.pi_eye, R.string.emulation_control_opacity) { showAdjustOpacityDialog() },
+        null,
+        item(R.drawable.pi_motion, R.string.emulation_button_sliding) { showButtonSlidingMenu() },
+        item(
+            R.drawable.pi_controller,
+            R.string.emulation_control_joystick_rel_center,
+            checked = EmulationMenuSettings.joystickRelCenter
+        ) { EmulationMenuSettings.joystickRelCenter = !EmulationMenuSettings.joystickRelCenter },
+        item(
+            R.drawable.pi_buttons,
+            R.string.emulation_control_dpad_slide_enable,
+            checked = EmulationMenuSettings.dpadSlide
+        ) { EmulationMenuSettings.dpadSlide = !EmulationMenuSettings.dpadSlide },
+        null,
+        item(R.drawable.pi_undo, R.string.emulation_touch_overlay_reset) { showResetOverlayDialog() }
+    )
+
+    private fun menuScales(): List<GameMenu.Entry?> = buildList {
+        fun one(name: Int, target: String) = add(item(0, name) { showAdjustScaleDialog(target) })
+        one(R.string.emulation_control_scale_global, "controlScale")
+        add(item(0, R.string.emulation_control_scale_reset_all) { resetAllScales() })
+        add(null)
+        listOf(
+            R.string.button_a to NativeLibrary.ButtonType.BUTTON_A,
+            R.string.button_b to NativeLibrary.ButtonType.BUTTON_B,
+            R.string.button_x to NativeLibrary.ButtonType.BUTTON_X,
+            R.string.button_y to NativeLibrary.ButtonType.BUTTON_Y,
+            R.string.button_l to NativeLibrary.ButtonType.TRIGGER_L,
+            R.string.button_r to NativeLibrary.ButtonType.TRIGGER_R,
+            R.string.button_zl to NativeLibrary.ButtonType.BUTTON_ZL,
+            R.string.button_zr to NativeLibrary.ButtonType.BUTTON_ZR,
+            R.string.button_start to NativeLibrary.ButtonType.BUTTON_START,
+            R.string.button_select to NativeLibrary.ButtonType.BUTTON_SELECT,
+            R.string.controller_dpad to NativeLibrary.ButtonType.DPAD,
+            R.string.controller_circlepad to NativeLibrary.ButtonType.STICK_LEFT,
+            R.string.controller_c to NativeLibrary.ButtonType.STICK_C,
+            R.string.button_home to NativeLibrary.ButtonType.BUTTON_HOME,
+            R.string.button_swap to NativeLibrary.ButtonType.BUTTON_SWAP,
+            R.string.button_turbo to NativeLibrary.ButtonType.BUTTON_TURBO,
+            R.string.button_combo to Hotkey.COMBO_BUTTON.button
+        ).forEach { (name, button) -> one(name, "controlScale-$button") }
     }
 
     private fun displaySavestateWarning() {
@@ -733,214 +747,6 @@ class EmulationFragment :
                     .apply()
             }
             .show()
-    }
-
-    private fun showOverlayMenu() {
-        val popupMenu = PopupMenu(
-            requireContext(),
-            binding.inGameMenu.findViewById(R.id.menu_overlay_options)
-        )
-
-        popupMenu.menuInflater.inflate(R.menu.menu_overlay_options, popupMenu.menu)
-
-        popupMenu.menu.apply {
-            findItem(R.id.menu_show_overlay).isChecked = EmulationMenuSettings.showOverlay
-            findItem(R.id.menu_performance_overlay_show).isChecked =
-                activeSettings.get(BooleanSetting.PERF_OVERLAY_ENABLE)
-            findItem(R.id.menu_haptic_feedback).isChecked = EmulationMenuSettings.hapticFeedback
-            findItem(R.id.menu_emulation_joystick_rel_center).isChecked =
-                EmulationMenuSettings.joystickRelCenter
-            findItem(R.id.menu_emulation_dpad_slide_enable).isChecked =
-                EmulationMenuSettings.dpadSlide
-        }
-
-        popupMenu.setOnMenuItemClickListener {
-            when (it.itemId) {
-                R.id.menu_show_overlay -> {
-                    EmulationMenuSettings.showOverlay = !EmulationMenuSettings.showOverlay
-                    binding.surfaceInputOverlay.refreshControls()
-                    true
-                }
-
-                R.id.menu_performance_overlay_show -> {
-                    activeSettings.setByCurrentState(
-                        BooleanSetting.PERF_OVERLAY_ENABLE,
-                        !activeSettings.get(BooleanSetting.PERF_OVERLAY_ENABLE)
-                    )
-                    SettingsFile.saveSetting(BooleanSetting.PERF_OVERLAY_ENABLE, activeSettings)
-                    updateShowPerformanceOverlay()
-                    true
-                }
-
-                R.id.menu_haptic_feedback -> {
-                    EmulationMenuSettings.hapticFeedback = !EmulationMenuSettings.hapticFeedback
-                    true
-                }
-
-                R.id.menu_emulation_edit_layout -> {
-                    editControlsPlacement()
-                    binding.drawerLayout.close()
-                    true
-                }
-
-                R.id.menu_emulation_toggle_controls -> {
-                    showToggleControlsDialog()
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_reset_all -> {
-                    resetAllScales()
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale -> {
-                    showAdjustScaleDialog("controlScale")
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_a -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.BUTTON_A)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_b -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.BUTTON_B)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_x -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.BUTTON_X)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_y -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.BUTTON_Y)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_l -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.TRIGGER_L)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_r -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.TRIGGER_R)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_zl -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.BUTTON_ZL)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_zr -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.BUTTON_ZR)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_start -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.BUTTON_START)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_select -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.BUTTON_SELECT)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_controller_dpad -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.DPAD)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_controller_circlepad -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.STICK_LEFT)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_controller_c -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.STICK_C)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_home -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.BUTTON_HOME)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_swap -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.BUTTON_SWAP)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_turbo -> {
-                    showAdjustScaleDialog("controlScale-" + NativeLibrary.ButtonType.BUTTON_TURBO)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_scale_button_combo -> {
-                    showAdjustScaleDialog("controlScale-" + Hotkey.COMBO_BUTTON.button)
-                    true
-                }
-
-                R.id.menu_emulation_adjust_opacity -> {
-                    showAdjustOpacityDialog()
-                    true
-                }
-
-                R.id.menu_emulation_joystick_rel_center -> {
-                    EmulationMenuSettings.joystickRelCenter =
-                        !EmulationMenuSettings.joystickRelCenter
-                    true
-                }
-
-                R.id.menu_emulation_button_sliding -> {
-                    showButtonSlidingMenu()
-                    true
-                }
-
-                R.id.menu_emulation_dpad_slide_enable -> {
-                    EmulationMenuSettings.dpadSlide = !EmulationMenuSettings.dpadSlide
-                    true
-                }
-
-                R.id.menu_emulation_reset_overlay -> {
-                    showResetOverlayDialog()
-                    true
-                }
-
-                else -> true
-            }
-        }
-
-        popupMenu.show()
-    }
-
-    private fun showAmiiboMenu() {
-        val popupMenu = PopupMenu(
-            requireContext(),
-            binding.inGameMenu.findViewById(R.id.menu_amiibo)
-        )
-
-        popupMenu.menuInflater.inflate(R.menu.menu_amiibo_options, popupMenu.menu)
-
-        popupMenu.setOnMenuItemClickListener {
-            when (it.itemId) {
-                R.id.menu_emulation_amiibo_load -> {
-                    emulationActivity.openAmiiboFileLauncher.launch(false)
-                    true
-                }
-
-                R.id.menu_emulation_amiibo_remove -> {
-                    NativeLibrary.removeAmiibo()
-                    true
-                }
-
-                else -> true
-            }
-        }
-
-        popupMenu.show()
     }
 
     private fun showButtonSlidingMenu() {
@@ -963,291 +769,6 @@ class EmulationFragment :
                 editor.apply()
             }
             .show()
-    }
-
-    private fun showLandscapeScreenLayoutMenu() {
-        val popupMenu = PopupMenu(
-            requireContext(),
-            binding.inGameMenu.findViewById(R.id.menu_landscape_screen_layout)
-        )
-
-        popupMenu.menuInflater.inflate(R.menu.menu_landscape_screen_layout, popupMenu.menu)
-
-        val layoutOptionMenuItem = when (activeSettings.get(IntSetting.SCREEN_LAYOUT)) {
-            ScreenLayout.ORIGINAL.int ->
-                R.id.menu_screen_layout_original
-
-            ScreenLayout.SINGLE_SCREEN.int ->
-                R.id.menu_screen_layout_single
-
-            ScreenLayout.SIDE_SCREEN.int ->
-                R.id.menu_screen_layout_sidebyside
-
-            ScreenLayout.HYBRID_SCREEN.int ->
-                R.id.menu_screen_layout_hybrid
-
-            ScreenLayout.CUSTOM_LAYOUT.int ->
-                R.id.menu_screen_layout_custom
-
-            else -> R.id.menu_screen_layout_largescreen
-        }
-        popupMenu.menu.findItem(layoutOptionMenuItem).setChecked(true)
-
-        popupMenu.setOnMenuItemClickListener {
-            when (it.itemId) {
-                R.id.menu_screen_layout_largescreen -> {
-                    screenAdjustmentUtil.changeScreenOrientation(ScreenLayout.LARGE_SCREEN.int)
-                    true
-                }
-
-                R.id.menu_screen_layout_single -> {
-                    screenAdjustmentUtil.changeScreenOrientation(ScreenLayout.SINGLE_SCREEN.int)
-                    true
-                }
-
-                R.id.menu_screen_layout_sidebyside -> {
-                    screenAdjustmentUtil.changeScreenOrientation(ScreenLayout.SIDE_SCREEN.int)
-                    true
-                }
-
-                R.id.menu_screen_layout_hybrid -> {
-                    screenAdjustmentUtil.changeScreenOrientation(ScreenLayout.HYBRID_SCREEN.int)
-                    true
-                }
-
-                R.id.menu_screen_layout_original -> {
-                    screenAdjustmentUtil.changeScreenOrientation(ScreenLayout.ORIGINAL.int)
-                    true
-                }
-
-                R.id.menu_screen_layout_custom -> {
-                    Toast.makeText(
-                        requireContext(),
-                        R.string.emulation_adjust_custom_layout,
-                        Toast.LENGTH_LONG
-                    ).show()
-                    screenAdjustmentUtil.changeScreenOrientation(ScreenLayout.CUSTOM_LAYOUT.int)
-                    true
-                }
-
-                else -> true
-            }
-        }
-
-        popupMenu.show()
-    }
-
-    private fun showPortraitScreenLayoutMenu() {
-        val popupMenu = PopupMenu(
-            requireContext(),
-            binding.inGameMenu.findViewById(R.id.menu_portrait_screen_layout)
-        )
-
-        popupMenu.menuInflater.inflate(R.menu.menu_portrait_screen_layout, popupMenu.menu)
-
-        val layoutOptionMenuItem = when (activeSettings.get(IntSetting.PORTRAIT_SCREEN_LAYOUT)) {
-            PortraitScreenLayout.TOP_FULL_WIDTH.int ->
-                R.id.menu_portrait_layout_top_full
-
-            PortraitScreenLayout.ORIGINAL.int ->
-                R.id.menu_portrait_layout_original
-
-            PortraitScreenLayout.CUSTOM_PORTRAIT_LAYOUT.int ->
-                R.id.menu_portrait_layout_custom
-
-            else ->
-                R.id.menu_portrait_layout_top_full
-        }
-
-        popupMenu.menu.findItem(layoutOptionMenuItem).setChecked(true)
-
-        popupMenu.setOnMenuItemClickListener {
-            when (it.itemId) {
-                R.id.menu_portrait_layout_top_full -> {
-                    screenAdjustmentUtil.changePortraitOrientation(
-                        PortraitScreenLayout.TOP_FULL_WIDTH.int
-                    )
-                    true
-                }
-
-                R.id.menu_portrait_layout_original -> {
-                    screenAdjustmentUtil.changePortraitOrientation(
-                        PortraitScreenLayout.ORIGINAL.int
-                    )
-                    true
-                }
-
-                R.id.menu_portrait_layout_custom -> {
-                    Toast.makeText(
-                        requireContext(),
-                        R.string.emulation_adjust_custom_layout,
-                        Toast.LENGTH_LONG
-                    ).show()
-                    screenAdjustmentUtil.changePortraitOrientation(
-                        PortraitScreenLayout.CUSTOM_PORTRAIT_LAYOUT.int
-                    )
-                    true
-                }
-
-                else -> true
-            }
-        }
-
-        popupMenu.show()
-    }
-
-    private fun showSecondaryScreenLayoutMenu() {
-        val popupMenu = PopupMenu(
-            requireContext(),
-            binding.inGameMenu.findViewById(R.id.menu_secondary_screen_layout)
-        )
-        popupMenu.menuInflater.inflate(R.menu.menu_secondary_screen_layout, popupMenu.menu)
-
-        val selectedLayout = activeSettings.get(IntSetting.SECONDARY_DISPLAY_LAYOUT)
-        val chooserMenu = popupMenu.menu.findItem(R.id.menu_secondary_choose)
-        val enableSecondaryCheckbox = popupMenu.menu.findItem(R.id.menu_enable_secondary_layout)
-        chooserMenu?.subMenu?.removeGroup(R.id.menu_secondary_management_display_group)
-        val displays =
-            emulationActivity.secondaryDisplayManager.availableDisplays
-
-        if (selectedLayout == SecondaryDisplayLayout.NONE.int ||
-            !activeSettings.get(BooleanSetting.ENABLE_SECONDARY_DISPLAY)
-        ) {
-            activeSettings.setByCurrentState(BooleanSetting.ENABLE_SECONDARY_DISPLAY, false)
-            enableSecondaryCheckbox.isChecked = false
-            chooserMenu.isVisible = false
-            popupMenu.menu.setGroupEnabled(R.id.menu_secondary_layout_group, false)
-        } else {
-            popupMenu.menu.setGroupEnabled(R.id.menu_secondary_layout_group, true)
-            chooserMenu.isVisible = (displays.size > 1)
-        }
-        val layoutOptionMenuItem = when (selectedLayout) {
-            SecondaryDisplayLayout.NONE.int ->
-                R.id.menu_secondary_layout_opposite
-
-            SecondaryDisplayLayout.REVERSE_PRIMARY.int ->
-                R.id.menu_secondary_layout_opposite
-
-            SecondaryDisplayLayout.TOP_SCREEN.int ->
-                R.id.menu_secondary_layout_top
-
-            SecondaryDisplayLayout.BOTTOM_SCREEN.int ->
-                R.id.menu_secondary_layout_bottom
-
-            SecondaryDisplayLayout.HYBRID.int ->
-                R.id.menu_secondary_layout_hybrid
-
-            SecondaryDisplayLayout.LARGE_SCREEN.int ->
-                R.id.menu_secondary_layout_largescreen
-
-            SecondaryDisplayLayout.ORIGINAL.int ->
-                R.id.menu_secondary_layout_original
-
-            else ->
-                R.id.menu_secondary_layout_side_by_side
-        }
-        popupMenu.menu.findItem(layoutOptionMenuItem).isChecked = true
-        // Add the available secondary displays to the display chooser list
-        // Use the display ID as the menu ID - since generated menu IDs are all > 1,000,000 this
-        // *should* result in unique ids
-        if (displays.size > 1 && selectedLayout != SecondaryDisplayLayout.NONE.int) {
-            val current = emulationActivity.secondaryDisplayManager.currentDisplayId
-            chooserMenu.isVisible = true
-            displays.forEachIndexed { index, display ->
-                chooserMenu?.subMenu?.add(
-                    R.id.menu_secondary_management_display_group,
-                    display.displayId,
-                    index,
-                    "Display ${display.displayId} - ${display.name}"
-                )?.apply {
-                    isChecked = (display.displayId == current)
-                }
-            }
-            chooserMenu.subMenu?.setGroupCheckable(
-                R.id.menu_secondary_management_display_group,
-                true,
-                true
-            )
-        }
-
-        popupMenu.setOnMenuItemClickListener {
-            when (it.itemId) {
-                R.id.menu_enable_secondary_layout -> {
-                    if (!it.isChecked) {
-                        screenAdjustmentUtil.enableSecondaryDisplay(selectedLayout)
-                    } else {
-                        screenAdjustmentUtil.disableSecondaryDisplay()
-                    }
-                    emulationActivity.secondaryDisplayManager.updateDisplay()
-                    showSecondaryScreenLayoutMenu() // reopen menu to get new behaviors
-                    true
-                }
-
-                R.id.menu_secondary_layout_opposite -> {
-                    screenAdjustmentUtil.changeSecondaryOrientation(
-                        SecondaryDisplayLayout.REVERSE_PRIMARY.int
-                    )
-                    true
-                }
-
-                R.id.menu_secondary_layout_top -> {
-                    screenAdjustmentUtil.changeSecondaryOrientation(
-                        SecondaryDisplayLayout.TOP_SCREEN.int
-                    )
-                    true
-                }
-
-                R.id.menu_secondary_layout_bottom -> {
-                    screenAdjustmentUtil.changeSecondaryOrientation(
-                        SecondaryDisplayLayout.BOTTOM_SCREEN.int
-                    )
-                    true
-                }
-
-                R.id.menu_secondary_layout_side_by_side -> {
-                    screenAdjustmentUtil.changeSecondaryOrientation(
-                        SecondaryDisplayLayout.SIDE_BY_SIDE.int
-                    )
-                    true
-                }
-
-                R.id.menu_secondary_layout_hybrid -> {
-                    screenAdjustmentUtil.changeSecondaryOrientation(
-                        SecondaryDisplayLayout.HYBRID.int
-                    )
-                    true
-                }
-
-                R.id.menu_secondary_layout_original -> {
-                    screenAdjustmentUtil.changeSecondaryOrientation(
-                        SecondaryDisplayLayout.ORIGINAL.int
-                    )
-                    true
-                }
-
-                R.id.menu_secondary_layout_largescreen -> {
-                    screenAdjustmentUtil.changeSecondaryOrientation(
-                        SecondaryDisplayLayout.LARGE_SCREEN.int
-                    )
-                    true
-                }
-
-                R.id.menu_secondary_choose -> {
-                    true
-                }
-
-                else -> {
-                    // display ID selection
-                    // If we are clicking on a menu item that isn't one of the options above, it must
-                    // be one of the dynamically generated menu items added to the secondary display
-                    // choice list.
-                    emulationActivity.secondaryDisplayManager.preferredDisplayId = it.itemId
-                    emulationActivity.secondaryDisplayManager.updateDisplay()
-                    true
-                }
-            }
-        }
-        popupMenu.show()
     }
 
     private fun editControlsPlacement() {

@@ -2,27 +2,26 @@
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    style="?attr/materialCardViewFilledStyle"
+    style="@style/Cashew.Card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="24dp"
-    android:layout_marginHorizontal="12dp"
-    android:background="?attr/selectableItemBackground"
-    android:backgroundTint="?attr/colorSurfaceVariant"
+    android:layout_marginBottom="10dp"
+    android:layout_marginHorizontal="16dp"
+    android:foreground="@drawable/cashew_focus"
     android:clickable="true"
     android:focusable="true">
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:padding="12dp">
+        android:padding="16dp">
 
         <ImageView
             android:id="@+id/lock_icon"
             android:layout_width="20dp"
             android:layout_height="20dp"
             android:contentDescription="@string/multiplayer_password_protected"
-            android:src="@drawable/ic_lock"
+            android:src="@drawable/pi_lock"
             android:visibility="gone"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent"
@@ -40,7 +39,7 @@
 
             <com.google.android.material.textview.MaterialTextView
                 android:id="@+id/room_name"
-                style="@style/TextAppearance.Material3.BodyMedium"
+                style="@style/Cashew.Body"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:textAlignment="viewStart"
@@ -50,7 +49,7 @@
 
             <com.google.android.material.textview.MaterialTextView
                 android:id="@+id/room_owner"
-                style="@style/TextAppearance.Material3.BodySmall"
+                style="@style/Cashew.Small"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="5dp"
@@ -70,11 +69,11 @@
                     android:layout_height="16dp"
                     android:layout_gravity="center_vertical"
                     android:contentDescription="@string/multiplayer_game"
-                    android:src="@drawable/ic_controller" />
+                    android:src="@drawable/pi_controller" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/game_name"
-                    style="@style/TextAppearance.Material3.LabelMedium"
+                    style="@style/Cashew.Small"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
@@ -96,13 +95,13 @@
             <ImageView
                 android:layout_width="16dp"
                 android:layout_height="16dp"
-                android:src="@drawable/ic_user"
+                android:src="@drawable/pi_user"
                 android:contentDescription="@string/multiplayer_player_count"
                 app:tint="?attr/colorAccent" />
 
             <com.google.android.material.textview.MaterialTextView
                 android:id="@+id/player_count"
-                style="@style/TextAppearance.Material3.BodyMedium"
+                style="@style/Cashew.Body"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"

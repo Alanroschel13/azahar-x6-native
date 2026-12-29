@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cashew 3DS: o sistema visual do Cashew Native (medidas e estilos). As cores vêm do tema escolhido. -->
+<resources>
+    <!-- Tintas dos ícones de linha (pi_*) e dos sólidos usados dentro do jogo (pis_*) -->
+    <attr name="pnIconInk" format="color" />
+    <attr name="pnIconKernel" format="color" />
+    <attr name="pnSolidBase" format="color" />
+    <attr name="pnSolidAccent" format="color" />
+
+    <style name="Cashew.Icon" parent="">
+        <item name="pnIconInk">?attr/colorOnSurface</item>
+        <item name="pnIconKernel">?attr/colorSecondary</item>
+    </style>
+    <style name="Cashew.Icon.Quiet">
+        <item name="pnIconInk">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <style name="Cashew.Icon.OnPrimary">
+        <item name="pnIconInk">?attr/colorOnPrimary</item>
+        <item name="pnIconKernel">?attr/colorOnPrimary</item>
+    </style>
+
+    <!-- Texto -->
+    <style name="Cashew.Title" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:textSize">24sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.01</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="Cashew.Heading" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="Cashew.Body" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:textSize">15sp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="Cashew.RowTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="Cashew.Small" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textSize">13sp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <style name="Cashew.Section" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+
+    <!-- Botões: altura 48dp, raio 14dp -->
+    <style name="Cashew.Shape14" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">14dp</item>
+    </style>
+    <style name="Cashew.Shape20" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">20dp</item>
+    </style>
+    <style name="Cashew.ButtonText" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+    <style name="Cashew.Button" parent="Widget.Material3.Button">
+        <item name="iconGravity">textStart</item>
+        <item name="iconSize">20dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAppearance">@style/Cashew.ButtonText</item>
+        <item name="shapeAppearance">@style/Cashew.Shape14</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+        <item name="elevation">0dp</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="Cashew.Button.Tonal" parent="Cashew.Button">
+        <item name="backgroundTint">@color/cashew_tonal_bg</item>
+        <item name="android:textColor">@color/cashew_tonal_text</item>
+        <item name="iconTint">?attr/colorSecondary</item>
+        <item name="rippleColor">@color/cashew_ripple</item>
+    </style>
+    <style name="Cashew.Button.Quiet" parent="Widget.Material3.Button.TextButton">
+        <item name="android:minHeight">44dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAppearance">@style/Cashew.ButtonText</item>
+        <item name="android:textColor">?attr/colorSecondary</item>
+        <item name="iconTint">?attr/colorSecondary</item>
+        <item name="shapeAppearance">@style/Cashew.Shape14</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+    </style>
+    <style name="Cashew.Button.Icon" parent="Widget.Material3.Button.IconButton">
+        <item name="iconTint">?attr/colorOnSurface</item>
+        <item name="shapeAppearance">@style/Cashew.Shape14</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+    </style>
+
+    <!-- Cartões, campos e controles -->
+    <style name="Cashew.Card" parent="Widget.Material3.CardView.Filled">
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainer</item>
+        <item name="strokeColor">?attr/colorSurfaceContainerHighest</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="shapeAppearance">@style/Cashew.Shape20</item>
+    </style>
+    <style name="Cashew.TextField" parent="Widget.Material3.TextInputLayout.FilledBox">
+        <item name="boxBackgroundColor">?attr/colorSurfaceContainerHigh</item>
+        <item name="boxCornerRadiusTopStart">14dp</item>
+        <item name="boxCornerRadiusTopEnd">14dp</item>
+        <item name="boxCornerRadiusBottomStart">14dp</item>
+        <item name="boxCornerRadiusBottomEnd">14dp</item>
+        <item name="boxStrokeWidth">0dp</item>
+        <item name="boxStrokeWidthFocused">0dp</item>
+        <item name="hintTextColor">?attr/colorSecondary</item>
+    </style>
+    <style name="Cashew.Dropdown" parent="Widget.Material3.TextInputLayout.FilledBox.ExposedDropdownMenu">
+        <item name="boxBackgroundColor">?attr/colorSurfaceContainerHigh</item>
+        <item name="boxCornerRadiusTopStart">14dp</item>
+        <item name="boxCornerRadiusTopEnd">14dp</item>
+        <item name="boxCornerRadiusBottomStart">14dp</item>
+        <item name="boxCornerRadiusBottomEnd">14dp</item>
+        <item name="boxStrokeWidth">0dp</item>
+        <item name="boxStrokeWidthFocused">0dp</item>
+        <item name="hintTextColor">?attr/colorSecondary</item>
+    </style>
+    <style name="Cashew.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="trackTint">@color/cashew_switch_track</item>
+        <item name="thumbTint">@color/cashew_switch_thumb</item>
+        <item name="trackDecorationTint">@color/cashew_switch_track</item>
+    </style>
+    <style name="Cashew.Toolbar" parent="Widget.Material3.Toolbar.Surface">
+        <item name="titleTextAppearance">@style/Cashew.ToolbarTitle</item>
+        <item name="titleTextColor">?attr/colorOnSurface</item>
+        <item name="titleMarginStart">8dp</item>
+        <item name="android:background">@android:color/transparent</item>
+        <item name="android:minHeight">56dp</item>
+    </style>
+    <style name="Cashew.ToolbarTitle" parent="Cashew.Title">
+        <item name="android:textSize">22sp</item>
+    </style>
+
+    <!-- Diálogos e folhas -->
+    <style name="ThemeOverlay.Cashew.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">?attr/colorSurfaceContainer</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="alertDialogStyle">@style/Cashew.Dialog</item>
+        <item name="materialAlertDialogTitleTextStyle">@style/Cashew.Dialog.Title</item>
+        <item name="materialAlertDialogBodyTextStyle">@style/Cashew.Dialog.Body</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Cashew.Dialog.Button</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Cashew.Dialog.Button.Quiet</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Cashew.Dialog.Button.Quiet</item>
+        <item name="android:windowAnimationStyle">@style/Cashew.Pop</item>
+        <item name="android:backgroundDimAmount">0.62</item>
+    </style>
+    <style name="Cashew.Dialog" parent="MaterialAlertDialog.Material3">
+        <item name="shapeAppearance">@style/Cashew.Dialog.Shape</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+        <item name="backgroundInsetStart">20dp</item>
+        <item name="backgroundInsetEnd">20dp</item>
+    </style>
+    <style name="Cashew.Dialog.Shape" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">24dp</item>
+    </style>
+    <style name="Cashew.Dialog.Title" parent="MaterialAlertDialog.Material3.Title.Text">
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="Cashew.Dialog.Body" parent="MaterialAlertDialog.Material3.Body.Text">
+        <item name="android:textSize">15sp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <style name="Cashew.Dialog.Button" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textAppearance">@style/Cashew.ButtonText</item>
+        <item name="android:textColor">@color/cashew_dialog_button</item>
+        <item name="shapeAppearance">@style/Cashew.Shape14</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+    <style name="Cashew.Dialog.Button.Quiet">
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <style name="Cashew.Pop" parent="">
+        <item name="android:windowEnterAnimation">@anim/cashew_pop_in</item>
+        <item name="android:windowExitAnimation">@anim/cashew_pop_out</item>
+    </style>
+    <style name="ThemeOverlay.Cashew.Sheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Cashew.Sheet</item>
+        <item name="elevationOverlayEnabled">false</item>
+    </style>
+    <style name="Cashew.Sheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">?attr/colorSurface</item>
+        <item name="android:maxWidth">640dp</item>
+        <item name="shapeAppearance">@style/Cashew.Sheet.Shape</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+    </style>
+    <style name="Cashew.Sheet.Shape" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">28dp</item>
+        <item name="cornerSizeTopRight">28dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+    <style name="Cashew.PopupMenu" parent="Widget.Material3.PopupMenu">
+        <item name="android:popupBackground">@drawable/cashew_menu_bg</item>
+    </style>
+
+    <!-- Barras, botão flutuante e chips das telas de lista -->
+    <style name="Cashew.AppBar" parent="Widget.Material3.AppBarLayout">
+        <item name="android:background">?attr/colorSurface</item>
+        <item name="liftOnScroll">false</item>
+        <item name="elevation">0dp</item>
+    </style>
+    <style name="Cashew.Fab" parent="Widget.Material3.FloatingActionButton.Primary">
+        <item name="backgroundTint">?attr/colorPrimary</item>
+        <item name="tint">?attr/colorOnPrimary</item>
+        <item name="shapeAppearance">@style/Cashew.Shape20</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+    </style>
+    <style name="Cashew.FabWide" parent="Widget.Material3.ExtendedFloatingActionButton.Icon.Primary">
+        <item name="backgroundTint">?attr/colorPrimary</item>
+        <item name="android:textColor">?attr/colorOnPrimary</item>
+        <item name="iconTint">?attr/colorOnPrimary</item>
+        <item name="shapeAppearance">@style/Cashew.Shape20</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+    </style>
+    <style name="Cashew.Chip" parent="Widget.Material3.Chip.Filter">
+        <item name="shapeAppearance">@style/Cashew.Shape20</item>
+        <item name="android:textSize">14sp</item>
+        <item name="chipBackgroundColor">@color/cashew_tonal_bg</item>
+        <item name="android:textColor">@color/cashew_tonal_text</item>
+        <item name="chipStrokeWidth">0dp</item>
+    </style>
+</resources>

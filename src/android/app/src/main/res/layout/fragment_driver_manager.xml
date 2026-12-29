@@ -20,8 +20,8 @@
             <com.google.android.material.appbar.MaterialToolbar
                 android:id="@+id/toolbar_drivers"
                 android:layout_width="match_parent"
-                android:layout_height="?attr/actionBarSize"
-                app:navigationIcon="@drawable/ic_back"
+                android:layout_height="56dp"
+                app:navigationIcon="@drawable/ic_cw_back"
                 app:title="@string/gpu_driver_manager" />
 
         </com.google.android.material.appbar.AppBarLayout>
@@ -41,7 +41,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:text="@string/install"
-        app:icon="@drawable/ic_add"
+        app:icon="@drawable/pi_add"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 

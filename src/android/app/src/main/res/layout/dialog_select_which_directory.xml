@@ -25,7 +25,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/select_which_user_directory_to_use"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textAppearance="@style/Cashew.Body"
             android:paddingBottom="16dp" />
     </ScrollView>
 

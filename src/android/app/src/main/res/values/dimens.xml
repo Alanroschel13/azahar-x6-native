@@ -16,4 +16,7 @@
     <dimen name="spacing_fab">24dp</dimen>
 
     <dimen name="dialog_margin">20dp</dimen>
+    <dimen name="cashew_loading_art">200dp</dimen>
+    <dimen name="cashew_page_width">-1px</dimen>
+    <dimen name="cashew_setup_width">-1px</dimen>
 </resources>
