@@ -26,6 +26,7 @@ import org.citra.citra_emu.R
 import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.model.Game
+import org.citra.citra_emu.ui.cashew.NativeCompile
 import org.citra.citra_emu.ui.cashew.CoverAdapter
 import org.citra.citra_emu.ui.cashew.GameActions
 import org.citra.citra_emu.ui.cashew.GameFacts
@@ -72,6 +73,7 @@ class GamePageFragment : Fragment() {
         head.addView(names(24), ui.weight(16))
         ui.add(page.body, head)
         ui.add(page.body, playRow(), 18)
+        if (game.titleId != 0L) ui.add(page.body, NativeCompile.card(this, ui, game), 14)
         ui.add(page.body, factsPlace, 18)
         areas(page.body)
         return page.root
@@ -88,6 +90,7 @@ class GamePageFragment : Fragment() {
         left.addView(cover(), LinearLayout.LayoutParams(ui.dp(150), ui.dp(150)))
         ui.add(left, names(20), 12)
         ui.add(left, playRow(), 14)
+        if (game.titleId != 0L) ui.add(left, NativeCompile.card(this, ui, game), 12)
         val leftScroll = ScrollView(requireContext())
         leftScroll.isVerticalScrollBarEnabled = false
         leftScroll.clipToPadding = false

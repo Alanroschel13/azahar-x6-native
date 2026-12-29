@@ -48,6 +48,8 @@ struct alignas(16) Ctx {
     std::uint32_t tls;          ///< CP15 c13 c0 3 (TPIDRURO), lido por MRC
     std::uint32_t excl_valid;   ///< monitor exclusivo local (LDREX/STREX); o executor zera na entrada
     std::uint32_t excl_addr;
+    std::uint32_t exit_reason;  ///< 0 = saída comum; 1 = salto indireto para um destino fora da imagem
+    std::uint32_t pad0;
     std::uint8_t** page_table;  ///< ponteiros de página do 3DS
     std::uint64_t host_sp;      ///< pilha do host na entrada (uso do trampolim)
     std::uint64_t host_fpcr;    ///< FPCR do host na entrada
@@ -73,6 +75,7 @@ inline constexpr std::size_t kExitPc = offsetof(Ctx, exit_pc);
 inline constexpr std::size_t kTls = offsetof(Ctx, tls);
 inline constexpr std::size_t kExclValid = offsetof(Ctx, excl_valid);
 inline constexpr std::size_t kExclAddr = offsetof(Ctx, excl_addr);
+inline constexpr std::size_t kExitReason = offsetof(Ctx, exit_reason);
 inline constexpr std::size_t kPageTable = offsetof(Ctx, page_table);
 inline constexpr std::size_t kHostSp = offsetof(Ctx, host_sp);
 inline constexpr std::size_t kHostFpcr = offsetof(Ctx, host_fpcr);
@@ -89,6 +92,6 @@ inline constexpr std::size_t kWrite64 = offsetof(Ctx, write64);
 using EnterFn = void (*)(Ctx*, std::uint64_t host_offset);
 
 /// Versão do formato da imagem e do contrato; muda sempre que o código gerado muda de significado
-inline constexpr std::uint32_t kTranslatorVersion = 1;
+inline constexpr std::uint32_t kTranslatorVersion = 2;
 
 } // namespace CashewRecomp::Native

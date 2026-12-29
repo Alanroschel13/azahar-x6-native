@@ -13,6 +13,7 @@
 #include "core/arm/dynarmic/arm_exclusive_monitor.h"
 #include "core/arm/dynarmic/arm_tick_counts.h"
 #include "core/arm/exception_handler.h"
+#include "core/cashew_recomp/native/runtime.h"
 #include "core/cashew_recomp/recomp.h"
 #include "core/core.h"
 #include "core/core_timing.h"
@@ -90,6 +91,10 @@ public:
     }
 
     void CallSVC(std::uint32_t swi) override {
+        if (swi == Dynarmic::A32::UserConfig::cashew_native_svc) [[likely]] {
+            parent.RunNative();
+            return;
+        }
         svc_context.CallSVC(swi);
     }
 
@@ -199,6 +204,12 @@ void ARM_Dynarmic::Run() {
         return;
     }
 
+    // Cashew 3DS, recompilador etapa 4: uma imagem nativa entrou em uso; os blocos são montados de novo com o gancho
+    if (const u32 g = CashewRecomp::Native::Runtime::Instance().Generation(); g != native_generation) [[unlikely]] {
+        native_generation = g;
+        ClearInstructionCache(); // todos os JITs (um por tabela de páginas), não só o atual
+    }
+
     // Cashew 3DS, recompilador etapa 2: o código do jogo é traduzido para ARM64 antes de ele chegar lá
     if (GetID() == 0 && CashewRecomp::PrecompilePending()) [[unlikely]] {
         const auto process = system.Kernel().GetCurrentProcess();
@@ -210,6 +221,80 @@ void ARM_Dynarmic::Run() {
     }
 
     jit->Run();
+}
+
+namespace {
+// Caminho lento da memória do código nativo (página nula, MMIO, desalinhado entre páginas)
+u32 NativeRead8(CashewRecomp::Native::Ctx* c, u32 a) {
+    return static_cast<Memory::MemorySystem*>(c->user)->Read8(a);
+}
+u32 NativeRead16(CashewRecomp::Native::Ctx* c, u32 a) {
+    return static_cast<Memory::MemorySystem*>(c->user)->Read16(a);
+}
+u32 NativeRead32(CashewRecomp::Native::Ctx* c, u32 a) {
+    return static_cast<Memory::MemorySystem*>(c->user)->Read32(a);
+}
+u64 NativeRead64(CashewRecomp::Native::Ctx* c, u32 a) {
+    return static_cast<Memory::MemorySystem*>(c->user)->Read64(a);
+}
+void NativeWrite8(CashewRecomp::Native::Ctx* c, u32 a, u32 v) {
+    static_cast<Memory::MemorySystem*>(c->user)->Write8(a, static_cast<u8>(v));
+}
+void NativeWrite16(CashewRecomp::Native::Ctx* c, u32 a, u32 v) {
+    static_cast<Memory::MemorySystem*>(c->user)->Write16(a, static_cast<u16>(v));
+}
+void NativeWrite32(CashewRecomp::Native::Ctx* c, u32 a, u32 v) {
+    static_cast<Memory::MemorySystem*>(c->user)->Write32(a, v);
+}
+void NativeWrite64(CashewRecomp::Native::Ctx* c, u32 a, u64 v) {
+    static_cast<Memory::MemorySystem*>(c->user)->Write64(a, v);
+}
+} // namespace
+
+void ARM_Dynarmic::RunNative() {
+    auto& ctx = native_ctx;
+    auto& regs = jit->Regs();
+    const u32 cpsr = jit->Cpsr();
+    const bool thumb = (cpsr & 0x20) != 0;
+    const u32 key = regs[15] | (thumb ? 1u : 0u);
+    for (int i = 0; i < 16; i++) ctx.regs[i] = regs[i];
+    ctx.nzcv = cpsr & 0xF0000000;
+    ctx.q = (cpsr >> 27) & 1;
+    ctx.ge = cpsr & 0x000F0000;
+    ctx.fpscr = jit->Fpscr();
+    std::memcpy(ctx.ext, jit->ExtRegs().data(), sizeof(ctx.ext));
+    ctx.tls = cp15_state.cp15_thread_uro;
+    ctx.page_table = current_page_table->GetPointerArray().data();
+    ctx.user = &memory;
+    ctx.read8 = NativeRead8;
+    ctx.read16 = NativeRead16;
+    ctx.read32 = NativeRead32;
+    ctx.read64 = NativeRead64;
+    ctx.write8 = NativeWrite8;
+    ctx.write16 = NativeWrite16;
+    ctx.write32 = NativeWrite32;
+    ctx.write64 = NativeWrite64;
+    const s64 budget = GetTimer().GetDowncount();
+    ctx.ticks = budget > 0 ? budget : 1;
+    const s64 start = ctx.ticks;
+
+    const auto process = system.Kernel().GetCurrentProcess();
+    const u64 program_id = process && process->codeset ? process->codeset->program_id : 0;
+    if (!CashewRecomp::Native::Runtime::Instance().Run(ctx, program_id, key)) {
+        // A imagem não tem mais esta entrada: o dynarmic refaz o bloco sem o gancho
+        jit->InvalidateCacheRange(regs[15] & ~1u, 4);
+        return;
+    }
+
+    GetTimer().AddTicks(static_cast<u64>(std::max<s64>(0, start - ctx.ticks)));
+    for (int i = 0; i < 15; i++) regs[i] = ctx.regs[i];
+    const bool out_thumb = (ctx.exit_pc & 1) != 0;
+    regs[15] = ctx.exit_pc & ~1u;
+    const u32 new_cpsr = (cpsr & ~(0xF80F0000u | 0x20u | 0x0600FC00u)) | (ctx.nzcv & 0xF0000000) | ((ctx.q & 1) << 27) |
+                         (ctx.ge & 0x000F0000) | (out_thumb ? 0x20u : 0u);
+    jit->SetCpsr(new_cpsr);
+    jit->SetFpscr(ctx.fpscr);
+    std::memcpy(jit->ExtRegs().data(), ctx.ext, sizeof(ctx.ext));
 }
 
 void ARM_Dynarmic::Step() {
@@ -381,6 +466,14 @@ std::unique_ptr<Dynarmic::A32::Jit> ARM_Dynarmic::MakeJit() {
     }
     config.coprocessors[15] = std::make_shared<DynarmicCP15>(cp15_state);
     config.define_unpredictable_behaviour = true;
+
+    // Cashew 3DS, recompilador etapa 4: blocos com código nativo (só no processo do jogo da imagem)
+    config.cashew_native_entry = [this](u32 pc, bool thumb) {
+        const auto process = system.Kernel().GetCurrentProcess();
+        return process && process->codeset &&
+               CashewRecomp::Native::Runtime::Instance().HasEntry(process->codeset->program_id,
+                                                                  pc | (thumb ? 1u : 0u));
+    };
 
     // Multi-process state
     config.processor_id = GetID();

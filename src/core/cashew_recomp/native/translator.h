@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <span>
 #include <string>
@@ -27,6 +28,7 @@ struct Input {
     std::uint32_t code_addr = 0;
     std::span<const std::uint8_t> code; ///< o .text como está na memória do jogo
     std::vector<BlockRange> blocks;
+    std::function<void(float)> progress; ///< opcional: 0 a 1, chamado de tempos em tempos
 };
 
 struct Entry {

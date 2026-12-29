@@ -128,21 +128,24 @@ if ("x86_64" IN_LIST ARCHITECTURE OR "arm64" IN_LIST ARCHITECTURE)
         set(DYNARMIC_TESTS OFF CACHE BOOL "")
         set(DYNARMIC_FRONTENDS "A32" CACHE STRING "")
         set(DYNARMIC_USE_PRECOMPILED_HEADERS ${CITRA_USE_PRECOMPILED_HEADERS} CACHE BOOL "")
-        # Cashew 3DS: Jit::PrecompileBlock (recompilador, etapa 2). Aplica o patch uma vez no submódulo.
+        # Cashew 3DS: patches do dynarmic (recompilador): Jit::PrecompileBlock (etapa 2) e a entrada do código
+        # nativo (etapa 4). Cada um é aplicado uma vez no submódulo.
         find_package(Git REQUIRED)
-        set(CASHEW_DYNARMIC_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/patches/dynarmic-cashew-precompile.patch")
-        execute_process(COMMAND ${GIT_EXECUTABLE} apply --reverse --check "${CASHEW_DYNARMIC_PATCH}"
-                        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/dynarmic"
-                        RESULT_VARIABLE CASHEW_DYNARMIC_PATCHED OUTPUT_QUIET ERROR_QUIET)
-        if (NOT CASHEW_DYNARMIC_PATCHED EQUAL 0)
-            execute_process(COMMAND ${GIT_EXECUTABLE} apply "${CASHEW_DYNARMIC_PATCH}"
+        foreach(CASHEW_PATCH_NAME IN ITEMS dynarmic-cashew-precompile.patch dynarmic-cashew-native.patch)
+            set(CASHEW_DYNARMIC_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/patches/${CASHEW_PATCH_NAME}")
+            execute_process(COMMAND ${GIT_EXECUTABLE} apply --reverse --check "${CASHEW_DYNARMIC_PATCH}"
                             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/dynarmic"
-                            RESULT_VARIABLE CASHEW_DYNARMIC_APPLY)
-            if (NOT CASHEW_DYNARMIC_APPLY EQUAL 0)
-                message(FATAL_ERROR "Cashew 3DS: o patch do dynarmic não aplicou (${CASHEW_DYNARMIC_PATCH})")
+                            RESULT_VARIABLE CASHEW_DYNARMIC_PATCHED OUTPUT_QUIET ERROR_QUIET)
+            if (NOT CASHEW_DYNARMIC_PATCHED EQUAL 0)
+                execute_process(COMMAND ${GIT_EXECUTABLE} apply "${CASHEW_DYNARMIC_PATCH}"
+                                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/dynarmic"
+                                RESULT_VARIABLE CASHEW_DYNARMIC_APPLY)
+                if (NOT CASHEW_DYNARMIC_APPLY EQUAL 0)
+                    message(FATAL_ERROR "Cashew 3DS: o patch do dynarmic não aplicou (${CASHEW_DYNARMIC_PATCH})")
+                endif()
+                message(STATUS "Cashew 3DS: patch do dynarmic aplicado: ${CASHEW_PATCH_NAME}")
             endif()
-            message(STATUS "Cashew 3DS: patch do dynarmic aplicado")
-        endif()
+        endforeach()
         add_subdirectory(dynarmic EXCLUDE_FROM_ALL)
     endif()
 endif()

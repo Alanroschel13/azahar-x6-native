@@ -15,6 +15,7 @@
 #include "common/logging/log.h"
 #include "common/settings.h"
 #include "core/cashew_recomp/analyzer.h"
+#include "core/cashew_recomp/native/runtime.h"
 #include "core/cashew_recomp/recomp.h"
 
 namespace CashewRecomp {
@@ -149,6 +150,8 @@ void OnGameLoaded(LoadedCode code) {
         pending = Pending{};
         pending_flag.store(false, std::memory_order_release);
     }
+    // Etapa 4: a imagem ARM64 salva (ou a compilação em segundo plano)
+    Native::Runtime::Instance().OnGameLoaded(code);
     if (!Settings::values.cashew_recomp_analyze.GetValue() && !Settings::values.cashew_recomp_precompile.GetValue())
         return;
     if (code.code_size == 0 || code.image.empty()) return;

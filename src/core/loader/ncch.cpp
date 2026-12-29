@@ -174,8 +174,10 @@ ResultStatus AppLoader_NCCH::LoadExec(std::shared_ptr<Kernel::Process>& process)
         codeset->entrypoint = codeset->CodeSegment().addr;
 
         // Cashew 3DS: o recompilador analisa o código do jogo em segundo plano (Ajustes > Depuração)
-        if (Settings::values.cashew_recomp_analyze.GetValue() ||
-            Settings::values.cashew_recomp_precompile.GetValue()) {
+        // Só aplicativos (jogos e demos): applets e módulos do sistema também passam por aqui e não podem
+        // trocar a imagem do jogo. Sempre chamado para um jogo, mesmo com os ajustes desligados, para que nada
+        // da sessão anterior continue valendo.
+        if (const u32 high = static_cast<u32>(program_id >> 32); high == 0x00040000 || high == 0x00040002) {
             CashewRecomp::LoadedCode loaded;
             loaded.program_id = program_id;
             loaded.entry = codeset->entrypoint;
@@ -399,6 +401,41 @@ ResultStatus AppLoader_NCCH::IsExecutable(bool& out_executable) {
 
 ResultStatus AppLoader_NCCH::ReadCode(std::vector<u8>& buffer) {
     return overlay_ncch->LoadSectionExeFS(".code", buffer);
+}
+
+ResultStatus AppLoader_NCCH::ReadCashewCode(CashewRecomp::LoadedCode& out) {
+    if (!is_loaded) {
+        const ResultStatus result = base_ncch.Load();
+        if (result != ResultStatus::Success)
+            return result;
+        if (OpenUpdateNCCH() == ResultStatus::Success) {
+            overlay_ncch = &update_ncch;
+        }
+    }
+    std::vector<u8> code;
+    u64_le program_id;
+    if (ReadCode(code) != ResultStatus::Success || ReadProgramId(program_id) != ResultStatus::Success)
+        return ResultStatus::Error;
+    if (IsGbaVirtualConsole(code))
+        return ResultStatus::ErrorGbaTitle;
+    const auto& info = overlay_ncch->exheader_header.codeset_info;
+    out.program_id = program_id;
+    out.code_addr = info.text.address;
+    out.code_size = info.text.num_max_pages * Memory::CITRA_PAGE_SIZE;
+    out.rodata_addr = info.ro.address;
+    out.rodata_size = info.ro.num_max_pages * Memory::CITRA_PAGE_SIZE;
+    out.rodata_offset = out.code_size;
+    const u32 bss_page_size = (info.bss_size + 0xFFF) & ~0xFFF;
+    code.resize(code.size() + bss_page_size, 0);
+    out.data_addr = info.data.address;
+    out.data_size = info.data.num_max_pages * Memory::CITRA_PAGE_SIZE + bss_page_size;
+    out.data_offset = out.code_size + out.rodata_size;
+    const ResultStatus patch_result = overlay_ncch->ApplyCodePatch(code);
+    if (patch_result != ResultStatus::Success && patch_result != ResultStatus::ErrorNotUsed)
+        return patch_result;
+    out.entry = out.code_addr;
+    out.image = std::move(code);
+    return ResultStatus::Success;
 }
 
 ResultStatus AppLoader_NCCH::ReadIcon(std::vector<u8>& buffer, bool prefer_update_icon) {

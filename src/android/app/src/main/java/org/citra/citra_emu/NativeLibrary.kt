@@ -213,6 +213,17 @@ object NativeLibrary {
      */
     external fun getPerfStats(): DoubleArray
 
+    // Cashew 3DS, recompilador etapa 4 (botão Compilar na página do jogo)
+    /** Compila o jogo para ARM64; bloqueia. "ok\ttraduzidas\ttotal\tentradas\taprendidos\tbytes\tms\tnão cobertas" ou "erro\tmotivo" */
+    external fun cashewCompile(path: String): String
+    /** Pasta privada do app para as imagens ARM64 (nunca a pasta compartilhada do usuário) */
+    external fun cashewSetPrivateDir(path: String)
+    external fun cashewCompileProgress(): Float
+    external fun cashewCompileStep(): String
+    /** "" se não há; senão "traduzidas\ttotal\tentradas\taprendidos\tbytes\tcriado\tversão atual(1/0)" */
+    external fun cashewCompileInfo(titleId: Long): String
+    external fun cashewCompileDelete(titleId: Long): Boolean
+
     /**
      * Notifies the core emulation that the layout should be updated
      */

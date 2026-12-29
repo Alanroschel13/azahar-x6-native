@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <chrono>
 #include <codecvt>
+#include <atomic>
+#include <mutex>
 #include <thread>
 #include <dlfcn.h>
 
@@ -38,6 +40,7 @@
 #include "common/string_util.h"
 #include "common/thread.h"
 #include "core/cashew_pace.h"
+#include "core/cashew_recomp/native/runtime.h"
 #include "core/core.h"
 #include "core/frontend/applets/default_applets.h"
 #include "core/frontend/camera/factory.h"
@@ -1368,6 +1371,74 @@ void Java_org_citra_citra_1emu_NativeLibrary_deleteVulkanShaderCache(JNIEnv* env
 void JNICALL Java_org_citra_citra_1emu_NativeLibrary_addDefaultSetting(JNIEnv* env, jobject obj,
                                                                        jstring key, jstring value) {
     Config::AddDefaultSettingValue(GetJString(env, key), GetJString(env, value));
+}
+
+} // extern "C"
+// ---------------------------------------------------------------------------------------------
+// Cashew 3DS, recompilador etapa 4: compilar um jogo (botão na página do jogo)
+
+namespace {
+std::atomic<float> g_cashew_progress{0.0f};
+std::mutex g_cashew_step_mutex;
+std::string g_cashew_step;
+} // namespace
+
+extern "C" {
+
+jstring Java_org_citra_citra_1emu_NativeLibrary_cashewCompile(JNIEnv* env, [[maybe_unused]] jobject obj,
+                                                              jstring j_path) {
+    // Um toque de cada vez: uma janela fechada no meio deixa a compilação anterior terminar
+    static std::atomic<bool> busy{false};
+    if (busy.exchange(true)) return ToJString(env, "erro\tjá há uma compilação em andamento; espere ela terminar");
+    g_cashew_progress = 0.0f;
+    CashewRecomp::Native::CompileResult r;
+    try {
+        r = CashewRecomp::Native::Runtime::CompileRom(GetJString(env, j_path), [](float f, const char* step) {
+            g_cashew_progress = f;
+            std::scoped_lock lock(g_cashew_step_mutex);
+            g_cashew_step = step;
+        });
+    } catch (const std::exception& e) {
+        r.ok = false;
+        r.error = std::string("erro interno: ") + e.what();
+    } catch (...) {
+        r.ok = false;
+        r.error = "erro interno";
+    }
+    busy.store(false);
+    const std::string out =
+        r.ok ? fmt::format("ok\t{}\t{}\t{}\t{}\t{}\t{:.0f}\t{}", r.translated, r.total, r.entries, r.learned,
+                           r.file_bytes, r.ms, r.uncovered)
+             : "erro\t" + r.error;
+    return ToJString(env, out);
+}
+
+void Java_org_citra_citra_1emu_NativeLibrary_cashewSetPrivateDir(JNIEnv* env, [[maybe_unused]] jobject obj,
+                                                                jstring j_path) {
+    CashewRecomp::Native::Runtime::SetPrivateDir(GetJString(env, j_path));
+}
+
+jfloat Java_org_citra_citra_1emu_NativeLibrary_cashewCompileProgress([[maybe_unused]] JNIEnv* env,
+                                                                     [[maybe_unused]] jobject obj) {
+    return g_cashew_progress.load();
+}
+
+jstring Java_org_citra_citra_1emu_NativeLibrary_cashewCompileStep(JNIEnv* env, [[maybe_unused]] jobject obj) {
+    std::scoped_lock lock(g_cashew_step_mutex);
+    return ToJString(env, g_cashew_step);
+}
+
+jstring Java_org_citra_citra_1emu_NativeLibrary_cashewCompileInfo(JNIEnv* env, [[maybe_unused]] jobject obj,
+                                                                  jlong title_id) {
+    const auto s = CashewRecomp::Native::Runtime::ReadSaved(static_cast<u64>(title_id));
+    if (!s.exists) return ToJString(env, "");
+    return ToJString(env, fmt::format("{}\t{}\t{}\t{}\t{}\t{}\t{}", s.translated, s.total, s.entries, s.learned,
+                                      s.file_bytes, s.created_unix, s.current_version ? 1 : 0));
+}
+
+jboolean Java_org_citra_citra_1emu_NativeLibrary_cashewCompileDelete([[maybe_unused]] JNIEnv* env,
+                                                                     [[maybe_unused]] jobject obj, jlong title_id) {
+    return CashewRecomp::Native::Runtime::DeleteSaved(static_cast<u64>(title_id));
 }
 
 } // extern "C"

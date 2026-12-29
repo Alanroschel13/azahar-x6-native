@@ -1,0 +1,139 @@
+// Copyright Cashew 3DS Project
+// Licensed under GPLv2 or any later version
+// Refer to the license.txt file included.
+
+// Recompilador do Cashew 3DS, etapa 4: o executor. Guarda a imagem ARM64 do jogo (traduzida antes de
+// jogar e gravada em <pasta do usuário>/cashew/recomp/<title id>.a64), diz ao dynarmic onde há código
+// nativo e roda esse código. O que não estiver na imagem fica com o dynarmic.
+//
+// Aprendizado: um salto indireto para um destino que não está na imagem sai do código nativo e o destino
+// é anotado (<title id>.learned). Quando junta destinos novos, a imagem é refeita em segundo plano e
+// trocada sem parar o jogo; na próxima vez ela já abre completa.
+
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+#include "core/cashew_recomp/native/native_abi.h"
+#include "core/cashew_recomp/recomp.h"
+
+namespace CashewRecomp::Native {
+
+/// Uma imagem carregada em memória executável
+struct LoadedImage {
+    std::uint64_t program_id = 0;
+    std::uint64_t code_hash = 0;
+    std::uint32_t code_addr = 0, code_size = 0;
+    void* exec = nullptr;
+    std::size_t exec_size = 0;
+    std::unordered_map<std::uint32_t, std::uint32_t> entries; ///< chave (PC | Thumb) -> deslocamento
+    std::set<std::uint32_t> learned_in;                       ///< destinos aprendidos que entraram nesta imagem
+    std::uint64_t translated = 0, total = 0;
+    ~LoadedImage();
+};
+
+/// O que fica salvo sobre a compilação de um jogo (para a página do jogo)
+struct SavedInfo {
+    bool exists = false;
+    std::uint64_t file_bytes = 0;
+    std::uint64_t translated = 0, total = 0; ///< instruções
+    std::uint32_t entries = 0, learned = 0;
+    std::uint64_t created_unix = 0;
+    std::uint32_t version = 0;
+    bool current_version = false;
+};
+
+struct CompileResult {
+    bool ok = false;
+    std::string error;
+    std::uint64_t program_id = 0;
+    std::uint64_t translated = 0, total = 0;
+    std::uint32_t entries = 0, learned = 0;
+    std::uint64_t file_bytes = 0;
+    double ms = 0;
+    std::string uncovered; ///< tipos de instrução que ficaram com o dynarmic (os mais comuns)
+};
+
+using Progress = std::function<void(float fraction, const char* step)>;
+
+class Runtime {
+public:
+    static Runtime& Instance();
+
+    /// O jogo foi carregado (thread do boot). Carrega a imagem salva se ela for deste código; se não houver,
+    /// ou se houver destinos aprendidos novos, compila em segundo plano.
+    void OnGameLoaded(const LoadedCode& code);
+
+    /// Há código nativo para esta chave (PC | Thumb)? Chamado pelo dynarmic ao montar um bloco (thread da CPU).
+    bool HasEntry(std::uint64_t program_id, std::uint32_t key);
+
+    /// Roda o código nativo a partir de ctx.regs[15]/thumb. Chamado pela thread da CPU.
+    /// Devolve false se a chave não estiver na imagem (não deve acontecer: o dynarmic só chama quando HasEntry disse sim).
+    bool Run(Ctx& ctx, std::uint64_t program_id, std::uint32_t key);
+
+    /// Linha da medição pace (a cada 10 s)
+    std::string PaceLine();
+
+    /// Muda quando uma imagem entra em uso: o dynarmic limpa o cache para montar os blocos com o gancho novo
+    std::uint32_t Generation() const {
+        return generation.load(std::memory_order_relaxed);
+    }
+
+    /// Compila um jogo a partir da ROM (botão Compilar); bloqueia até terminar
+    static CompileResult CompileRom(const std::string& rom_path, const Progress& progress);
+    static SavedInfo ReadSaved(std::uint64_t program_id);
+    static bool DeleteSaved(std::uint64_t program_id);
+    static std::string ImagePath(std::uint64_t program_id);
+    /// Pasta privada do app (Android: filesDir). A imagem executável só é lida e gravada ali, nunca na pasta
+    /// compartilhada do usuário: outro app poderia trocar o arquivo e rodar código dentro do emulador.
+    static void SetPrivateDir(const std::string& dir);
+    /// Já há uma compilação rodando (botão ou segundo plano)
+    static bool Busy();
+
+    /// Compila a partir do código já carregado e grava o arquivo
+    static CompileResult CompileCode(const LoadedCode& code, const std::vector<std::uint32_t>& learned,
+                                     const Progress& progress);
+
+private:
+    Runtime() = default;
+    void Learn(std::uint32_t key);
+    void MaybeSwap();
+    void Poll(); ///< thread da emulação: troca de imagem e recompilação pedida
+    void StartBackgroundCompile();
+    void SaveLearned();
+
+    std::shared_ptr<LoadedImage> active;  ///< só a thread da CPU troca
+    std::shared_ptr<LoadedImage> pending; ///< pronta para entrar (protegida por mutex)
+    std::mutex mutex;
+    std::atomic<bool> compiling{false};
+    std::atomic<bool> has_pending{false};
+    std::atomic<std::uint32_t> generation{0};
+    std::unique_ptr<LoadedCode> code_copy; ///< para recompilar em segundo plano
+    std::uint64_t game_id = 0;
+    std::uint64_t game_hash = 0;
+    std::set<std::uint32_t> learned;      ///< todos os destinos aprendidos deste jogo
+    std::set<std::uint32_t> unenterable;  ///< aprendidos que não viram entrada (primeira instrução não coberta)
+    std::size_t learned_since_compile = 0;
+    bool compile_requested = false; ///< pedida enquanto outra rodava (protegida por mutex)
+    std::uint64_t session = 0;      ///< sobe a cada jogo aberto (protegida por mutex)
+    std::atomic<bool> restart_requested{false};
+
+    // Medição
+    std::uint64_t entries_count = 0, tickouts = 0, misses = 0, svcs = 0, uncovered_exits = 0;
+    std::uint64_t native_ticks = 0;
+    std::unordered_map<std::uint32_t, std::uint32_t> uncovered_pcs;
+};
+
+/// Hash do .text, para saber se a imagem salva é deste código
+std::uint64_t CodeHash(const LoadedCode& code);
+
+} // namespace CashewRecomp::Native

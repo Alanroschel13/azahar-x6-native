@@ -364,6 +364,7 @@ void Config::ReadValues() {
     ReadSetting("Debugging", Settings::values.cashew_pace_log);
     ReadSetting("Debugging", Settings::values.cashew_recomp_analyze);
     ReadSetting("Debugging", Settings::values.cashew_recomp_precompile);
+    ReadSetting("Debugging", Settings::values.cashew_recomp_native);
     ReadSetting("Debugging", Settings::values.renderer_debug);
     ReadSetting("Debugging", Settings::values.pica_debugging);
     ReadSetting("Debugging", Settings::values.use_gdbstub);

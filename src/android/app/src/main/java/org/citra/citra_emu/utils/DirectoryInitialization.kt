@@ -37,6 +37,8 @@ object DirectoryInitialization {
         if (!isCitraDirectoryInitializationRunning.compareAndSet(false, true)) {
             return null
         }
+        // Cashew 3DS: as imagens executáveis do recompilador ficam só no armazenamento privado do app
+        NativeLibrary.cashewSetPrivateDir(internalUserPath)
 
         if (directoryState != DirectoryInitializationState.CITRA_DIRECTORIES_INITIALIZED) {
             directoryState = if (hasWriteAccess(context)) {

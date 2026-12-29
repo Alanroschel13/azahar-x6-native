@@ -2004,6 +2004,16 @@ class SettingsFragmentPresenter(
             add(
                 SwitchSetting(
                     editingSettings,
+                    BooleanSetting.CASHEW_RECOMP_NATIVE,
+                    R.string.cashew_recomp_native,
+                    R.string.cashew_recomp_native_description,
+                    BooleanSetting.CASHEW_RECOMP_NATIVE.key,
+                    BooleanSetting.CASHEW_RECOMP_NATIVE.defaultValue
+                )
+            )
+            add(
+                SwitchSetting(
+                    editingSettings,
                     BooleanSetting.VSYNC,
                     R.string.vsync,
                     R.string.vsync_description,

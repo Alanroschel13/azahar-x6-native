@@ -18,6 +18,7 @@
 #include <sys/mman.h>
 #include "core/cashew_recomp/analyzer.h"
 #include "core/cashew_recomp/native/native_abi.h"
+#include "core/cashew_recomp/native/image_format.h"
 #include "core/cashew_recomp/native/translator.h"
 
 using namespace CashewRecomp;
@@ -107,6 +108,50 @@ static bool Build(const std::vector<std::uint32_t>& extra, Built& b, bool print)
         std::fprintf(stderr, "tradução falhou: %s\n", err.c_str());
         return false;
     }
+    {
+        // Ida e volta pelo formato do arquivo: a mesma conferência que o app faz antes de carregar a imagem
+        FileHeader h{};
+        std::memcpy(h.magic, kImageMagic, 4);
+        h.version = kTranslatorVersion;
+        h.code_addr = in.code_addr;
+        h.code_size = static_cast<std::uint32_t>(in.code.size());
+        h.image_size = static_cast<std::uint32_t>(b.img.code.size());
+        h.table_offset = b.img.table_offset;
+        h.entry_count = static_cast<std::uint32_t>(b.img.entries.size());
+        h.learned_count = static_cast<std::uint32_t>(extra.size());
+        std::vector<std::uint32_t> ent;
+        for (const Entry& e : b.img.entries) {
+            ent.push_back(e.key);
+            ent.push_back(e.offset);
+        }
+        const std::uint64_t file_size = sizeof(h) + b.img.code.size() + ent.size() * 4 + extra.size() * 4;
+        std::string why;
+        if (!CheckHeaderSizes(h, file_size, &why) || !CheckImageContent(h, b.img.code, ent, &why)) {
+            std::fprintf(stderr, "imagem recusada pela conferência do app: %s\n", why.c_str());
+            return false;
+        }
+        // Um arquivo estragado tem de ser recusado
+        FileHeader bad = h;
+        bad.table_offset += 4;
+        if (CheckHeaderSizes(bad, file_size, nullptr)) {
+            std::fprintf(stderr, "conferência aceitou tabela fora do lugar\n");
+            return false;
+        }
+        bad = h;
+        bad.entry_count = 0x80000001u;
+        if (CheckHeaderSizes(bad, file_size, nullptr)) {
+            std::fprintf(stderr, "conferência aceitou contagem estourada\n");
+            return false;
+        }
+        if (!ent.empty()) {
+            std::vector<std::uint32_t> ent_bad = ent;
+            ent_bad[1] = h.image_size;
+            if (CheckImageContent(h, b.img.code, ent_bad, nullptr)) {
+                std::fprintf(stderr, "conferência aceitou entrada fora da imagem\n");
+                return false;
+            }
+        }
+    }
     if (print) {
         std::fprintf(stderr, "blocos %u, instruções %llu, traduzidas %llu (%.1f%%), imagem %zu KB, entradas %zu\n",
                      b.img.stats.blocks, (unsigned long long)b.img.stats.guest_instructions,
@@ -137,6 +182,7 @@ int main(int argc, char** argv) {
     std::vector<std::uint32_t> extra;
     Built b;
     if (!Build(extra, b, g_stats)) return 4;
+    if (std::getenv("CW_TRANSLATE_ONLY")) return 0;
 
     static Ctx ctx{};
     ctx.page_table = g_pages;

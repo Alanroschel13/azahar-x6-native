@@ -1,3 +1,20 @@
+## build-11: recompilador, etapa 4 (o jogo rodando em código nativo ARM64)
+
+- Tradutor próprio ARM11 → ARM64 (`src/core/cashew_recomp/native/`): ARM, Thumb-1, VFPv2, multiplicações, mídia
+  (paralelas, SEL, SMUAD e família, USAD8, SSAT16), LDREX/STREX e CP15 (TLS, barreiras). O resultado é uma imagem
+  salva na pasta **privada** do app (`files/cashew_recomp/<title id>.a64`, nunca na pasta compartilhada: outro app
+  poderia trocar o arquivo), que roda direto no processador do celular; o dynarmic fica só para o
+  que o tradutor não cobre (SVC, código fora do .text, instruções raras) e como reserva.
+- **Página do jogo > Compilar para o X6**: traduz o jogo inteiro com barra de progresso; "Compilar de novo" e "Apagar".
+  Ao jogar, destinos novos são aprendidos (`<title id>.learned`, também na pasta privada) e a imagem é refeita em segundo plano a cada 32.
+- Ajustes > Depuração > "Recompilador: rodar o código nativo" (ligado). Desligado, tudo volta ao dynarmic.
+- Auditoria: arquivo conferido inteiro antes de virar código (tamanhos, deslocamentos, hash do jogo); applets e
+  módulos do sistema não trocam a imagem do jogo; o nativo não entra em modo vetor do VFP nem com o estado IT.
+- Log: linha `[cashew] pace nativo:` (entradas no nativo, saídas, destinos aprendidos).
+- Testado no PC (qemu, contra o qemu-arm como referência): ~10 mil testes aleatórios de instruções e 20 programas
+  gerados, todos idênticos. **Ainda não testado num jogo de verdade nem no celular.**
+- Falta: medir no celular (pace com nativo ligado e desligado no mesmo trecho) e ver a cobertura num jogo ARMCC.
+
 ## build-10: recompilador, etapa 2 (tradução para ARM64 antes de o jogo chegar)
 
 - O mapa da etapa 1 agora é traduzido para ARM64 nos primeiros segundos de jogo, pelo próprio dynarmic

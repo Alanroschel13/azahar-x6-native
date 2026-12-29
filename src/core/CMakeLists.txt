@@ -492,6 +492,11 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
     cashew_recomp/analyzer.h
     cashew_recomp/recomp.cpp
     cashew_recomp/recomp.h
+    cashew_recomp/native/image_format.h
+    cashew_recomp/native/native_abi.h
+    cashew_recomp/native/runtime.cpp
+    cashew_recomp/native/runtime.h
+    cashew_recomp/native/translator.h
     perf_stats.cpp
     perf_stats.h
     precompiled_headers.h
@@ -573,6 +578,20 @@ if ("x86_64" IN_LIST ARCHITECTURE OR "arm64" IN_LIST ARCHITECTURE)
         arm/dynarmic/arm_exclusive_monitor.h
     )
     target_link_libraries(citra_core PRIVATE dynarmic)
+endif()
+
+# Cashew 3DS, recompilador etapa 4: o tradutor ARM11 -> ARM64 usa o oaknut (só no ARM64)
+if ("arm64" IN_LIST ARCHITECTURE)
+    target_sources(citra_core PRIVATE
+        cashew_recomp/native/arm.cpp
+        cashew_recomp/native/arm_common.h
+        cashew_recomp/native/emitter.cpp
+        cashew_recomp/native/emitter.h
+        cashew_recomp/native/thumb.cpp
+        cashew_recomp/native/vfp.cpp
+    )
+    target_link_libraries(citra_core PRIVATE oaknut)
+    target_compile_definitions(citra_core PRIVATE CASHEW_NATIVE_TRANSLATOR)
 endif()
 
 # FastInterp's dispatch loop requires GCC/Clang computed goto; MSVC builds

@@ -94,6 +94,12 @@ public:
         uncovered_kind = what;
     }
 
+    /// A instrução foi uma chamada (BL/BLX) que pode não ter desviado: a seguinte começa um pedaço novo (é para lá que a
+    /// função chamada volta)
+    void SplitAfter() {
+        split_after = true;
+    }
+
     // Estado da instrução atual
     std::uint32_t pc = 0;
     bool thumb = false;
@@ -107,6 +113,11 @@ private:
     std::vector<std::function<void()>> cold;
     std::string uncovered_kind;
     bool bug = false;
+    bool split_after = false;
+    // Primeira instrução de um pedaço que sai no próprio PC (SVC): o pedaço não pode ser entrada
+    std::uint32_t piece_key = 0xFFFFFFFF;
+    bool at_piece_start = false, self_exit = false;
+    std::unordered_map<std::uint32_t, Label*> piece_labels; ///< pedaços criados por divisão (chave -> rótulo)
 
     Label image_start, exit_label, lookup_label, lookup_interwork_label, table_label;
     Label stubs[static_cast<int>(Mem::Count)];

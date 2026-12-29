@@ -1,0 +1,586 @@
+// Copyright Cashew 3DS Project
+// Licensed under GPLv2 or any later version
+// Refer to the license.txt file included.
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <cstdio>
+#include <ctime>
+#include <new>
+#include <span>
+#include <fmt/format.h>
+#include "common/file_util.h"
+#include "common/hash.h"
+#include "common/logging/log.h"
+#include "common/settings.h"
+#include "core/cashew_recomp/analyzer.h"
+#include "core/cashew_recomp/native/image_format.h"
+#include "core/cashew_recomp/native/runtime.h"
+#include "core/cashew_recomp/native/translator.h"
+#include "core/loader/loader.h"
+#include "core/hle/service/am/am.h"
+#include "core/loader/ncch.h"
+
+#if defined(__aarch64__) && (defined(__linux__) || defined(__ANDROID__))
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#define CASHEW_NATIVE_EXEC 1
+#else
+#define CASHEW_NATIVE_EXEC 0
+#endif
+
+namespace CashewRecomp::Native {
+
+namespace {
+
+std::mutex g_dir_mutex;
+std::string g_private_dir;
+std::mutex g_compile_mutex;      ///< uma compilação de cada vez (botão e segundo plano gravam o mesmo arquivo)
+std::atomic<int> g_compiles{0};
+std::atomic<std::uint32_t> g_tmp_counter{0};
+
+/// Pasta das imagens: só a privada do app. Vazia se ainda não foi dada (nada é lido nem gravado).
+std::string Dir() {
+    std::scoped_lock lock(g_dir_mutex);
+    return g_private_dir.empty() ? std::string() : g_private_dir + "/cashew_recomp/";
+}
+std::string LearnedPath(std::uint64_t id) {
+    const std::string d = Dir();
+    return d.empty() ? d : fmt::format("{}{:016X}.learned", d, id);
+}
+
+/// Arquivos crus (fora do FileUtil, que no Android passa pelo SAF da pasta do usuário)
+struct RawFile {
+    std::FILE* f = nullptr;
+    RawFile(const std::string& path, const char* mode) : f(path.empty() ? nullptr : std::fopen(path.c_str(), mode)) {}
+    ~RawFile() {
+        if (f) std::fclose(f);
+    }
+    RawFile(const RawFile&) = delete;
+    RawFile& operator=(const RawFile&) = delete;
+    bool Read(void* p, std::size_t n) {
+        return n == 0 || (f && std::fread(p, 1, n, f) == n);
+    }
+    bool Write(const void* p, std::size_t n) {
+        return n == 0 || (f && std::fwrite(p, 1, n, f) == n);
+    }
+    std::uint64_t Size() {
+        if (!f) return 0;
+        struct stat st {};
+        return fstat(fileno(f), &st) == 0 ? static_cast<std::uint64_t>(st.st_size) : 0;
+    }
+    bool Close() {
+        if (!f) return false;
+        const bool ok = std::fflush(f) == 0 && fsync(fileno(f)) == 0;
+        const bool closed = std::fclose(f) == 0;
+        f = nullptr;
+        return ok && closed;
+    }
+};
+
+bool MakeDir(const std::string& d) {
+    if (d.empty()) return false;
+    struct stat st {};
+    if (stat(d.c_str(), &st) == 0) return S_ISDIR(st.st_mode);
+    return mkdir(d.c_str(), 0700) == 0;
+}
+
+/// Grava num .tmp único e troca de uma vez (rename é atômico)
+bool WriteAtomic(const std::string& path, const std::function<bool(RawFile&)>& body) {
+    if (path.empty()) return false;
+    const std::string tmp = fmt::format("{}.{}.{}.tmp", path, static_cast<long>(getpid()), g_tmp_counter.fetch_add(1));
+    bool ok;
+    {
+        RawFile f(tmp, "wb");
+        ok = f.f && body(f) && f.Close();
+    }
+    if (ok) ok = std::rename(tmp.c_str(), path.c_str()) == 0;
+    if (!ok) std::remove(tmp.c_str());
+    return ok;
+}
+
+std::vector<std::uint32_t> ReadLearned(std::uint64_t id) {
+    std::vector<std::uint32_t> out;
+    RawFile f(LearnedPath(id), "rb");
+    if (!f.f) return out;
+    const std::uint64_t n = f.Size() / 4;
+    if (n == 0 || n > kMaxLearned) return out;
+    out.resize(static_cast<std::size_t>(n));
+    if (!f.Read(out.data(), out.size() * 4)) out.clear();
+    return out;
+}
+
+/// Carrega o arquivo da imagem em memória executável. Confere versão, jogo e hash do código.
+std::shared_ptr<LoadedImage> LoadFileImpl(std::uint64_t id, std::uint64_t hash, std::uint32_t code_addr,
+                                          std::uint32_t code_size) {
+#if CASHEW_NATIVE_EXEC
+    RawFile f(Runtime::ImagePath(id), "rb");
+    if (!f.f) return nullptr;
+    FileHeader h{};
+    if (!f.Read(&h, sizeof(h))) return nullptr;
+    if (std::memcmp(h.magic, kImageMagic, 4) != 0 || h.version != kTranslatorVersion || h.program_id != id ||
+        h.code_hash != hash || h.code_addr != code_addr || h.code_size != code_size) {
+        LOG_INFO(Core, "[cashew] nativo: imagem salva de {:016X} não serve (versão {}, hash diferente: {}); vai ser refeita",
+                 id, h.version, h.code_hash != hash);
+        return nullptr;
+    }
+    // Tudo conferido em 64 bits antes de alocar: um arquivo estragado só é recusado
+    std::string why;
+    if (!CheckHeaderSizes(h, f.Size(), &why)) {
+        LOG_WARNING(Core, "[cashew] nativo: imagem salva de {:016X} está estragada ({}); vai ser refeita", id, why);
+        return nullptr;
+    }
+    std::vector<std::uint8_t> bytes(h.image_size);
+    std::vector<std::uint32_t> entries(std::size_t{h.entry_count} * 2);
+    std::vector<std::uint32_t> learned(h.learned_count);
+    if (!f.Read(bytes.data(), bytes.size()) || !f.Read(entries.data(), entries.size() * 4) ||
+        !f.Read(learned.data(), learned.size() * 4))
+        return nullptr;
+    if (!CheckImageContent(h, bytes, entries, &why)) {
+        LOG_WARNING(Core, "[cashew] nativo: imagem salva de {:016X} está estragada ({}); vai ser refeita", id, why);
+        return nullptr;
+    }
+    auto img = std::make_shared<LoadedImage>();
+    img->program_id = id;
+    img->code_hash = hash;
+    img->code_addr = h.code_addr;
+    img->code_size = h.code_size;
+    img->translated = h.translated;
+    img->total = h.total;
+    img->exec_size = (bytes.size() + 0xFFFF) & ~std::size_t{0xFFFF};
+    void* mem = mmap(nullptr, img->exec_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (mem == MAP_FAILED) return nullptr;
+    std::memcpy(mem, bytes.data(), bytes.size());
+    if (mprotect(mem, img->exec_size, PROT_READ | PROT_EXEC) != 0) {
+        munmap(mem, img->exec_size);
+        return nullptr;
+    }
+    __builtin___clear_cache(static_cast<char*>(mem), static_cast<char*>(mem) + bytes.size());
+    img->exec = mem;
+    img->entries.reserve(entries.size() / 2);
+    for (std::size_t i = 0; i < entries.size(); i += 2) img->entries.emplace(entries[i], entries[i + 1]);
+    img->learned_in.insert(learned.begin(), learned.end());
+    return img;
+#else
+    (void)id;
+    (void)hash;
+    (void)code_addr;
+    (void)code_size;
+    return nullptr;
+#endif
+}
+
+/// Carrega o arquivo da imagem em memória executável. Confere versão, jogo, hash e todos os tamanhos.
+std::shared_ptr<LoadedImage> LoadFile(std::uint64_t id, std::uint64_t hash, std::uint32_t code_addr,
+                                      std::uint32_t code_size) {
+    try {
+        return LoadFileImpl(id, hash, code_addr, code_size);
+    } catch (const std::exception& e) {
+        LOG_WARNING(Core, "[cashew] nativo: não deu para carregar a imagem: {}", e.what());
+        return nullptr;
+    }
+}
+
+std::string TopUncovered(const Stats& s) {
+    std::vector<std::pair<std::uint32_t, std::string>> v;
+    for (const auto& [k, n] : s.uncovered) v.emplace_back(n, k);
+    std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.first > b.first; });
+    std::string out;
+    for (std::size_t i = 0; i < v.size() && i < 6; i++) out += fmt::format("{}{} x{}", i ? ", " : "", v[i].second, v[i].first);
+    return out.empty() ? "nenhuma" : out;
+}
+
+} // namespace
+
+LoadedImage::~LoadedImage() {
+#if CASHEW_NATIVE_EXEC
+    if (exec) munmap(exec, exec_size);
+#endif
+}
+
+std::uint64_t CodeHash(const LoadedCode& code) {
+    const std::size_t n = std::min<std::size_t>(code.code_size, code.image.size());
+    return Common::ComputeHash64(code.image.data(), n);
+}
+
+Runtime& Runtime::Instance() {
+    static Runtime r;
+    return r;
+}
+
+std::string Runtime::ImagePath(std::uint64_t program_id) {
+    const std::string d = Dir();
+    return d.empty() ? d : fmt::format("{}{:016X}.a64", d, program_id);
+}
+
+void Runtime::SetPrivateDir(const std::string& dir) {
+    std::scoped_lock lock(g_dir_mutex);
+    g_private_dir = dir;
+    while (!g_private_dir.empty() && g_private_dir.back() == '/') g_private_dir.pop_back();
+}
+
+bool Runtime::Busy() {
+    return g_compiles.load() > 0;
+}
+
+namespace {
+CompileResult CompileCodeImpl(const LoadedCode& code, const std::vector<std::uint32_t>& learned_keys,
+                              const Progress& progress) {
+    CompileResult r;
+    r.program_id = code.program_id;
+    const auto t0 = std::chrono::steady_clock::now();
+    auto step = [&](float f, const char* what) {
+        if (progress) progress(f, what);
+    };
+    step(0.02f, "analisando o código do jogo");
+    Program prog;
+    prog.entry = code.entry;
+    const std::span<const std::uint8_t> image(code.image);
+    const auto piece = [&](std::uint32_t off, std::uint32_t size) {
+        if (off >= image.size()) return std::span<const std::uint8_t>{};
+        return image.subspan(off, std::min<std::size_t>(size, image.size() - off));
+    };
+    prog.code = {code.code_addr, piece(0, code.code_size)};
+    prog.data.push_back({code.rodata_addr, piece(code.rodata_offset, code.rodata_size)});
+    prog.data.push_back({code.data_addr, piece(code.data_offset, code.data_size)});
+    for (std::uint32_t k : learned_keys) {
+        const std::uint32_t pc = k & ~1u;
+        if (pc >= code.code_addr && pc - code.code_addr < code.code_size) prog.extra_entries.push_back(k);
+    }
+    const Result a = Analyze(prog);
+    step(0.30f, "traduzindo para ARM64");
+
+    Input in;
+    in.code_addr = code.code_addr;
+    in.code = prog.code.bytes;
+    for (const Function& fn : a.functions)
+        for (const Block& b : fn.blocks) in.blocks.push_back({b.start, b.end, fn.thumb});
+    std::sort(in.blocks.begin(), in.blocks.end(), [](auto& x, auto& y) { return x.start < y.start; });
+    in.progress = [&](float f) { step(0.30f + 0.62f * f, "traduzindo para ARM64"); };
+    Image img;
+#ifdef CASHEW_NATIVE_TRANSLATOR
+    if (!Translate(in, img, &r.error)) return r;
+#else
+    r.error = "o tradutor só existe na versão ARM64";
+    return r;
+#endif
+
+    step(0.94f, "gravando");
+    const std::string dir = Dir();
+    if (!MakeDir(dir)) {
+        r.error = "não deu para criar a pasta privada do recompilador";
+        return r;
+    }
+    FileHeader h{};
+    std::memcpy(h.magic, kImageMagic, 4);
+    h.version = kTranslatorVersion;
+    h.program_id = code.program_id;
+    h.code_hash = CodeHash(code);
+    h.code_addr = code.code_addr;
+    h.code_size = code.code_size;
+    h.image_size = static_cast<std::uint32_t>(img.code.size());
+    h.table_offset = img.table_offset;
+    h.entry_count = static_cast<std::uint32_t>(img.entries.size());
+    h.learned_count = static_cast<std::uint32_t>(prog.extra_entries.size());
+    h.translated = img.stats.translated;
+    h.total = img.stats.guest_instructions;
+    h.created_unix = static_cast<std::uint64_t>(std::time(nullptr));
+    std::vector<std::uint32_t> entries;
+    entries.reserve(img.entries.size() * 2);
+    for (const Entry& e : img.entries) {
+        entries.push_back(e.key);
+        entries.push_back(e.offset);
+    }
+    const bool written = WriteAtomic(Runtime::ImagePath(code.program_id), [&](RawFile& f) {
+        return f.Write(&h, sizeof(h)) && f.Write(img.code.data(), img.code.size()) &&
+               f.Write(entries.data(), entries.size() * 4) &&
+               f.Write(prog.extra_entries.data(), prog.extra_entries.size() * 4);
+    });
+    if (!written) {
+        r.error = "não deu para gravar a imagem";
+        return r;
+    }
+    r.ok = true;
+    r.translated = img.stats.translated;
+    r.total = img.stats.guest_instructions;
+    r.entries = h.entry_count;
+    r.learned = h.learned_count;
+    r.file_bytes = sizeof(h) + img.code.size() + entries.size() * 4 + prog.extra_entries.size() * 4;
+    r.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    r.uncovered = TopUncovered(img.stats);
+    step(1.0f, "pronto");
+    LOG_INFO(Core,
+             "[cashew] nativo: compilado {:016X}: {} de {} instruções em ARM64 ({:.1f} %), {} entradas, {} destinos "
+             "aprendidos, imagem {} KB em {:.0f} ms; ficaram com o dynarmic: {}",
+             code.program_id, r.translated, r.total, r.total ? 100.0 * r.translated / r.total : 0.0, r.entries, r.learned,
+             img.code.size() / 1024, r.ms, r.uncovered);
+    return r;
+}
+} // namespace
+
+CompileResult Runtime::CompileCode(const LoadedCode& code, const std::vector<std::uint32_t>& learned_keys,
+                                   const Progress& progress) {
+    g_compiles.fetch_add(1);
+    std::scoped_lock lock(g_compile_mutex);
+    CompileResult r;
+    try {
+        r = CompileCodeImpl(code, learned_keys, progress);
+    } catch (const std::exception& e) {
+        r = CompileResult{};
+        r.program_id = code.program_id;
+        r.error = fmt::format("erro interno do tradutor: {}", e.what());
+    } catch (...) {
+        r = CompileResult{};
+        r.program_id = code.program_id;
+        r.error = "erro interno do tradutor";
+    }
+    g_compiles.fetch_sub(1);
+    return r;
+}
+
+CompileResult Runtime::CompileRom(const std::string& rom_path, const Progress& progress) {
+    CompileResult r;
+    if (progress) progress(0.0f, "lendo o jogo");
+    if (Dir().empty()) {
+        r.error = "a pasta privada do recompilador não foi definida";
+        return r;
+    }
+    LoadedCode code;
+    try {
+    auto loader = Loader::GetLoader(rom_path);
+    auto* ncch = dynamic_cast<Loader::AppLoader_NCCH*>(loader.get());
+    if (!ncch) {
+        r.error = "este formato de jogo não pode ser compilado";
+        return r;
+    }
+    if (ncch->ReadCashewCode(code) != Loader::ResultStatus::Success) {
+        r.error = "não deu para ler o código do jogo (ele precisa estar descriptografado)";
+        return r;
+    }
+    } catch (const std::exception& e) {
+        r.error = fmt::format("não deu para ler o jogo: {}", e.what());
+        return r;
+    }
+    return CompileCode(code, ReadLearned(code.program_id), progress);
+}
+
+SavedInfo Runtime::ReadSaved(std::uint64_t program_id) {
+    SavedInfo s;
+    RawFile f(ImagePath(program_id), "rb");
+    if (!f.f) return s;
+    FileHeader h{};
+    if (!f.Read(&h, sizeof(h)) || std::memcmp(h.magic, kImageMagic, 4) != 0) return s;
+    s.exists = true;
+    s.file_bytes = f.Size();
+    s.translated = h.translated;
+    s.total = h.total;
+    s.entries = h.entry_count;
+    s.learned = h.learned_count;
+    s.created_unix = h.created_unix;
+    s.version = h.version;
+    s.current_version = h.version == kTranslatorVersion;
+    return s;
+}
+
+bool Runtime::DeleteSaved(std::uint64_t program_id) {
+    const std::string img = ImagePath(program_id), learned = LearnedPath(program_id);
+    const bool a = !img.empty() && std::remove(img.c_str()) == 0;
+    if (!learned.empty()) std::remove(learned.c_str());
+    return a;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Durante o jogo
+
+void Runtime::OnGameLoaded(const LoadedCode& code) {
+    std::scoped_lock lock(mutex);
+    session++; // o que uma compilação de antes entregar daqui para frente é descartado
+    compile_requested = false;
+    restart_requested.store(false);
+    active.reset();
+    pending.reset();
+    has_pending.store(false);
+    learned.clear();
+    unenterable.clear();
+    learned_since_compile = 0;
+    entries_count = tickouts = misses = svcs = uncovered_exits = native_ticks = 0;
+    uncovered_pcs.clear();
+    game_id = code.program_id;
+    game_hash = CodeHash(code);
+    code_copy = std::make_unique<LoadedCode>(code);
+    if (!CASHEW_NATIVE_EXEC || !Settings::values.cashew_recomp_native.GetValue()) return;
+    for (std::uint32_t k : ReadLearned(game_id)) learned.insert(k);
+    active = LoadFile(game_id, game_hash, code.code_addr, code.code_size);
+    generation.fetch_add(1);
+    if (active) {
+        std::size_t fresh = 0;
+        for (std::uint32_t k : learned)
+            if (!active->learned_in.count(k)) fresh++;
+        LOG_INFO(Core, "[cashew] nativo: imagem de {:016X} carregada: {} entradas, {:.1f} % das instruções em ARM64, {} "
+                       "destinos aprendidos ({} novos)",
+                 game_id, active->entries.size(), active->total ? 100.0 * active->translated / active->total : 0.0,
+                 learned.size(), fresh);
+        learned_since_compile = fresh;
+        if (fresh == 0) return;
+    } else {
+        LOG_INFO(Core, "[cashew] nativo: sem imagem de {:016X}; compilando em segundo plano (o jogo segue no dynarmic até lá)",
+                 game_id);
+    }
+    StartBackgroundCompile();
+}
+
+void Runtime::StartBackgroundCompile() {
+    // Chamado com `mutex` travado, só pela thread da emulação (é ela que mexe em `learned`)
+    if (!code_copy || !Settings::values.cashew_recomp_native.GetValue()) return;
+    if (compiling.exchange(true)) {
+        compile_requested = true; // quando a que está rodando terminar, a thread da emulação dispara esta
+        return;
+    }
+    compile_requested = false;
+    auto copy = std::make_shared<LoadedCode>(*code_copy);
+    std::vector<std::uint32_t> keys(learned.begin(), learned.end());
+    const std::uint64_t id = game_id, hash = game_hash, my_session = session;
+    learned_since_compile = 0;
+    std::thread([this, copy, keys, id, hash, my_session]() {
+        const CompileResult r = CompileCode(*copy, keys, nullptr);
+        std::shared_ptr<LoadedImage> img = r.ok ? LoadFile(id, hash, copy->code_addr, copy->code_size) : nullptr;
+        if (!r.ok) LOG_WARNING(Core, "[cashew] nativo: a compilação falhou: {}", r.error);
+        std::scoped_lock lock(mutex);
+        // Só entra na mesma sessão de jogo que pediu (não numa reabertura, nem com o ajuste desligado)
+        if (img && session == my_session && game_id == id && game_hash == hash &&
+            Settings::values.cashew_recomp_native.GetValue()) {
+            pending = img;
+            has_pending.store(true);
+        }
+        compiling.store(false);
+        if (compile_requested && session == my_session) restart_requested.store(true);
+    }).detach();
+}
+
+void Runtime::MaybeSwap() {
+    std::scoped_lock lock(mutex);
+    if (!pending || pending->program_id != game_id || !Settings::values.cashew_recomp_native.GetValue()) {
+        pending.reset();
+        has_pending.store(false);
+        return;
+    }
+    // A imagem nova contém todas as entradas da anterior (mesmo código, mais destinos): o que o dynarmic já
+    // ligou ao nativo continua valendo
+    active = std::move(pending);
+    pending.reset();
+    has_pending.store(false);
+    generation.fetch_add(1);
+    for (std::uint32_t k : learned)
+        if (!active->entries.count(k)) unenterable.insert(k);
+    LOG_INFO(Core, "[cashew] nativo: imagem nova em uso: {} entradas, {:.1f} % das instruções em ARM64",
+             active->entries.size(), active->total ? 100.0 * active->translated / active->total : 0.0);
+}
+
+void Runtime::Poll() {
+    if (has_pending.load()) MaybeSwap();
+    if (restart_requested.load() && !compiling.load()) {
+        std::scoped_lock lock(mutex);
+        restart_requested.store(false);
+        StartBackgroundCompile();
+    }
+}
+
+bool Runtime::HasEntry(std::uint64_t program_id, std::uint32_t key) {
+    Poll();
+    const auto img = active;
+    return img && img->program_id == program_id && img->entries.count(key);
+}
+
+void Runtime::Learn(std::uint32_t key) {
+    const auto img = active;
+    if (!img) return;
+    const std::uint32_t pc = key & ~1u;
+    if (pc < img->code_addr || pc - img->code_addr >= img->code_size) return; // fora do .text (CRO, heap)
+    if (unenterable.count(key) || !learned.insert(key).second) return;
+    learned_since_compile++;
+    // Gravado em lotes (a cada 8 destinos), numa thread à parte
+    if ((learned.size() & 7) == 0) SaveLearned();
+    if (learned_since_compile >= 32 && !compiling.load()) {
+        std::scoped_lock lock(mutex);
+        StartBackgroundCompile();
+    }
+}
+
+void Runtime::SaveLearned() {
+    // Cópia feita aqui (thread da emulação); a gravação vai para outra thread
+    auto keys = std::make_shared<std::vector<std::uint32_t>>(learned.begin(), learned.end());
+    const std::string path = LearnedPath(game_id);
+    if (path.empty()) return;
+    std::thread([keys, path]() {
+        static std::mutex save_mutex;
+        std::scoped_lock lock(save_mutex);
+        if (!MakeDir(Dir())) return;
+        WriteAtomic(path, [&](RawFile& f) { return f.Write(keys->data(), keys->size() * 4); });
+    }).detach();
+}
+
+bool Runtime::Run(Ctx& ctx, std::uint64_t program_id, std::uint32_t key) {
+#if CASHEW_NATIVE_EXEC
+    Poll();
+    const auto img = active;
+    if (!img || img->program_id != program_id) return false;
+    const auto it = img->entries.find(key);
+    if (it == img->entries.end()) return false;
+    const std::int64_t start = ctx.ticks;
+    reinterpret_cast<EnterFn>(img->exec)(&ctx, it->second);
+    entries_count++;
+    native_ticks += static_cast<std::uint64_t>(std::max<std::int64_t>(0, start - ctx.ticks));
+    const std::uint32_t out = ctx.exit_pc;
+    if (ctx.exit_reason == 1) {
+        misses++;
+        Learn(out);
+    } else if (img->entries.count(out)) {
+        tickouts++;
+    } else {
+        // SVC ou instrução não coberta: o dynarmic segue dali
+        const std::uint32_t pc = out & ~1u;
+        std::uint8_t* page = ctx.page_table[pc >> 12];
+        std::uint32_t insn = 0;
+        if (page) std::memcpy(&insn, page + (pc & 0xFFF), (out & 1) ? 2 : 4);
+        const bool svc = (out & 1) ? (insn & 0xFF00) == 0xDF00 : (insn & 0x0F000000) == 0x0F000000;
+        if (svc) {
+            svcs++;
+        } else {
+            uncovered_exits++;
+            if (uncovered_pcs.size() < 4096 || uncovered_pcs.count(out)) uncovered_pcs[out]++;
+        }
+    }
+    return true;
+#else
+    (void)ctx;
+    (void)program_id;
+    (void)key;
+    return false;
+#endif
+}
+
+std::string Runtime::PaceLine() {
+    const auto img = active;
+    if (!img) {
+        return compiling.load() ? std::string("compilando a imagem ARM64 em segundo plano") : std::string();
+    }
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> top(uncovered_pcs.begin(), uncovered_pcs.end());
+    std::sort(top.begin(), top.end(), [](auto& a, auto& b) { return a.second > b.second; });
+    std::string tops;
+    for (std::size_t i = 0; i < top.size() && i < 5; i++) {
+        tops += fmt::format("{}{:08x}{} x{}", i ? ", " : "", top[i].first & ~1u, (top[i].first & 1) ? "T" : "", top[i].second);
+    }
+    const std::string line = fmt::format(
+        "imagem com {} entradas ({:.1f} % das instruções em ARM64); {} entradas no nativo, {} ciclos nativos; saídas: "
+        "{} por ciclo, {} SVC, {} não cobertas, {} destinos novos (aprendidos {}{}); mais saídas não cobertas: {}",
+        img->entries.size(), img->total ? 100.0 * img->translated / img->total : 0.0, entries_count, native_ticks,
+        tickouts, svcs, uncovered_exits, misses, learned.size(), compiling.load() ? ", recompilando" : "",
+        tops.empty() ? "nenhuma" : tops);
+    entries_count = tickouts = misses = svcs = uncovered_exits = native_ticks = 0;
+    uncovered_pcs.clear();
+    return line;
+}
+
+} // namespace CashewRecomp::Native

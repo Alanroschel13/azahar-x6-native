@@ -9,6 +9,7 @@
 #include <dynarmic/interface/A32/a32.h>
 #include "common/common_types.h"
 #include "core/arm/arm_interface.h"
+#include "core/cashew_recomp/native/native_abi.h"
 #include "core/arm/dynarmic/arm_dynarmic_cp15.h"
 
 namespace Memory {
@@ -67,6 +68,11 @@ private:
     void ServeBreak(int signal);
 
     friend class DynarmicUserCallbacks;
+
+    /// Cashew 3DS, recompilador etapa 4: roda o código nativo a partir do estado atual do JIT
+    void RunNative();
+    CashewRecomp::Native::Ctx native_ctx{};
+    u32 native_generation = 0;
     Core::System& system;
     Memory::MemorySystem& memory;
     std::unique_ptr<DynarmicUserCallbacks> cb;

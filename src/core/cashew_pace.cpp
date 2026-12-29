@@ -16,6 +16,7 @@
 #include "common/logging/log.h"
 #include "common/settings.h"
 #include "core/cashew_pace.h"
+#include "core/cashew_recomp/native/runtime.h"
 
 #ifdef __linux__
 #include <dirent.h>
@@ -224,6 +225,9 @@ void Flush(Clock::time_point now) {
                  Settings::values.resolution_factor.GetValue(),
                  Settings::values.shaders_fast_precision.GetValue() ? "não" : "sim");
     }
+    // Código nativo (recompilador etapa 4): os contadores são da thread da emulação, lidos aqui mesmo
+    const std::string native = CashewRecomp::Native::Runtime::Instance().PaceLine();
+    if (!native.empty()) LOG_INFO(Core, "[cashew] pace nativo: {}", native);
     // O /proc é lido numa thread à parte: a emulação não espera por ele
     std::thread([] {
         std::scoped_lock proc_lock{proc_mutex};

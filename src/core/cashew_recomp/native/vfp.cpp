@@ -292,6 +292,12 @@ struct Vfp {
                 code.MOV(S7, 0x9Fu);
                 code.AND(S5, G(rt), S7);
                 code.MSR(oaknut::SystemReg::FPSR, XS5);
+                // Modo vetor (LEN/STRIDE) não é traduzido: o dynarmic segue da próxima instrução
+                Label scalar;
+                code.AND(S5, G(rt), 0x003F0000);
+                code.CBZ(S5, scalar);
+                e.ExitTo(e.pc + 4);
+                code.l(scalar);
             }
             return EndCond();
         }

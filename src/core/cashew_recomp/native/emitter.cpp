@@ -65,6 +65,7 @@ void Emitter::EmitTrampoline() {
     code.LDR(Xpages, Xctx, kPageTable);
     code.LDR(Xticks, Xctx, kTicks);
     code.STR(WZR, Xctx, kExclValid); // o monitor exclusivo não atravessa uma saída
+    code.STR(WZR, Xctx, kExitReason);
     code.ADR(XT1, image_start);
     code.ADD(XT1, XT1, X1);
     code.ADD(XT1, XT1, 4); // pula a checagem de ciclos: a entrada sempre roda o primeiro bloco
@@ -143,6 +144,8 @@ void Emitter::EmitExitAndLookup() {
     code.BR(XS2);
     code.l(missing);
     code.MSR(oaknut::SystemReg::NZCV, XS0);
+    code.MOV(S3, 1);
+    code.STR(S3, Xctx, kExitReason); // o executor aprende este destino
     code.B(exit_label);
 }
 
@@ -349,17 +352,23 @@ void Emitter::SetNZ64(XReg result) {
 // Fluxo
 
 void Emitter::ExitTo(std::uint32_t key) {
+    if (at_piece_start && key == piece_key) self_exit = true;
     code.MOV(T1, key);
     code.B(exit_label);
 }
 
 void Emitter::JumpTo(std::uint32_t key) {
     const auto it = block_index.find(key);
-    if (it == block_index.end()) {
-        ExitTo(key);
+    if (it != block_index.end()) {
+        code.B(checks[it->second]);
         return;
     }
-    code.B(checks[it->second]);
+    const auto piece = piece_labels.find(key);
+    if (piece != piece_labels.end()) {
+        code.B(*piece->second);
+        return;
+    }
+    ExitTo(key);
 }
 
 void Emitter::JumpIndirectKey() {
@@ -406,8 +415,17 @@ void Emitter::EmitBlock(std::size_t i) {
             check = &checks[i];
         } else {
             if (block_index.count(key)) break; // outro bloco do mapa começa aqui: ele é emitido por conta própria
-            extra_checks.emplace_back();
-            check = &extra_checks.back();
+            const auto known = piece_labels.find(key);
+            if (known != piece_labels.end()) {
+                // Blocos do mapa que se sobrepõem chegam ao mesmo pedaço: ele já foi emitido pelo outro
+                // (o pedaço anterior terminou num salto, então nada cai aqui) e o rótulo não pode ser ligado de novo
+                if (known->second->is_bound()) break;
+                check = known->second;
+            } else {
+                extra_checks.emplace_back();
+                check = &extra_checks.back();
+                piece_labels.emplace(key, check);
+            }
         }
         bool ok = false;
         const bool stop = EmitPiece(b, *check, ok);
@@ -437,6 +455,9 @@ bool Emitter::EmitPiece(const BlockRange& b, Label& check, bool& ok) {
     code.SUB(Xticks, Xticks, 0);
     code.SUB(Xticks, Xticks, 0, LSL, 12);
 
+    piece_key = key;
+    at_piece_start = true;
+    self_exit = false;
     std::uint32_t total_ticks = 0;
     bool ended = false, stop = false;
     std::size_t count = 0;
@@ -444,6 +465,7 @@ bool Emitter::EmitPiece(const BlockRange& b, Label& check, bool& ok) {
         std::uint32_t next = pc, ticks = 0;
         const std::ptrdiff_t before = code.offset();
         const Step s = TranslateOne(next, ticks);
+        at_piece_start = false;
         out.stats.guest_instructions++;
         if (s == Step::Unsupported) {
             // Nada pode ter sido emitido por uma instrução não coberta (regra de todos os tradutores)
@@ -462,15 +484,28 @@ bool Emitter::EmitPiece(const BlockRange& b, Label& check, bool& ok) {
         count++;
         pc = next;
         if (s == Step::End) {
+            split_after = false;
             ended = true;
             break;
         }
+        if (split_after && pc < b.end) {
+            // Chamada condicional: a volta é um pedaço novo; o caminho sem chamada segue para ele
+            split_after = false;
+            const std::uint32_t next_key = pc | (thumb ? 1u : 0u);
+            if (!block_index.count(next_key) && !piece_labels.count(next_key)) {
+                extra_checks.emplace_back();
+                piece_labels.emplace(next_key, &extra_checks.back());
+            }
+            break;
+        }
+        split_after = false;
         if (count >= 4096) break; // pedaços enormes: o resto vira outro pedaço
     }
     if (!ended) JumpTo(pc | (thumb ? 1u : 0u));
     // Um pedaço cuja primeira instrução não é coberta não pode ser entrada: o dynarmic chamaria o nativo,
     // que sairia na mesma hora no mesmo PC, sem fim. Ele continua como destino interno (sai na hora).
-    ok = count > 0;
+    // Idem para um pedaço que começa com SVC: ele sai no próprio PC para o dynarmic rodar o SVC.
+    ok = count > 0 && !self_exit;
 
     words[sub_at / 4] = EncodeSubImm64(27, 27, total_ticks & 0xFFF, false);
     words[sub_at / 4 + 1] = EncodeSubImm64(27, 27, (total_ticks >> 12) & 0xFFF, true);
@@ -523,6 +558,7 @@ bool Emitter::Run(std::string* error) {
         if (it == block_index.end() || it->second != i) continue;
         EmitBlock(i);
         out.stats.blocks++;
+        if (in.progress && (i & 1023) == 0) in.progress(static_cast<float>(i) / static_cast<float>(in.blocks.size()));
         if (code.offset() > (120u << 20)) {
             if (error) *error = "imagem passou de 120 MB";
             return false;

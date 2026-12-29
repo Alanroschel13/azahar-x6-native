@@ -15,9 +15,9 @@ vez, e guarda o resultado.
 |---|---|---|
 | 1. Análise | Ao abrir o jogo, acha as funções, os blocos e as tabelas de salto do code.bin (ARM e Thumb) e grava o mapa | build-9 |
 | 2. Tradução antes | Traduz para ARM64 cada bloco do mapa nos primeiros segundos, antes de o jogo chegar nele | build-10 |
-| 3. Guardar no disco | Grava o ARM64 traduzido em `cashew/recomp/<title id>.a64` e carrega pronto na próxima vez (sem traduzir de novo) | próxima |
-| 4. Execução nativa | Funções inteiras em ARM64 (registradores do ARM11 fixos nos do ARM64, sem voltar ao despachante entre blocos); o que não estiver no mapa (CROs, código gerado) vai para o dynarmic | depois |
-| 5. Botão Compilar | Na página do jogo: compilar, ver o progresso e o tamanho, apagar | depois |
+| 3. Guardar no disco | Grava o ARM64 traduzido em `cashew/recomp/<title id>.a64` e carrega pronto na próxima vez (sem traduzir de novo) | build-11 |
+| 4. Execução nativa | Funções inteiras em ARM64 (registradores do ARM11 fixos nos do ARM64, sem voltar ao despachante entre blocos); o que não estiver no mapa (CROs, código gerado) vai para o dynarmic | build-11 |
+| 5. Botão Compilar | Na página do jogo: compilar, ver o progresso e o tamanho, apagar | build-11 |
 | 6. Patches por jogo | 60 fps e resolução, aplicados no código já traduzido | depois |
 
 Cada etapa liga e desliga em Ajustes > Depuração, como as outras mudanças do Cashew 3DS.
@@ -99,3 +99,64 @@ A instrução que sobra é o SVC do próprio teste (fora do programa). O lado AR
   traduzir tudo e o resto fica com o JIT, como hoje.
 - As linhas `[cashew] pace`: com a opção ligada, as travadas ao entrar numa área nova devem sumir ou diminuir.
   Para comparar, desligue a opção, abra o mesmo trecho e mande os dois logs.
+
+
+## Etapa 4: o jogo rodando nativo (build-11)
+
+O Cashew 3DS tem o seu próprio tradutor de ARM11 para ARM64 (`src/core/cashew_recomp/native/`). Ele não usa o
+dynarmic para traduzir: gera um ARM64 próprio, função por função, e grava a imagem no celular. O dynarmic continua
+só como reserva para o que o tradutor não cobre.
+
+### Como o código traduzido é feito
+
+| Parte | Arquivo | O que faz |
+|---|---|---|
+| Contrato | `native_abi.h` | R0-R14 do ARM11 ficam sempre em W0-W14; as flags NZCV são as do próprio ARM64 (mesmo significado); X27 conta os ciclos, X28 é a tabela de páginas, X29 aponta para o `Ctx` |
+| Gerador | `emitter.cpp` | Trampolim de entrada e saída, busca de saltos indiretos (tabela hash na imagem), caminho lento da memória, contagem de ciclos por bloco |
+| ARM | `arm.cpp`, `arm_common.h` | Operações de dados com o carry exato do ARM11 (inclusive deslocamento por registrador de 32 ou mais e RRX), multiplicações (MUL/MLA/UMULL/SMLAL/UMAAL/SMULxy/SMLAxy/SMULWy/SMLAWy/SMLALxy), QADD/QSUB, SSAT/USAT, PKH, REV, SXT/UXT, CLZ, MRS/MSR, LDR/STR (todas as formas), LDRH/LDRSB/LDRSH/LDRD/STRD, LDM/STM, B/BL/BLX/BX, LDREX/STREX (B/H/D) e CLREX, MRC do TLS e barreiras do CP15 |
+| Thumb | `thumb.cpp` | Todo o Thumb-1 do ARMv6K, com REV e SXT/UXT |
+| VFP | `vfp.cpp` | VFPv2 simples e duplo: contas (VMLA/VMLS/VNMLA/VNMLS com a negação exata do ARM11), VCMP/VCMPE, conversões (VCVT/VCVTR), VMOV, VLDR/VSTR, VLDM/VSTM, VMRS/VMSR. O FPCR do ARM64 recebe o arredondamento, o FZ e o DN do FPSCR, e as flags de exceção acumuladas ficam no FPSR |
+| Executor | `runtime.cpp` | Carrega a imagem salva (confere versão e hash do código), diz ao dynarmic onde há código nativo, roda, aprende destinos e recompila em segundo plano |
+
+Também cobertos: as somas paralelas (S/Q/SH/U/UQ/UH × ADD8/SUB8/ADD16/SUB16/ASX/SAX, com GE), SEL,
+SMUAD/SMLAD/SMUSD/SMLSD/SMLALD/SMLSLD, SMMUL/SMMLA/SMMLS, USAD8/USADA8, SSAT16/USAT16 e SXTB16/UXTB16 (com soma).
+Ficam com o dynarmic: SWP, os vetores curtos do VFP (FPSCR.LEN) e tudo o que estiver fora do .text (CROs, código
+gerado em memória). Um pedaço que começa num SVC nunca é entrada (o nativo sairia no mesmo PC, sem fim).
+
+### Como o código nativo e o dynarmic se revezam
+
+- `externals/patches/dynarmic-cashew-native.patch`: o dynarmic pergunta ao Cashew (`UserConfig::cashew_native_entry`)
+  se há código nativo num endereço antes de montar um bloco. Se há, o bloco só grava o PC e chama o SVC especial
+  `0xCA5E3D`; o Azahar (`ARM_Dynarmic::RunNative`) copia o estado, roda o nativo e devolve registradores, CPSR, FPSCR
+  e PC. O dynarmic continua de onde o nativo parou.
+- O nativo sai: quando os ciclos do quadro acabam (volta na mesma entrada), num SVC (o kernel do Azahar atende e o
+  nativo continua na instrução seguinte), numa instrução não coberta (o dynarmic segue até o próximo salto) e num
+  salto indireto para um destino que não está na imagem.
+- **Aprendizado:** esse último destino é anotado em `cashew/recomp/<title id>.learned`. A cada 32 destinos novos a
+  imagem é refeita em segundo plano e trocada sem parar o jogo; na próxima abertura ela já vem completa.
+- Só o processo do jogo usa a imagem (outros processos, como applets, usam os mesmos endereços): só aplicativos
+  (title id `00040000…` ou `00040002…`) carregam imagem, e `Runtime::Run` recusa um processo com outro title id.
+- A imagem fica só na pasta privada do app (`filesDir/cashew_recomp/`), gravada num `.tmp` único e trocada com
+  `rename`. Ao carregar, tudo é conferido antes do `mmap` (tamanho do arquivo, limites, deslocamentos de cada
+  entrada, hash e endereço do código). Uma compilação de cada vez (botão e segundo plano).
+- O gancho só vale sem modo vetor do VFP (LEN = STRIDE = 1), sem estado IT e em little-endian; um VMSR que liga o
+  modo vetor sai do nativo na instrução seguinte.
+
+### Como foi testado (sem jogos)
+
+`native/tests/`: `runner.cpp` roda no ARM64 pelo qemu-aarch64, carrega um programa do ARM11, traduz e executa;
+a saída é comparada com a do mesmo programa no qemu-arm (`-cpu arm1176`).
+
+| Teste | O que cobre | Resultado |
+|---|---|---|
+| `run_gen2.sh` | Programas C gerados (`gen2.py`): ARM e Thumb, `switch`, laços, 64 bits, vetores de 8/16/32 bits, estruturas, ponteiros de função, `float`/`double`; `-O0` a `-O3`; orçamento de ciclos de 37 a 100000 | 16 programas, saída idêntica |
+| `run_fuzz.sh ... arm` | Instruções ARM aleatórias com valores aleatórios (todas as condições, carry, saturação, memória, LDREX/STREX) | 5.600 testes de 20 instruções, idênticos |
+| `run_fuzz.sh ... thumb` | Instruções Thumb aleatórias | 1.600 testes, idênticos |
+| `run_fuzz.sh ... vfp` | VFP com NaN, infinito, denormais, os quatro arredondamentos, FZ e DN | 2.700 testes, idênticos (registradores, FPSCR e flags de exceção) |
+
+### O que conferir no celular
+
+- Página do jogo → **Compilar para o X6**: a porcentagem do código em ARM64 e o que ficou com o JIT.
+- No log, a cada 10 s: `[cashew] pace nativo: ...` (entradas, saídas por tipo e os PCs que mais saem por instrução
+  não coberta). Mande o log para eu cobrir as instruções que mais aparecem.
+- Ajustes → Depuração → "Recompilador: rodar o jogo nativo (ARM64)" desliga tudo (volta ao dynarmic) para comparar.

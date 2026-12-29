@@ -1064,4 +1064,24 @@
     <string name="cashew_recomp_precompile">Recompilador: traduzir para ARM64 antes</string>
     <string name="cashew_recomp_precompile_description">Usa o mapa para traduzir o código do jogo para ARM64 nos primeiros segundos, antes de o jogo chegar nele, para as áreas novas não engasgarem enquanto o JIT traduz. Desligue para comparar no log.</string>
     <string name="cashew_pace_log_description">A cada 10 segundos, grava no log o fps, os tempos do quadro, a CPU e o núcleo de cada thread, o clock dos núcleos e a temperatura. Compartilhe o log para comparar builds.</string>
+    <string name="cashew_recomp_native">Recompilador: rodar o jogo nativo (ARM64)</string>
+    <string name="cashew_recomp_native_description">Roda o código do jogo já traduzido para ARM64, direto na CPU do celular. O que o tradutor não cobre continua com o JIT. Vale a partir do próximo jogo aberto.</string>
+    <string name="cashew_native_title">Nativo ARM64 (recompilador X6)</string>
+    <string name="cashew_native_none">Ainda não compilado: o jogo roda no JIT até você compilar.</string>
+    <string name="cashew_native_old">Compilado por uma versão antiga: compile de novo.</string>
+    <string name="cashew_native_done">%1$s %% do código roda nativo · %2$s · %3$s</string>
+    <string name="cashew_native_compile">Compilar para o X6</string>
+    <string name="cashew_native_recompile">Compilar de novo</string>
+    <string name="cashew_native_delete">Apagar</string>
+    <string name="cashew_native_note">O código do jogo é traduzido de ARM11 para ARM64 neste celular, a partir do seu próprio dump, e roda direto na CPU. O que o tradutor não cobre continua com o JIT. Enquanto você joga, os destinos que faltaram são aprendidos e a imagem é refeita sozinha.</string>
+    <string name="cashew_native_compiling">Compilando para o X6</string>
+    <string name="cashew_native_ready">Pronto para rodar nativo</string>
+    <string name="cashew_native_failed">Não deu para compilar</string>
+    <string name="cashew_native_close">Concluir</string>
+    <string name="cashew_native_step_reading">Lendo o jogo</string>
+    <string name="cashew_native_step_analyzing">Achando as funções do jogo</string>
+    <string name="cashew_native_step_translating">Traduzindo ARM11 para ARM64</string>
+    <string name="cashew_native_step_saving">Gravando</string>
+    <string name="cashew_native_result">%1$s %% das instruções em ARM64 · %2$s entradas · %3$s · %4$s s</string>
+    <string name="cashew_native_result_jit">Ficou com o JIT: %1$s</string>
 </resources>

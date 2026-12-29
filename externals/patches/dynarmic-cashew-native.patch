@@ -1,0 +1,62 @@
+diff --git a/src/dynarmic/backend/arm64/a32_address_space.cpp b/src/dynarmic/backend/arm64/a32_address_space.cpp
+index bbdf925..cf796a1 100644
+--- a/src/dynarmic/backend/arm64/a32_address_space.cpp
++++ b/src/dynarmic/backend/arm64/a32_address_space.cpp
+@@ -12,6 +12,7 @@
+ #include "dynarmic/backend/arm64/stack_layout.h"
+ #include "dynarmic/common/cast_util.h"
+ #include "dynarmic/common/fp/fpcr.h"
++#include "dynarmic/frontend/A32/a32_ir_emitter.h"
+ #include "dynarmic/frontend/A32/a32_location_descriptor.h"
+ #include "dynarmic/frontend/A32/translate/a32_translate.h"
+ #include "dynarmic/interface/A32/config.h"
+@@ -162,6 +163,24 @@ A32AddressSpace::A32AddressSpace(const A32::UserConfig& conf)
+ }
+ 
+ IR::Block A32AddressSpace::GenerateIR(IR::LocationDescriptor descriptor) const {
++    // Cashew 3DS: a location with native code becomes a call to it (see UserConfig::cashew_native_entry)
++    if (conf.cashew_native_entry) {
++        const A32::LocationDescriptor location{descriptor};
++        if (!location.SingleStepping() && !location.EFlag() && location.IT().Value() == 0 &&
++            location.FPSCR().Len() == 1 && location.FPSCR().Stride() == 1 &&
++            conf.cashew_native_entry(location.PC(), location.TFlag())) {
++            IR::Block block{descriptor};
++            A32::IREmitter ir{block, location, conf.arch_version};
++            ir.BranchWritePC(ir.Imm32(location.PC()));
++            ir.CallSupervisor(ir.Imm32(A32::UserConfig::cashew_native_svc));
++            ir.SetTerm(IR::Term::CheckHalt{IR::Term::ReturnToDispatch{}});
++            block.SetEndLocation(location.AdvancePC(location.TFlag() ? 2 : 4));
++            Optimization::NamingPass(block);
++            Optimization::VerificationPass(block);
++            return block;
++        }
++    }
++
+     IR::Block ir_block = A32::Translate(A32::LocationDescriptor{descriptor}, conf.callbacks, {conf.arch_version, conf.define_unpredictable_behaviour, conf.hook_hint_instructions});
+ 
+     Optimization::PolyfillPass(ir_block, {});
+diff --git a/src/dynarmic/interface/A32/config.h b/src/dynarmic/interface/A32/config.h
+index 360df06..b71f01b 100644
+--- a/src/dynarmic/interface/A32/config.h
++++ b/src/dynarmic/interface/A32/config.h
+@@ -8,6 +8,7 @@
+ #include <array>
+ #include <cstddef>
+ #include <cstdint>
++#include <functional>
+ #include <memory>
+ #include <optional>
+ 
+@@ -210,6 +211,12 @@ struct UserConfig {
+     /// argument.
+     bool hook_hint_instructions = false;
+ 
++    /// Cashew 3DS: native code for this location (ahead-of-time translated ARM64). When it returns
++    /// true, the block at that location only writes the PC and calls CallSVC(cashew_native_svc);
++    /// the callback runs the native code and leaves the registers, CPSR and PC where it stopped.
++    std::function<bool(std::uint32_t pc, bool thumb)> cashew_native_entry;
++    static constexpr std::uint32_t cashew_native_svc = 0xCA5E3D;
++
+     /// This option relates to translation. Generally when we run into an unpredictable
+     /// instruction the ExceptionRaised callback is called. If this is true, we define
+     /// definite behaviour for some unpredictable instructions.

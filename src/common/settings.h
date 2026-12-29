@@ -569,6 +569,8 @@ struct Values {
     Setting<bool> cashew_recomp_analyze{true, Keys::cashew_recomp_analyze};
     // Cashew 3DS: recompilador, etapa 2: traduz os blocos do mapa para ARM64 antes de o jogo chegar neles
     Setting<bool> cashew_recomp_precompile{true, Keys::cashew_recomp_precompile};
+    // Cashew 3DS, recompilador etapa 4: roda o código do jogo traduzido para ARM64 (imagem em cashew/recomp)
+    Setting<bool> cashew_recomp_native{true, Keys::cashew_recomp_native};
     Setting<bool> renderer_debug{false, Keys::renderer_debug};
     Setting<bool> pica_debugging{false, Keys::pica_debugging};
     Setting<bool> dump_command_buffers{false, Keys::dump_command_buffers};

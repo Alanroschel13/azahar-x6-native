@@ -77,6 +77,14 @@ def arm_insn():
             f"{random.choice(['sxtab','uxtab','sxtah','uxtah'])}{c} {r()}, {r()}, {r()}, ror #{random.choice([0,8,16,24])}",
             f"msr{c} apsr_nzcvq, {r()}",
             f"msr{c} apsr_g, {r()}",
+            f"{random.choice(['s','q','sh','u','uq','uh'])}{random.choice(['add8','sub8','add16','sub16','asx','sax'])}{c} {r()}, {r()}, {r()}",
+            f"sel{c} {r()}, {r()}, {r()}",
+            f"{random.choice(['smuad','smuadx','smusd','smusdx','smmul','smmulr','usad8'])}{c} {r()}, {r()}, {r()}",
+            f"{random.choice(['smlad','smladx','smlsd','smlsdx','smmla','smmlar','smmls','smmlsr','usada8'])}{c} {r()}, {r()}, {r()}, {r()}",
+            "{op}{c} r{lo}, r{hi}, {a}, {b}".format(op=random.choice(['smlald','smlaldx','smlsld','smlsldx']), c=c, lo=(q := random.sample(range(10), 2))[0], hi=q[1], a=r(), b=r()),
+            f"{random.choice(['sxtb16','uxtb16'])}{c} {r()}, {r()}, ror #{random.choice([0,8,16,24])}",
+            f"{random.choice(['sxtab16','uxtab16'])}{c} {r()}, {r()}, {r()}, ror #{random.choice([0,8,16,24])}",
+            f"ssat16{c} {r()}, #{random.randint(1,16)}, {r()}", f"usat16{c} {r()}, #{random.randint(0,15)}, {r()}",
             f"mrs{c} {r()}, apsr",
         ])
     if k < 0.88:

@@ -345,6 +345,7 @@ struct Arm {
             code.MOV(T1, G(rm));
             code.MOV(G(14), e.pc + 4);
             e.JumpIndirectInterwork();
+            e.SplitAfter();
             return EndCond(true);
         }
         if (op2 == 5) return SatAddSub();
@@ -629,6 +630,7 @@ struct Arm {
         BeginCond();
         if (link) code.MOV(G(14), e.pc + 4);
         e.JumpTo(target);
+        if (link) e.SplitAfter();
         return EndCond(true);
     }
 
@@ -636,7 +638,7 @@ struct Arm {
     Step Media() {
         const unsigned op1 = Bits(insn, 24, 20), op2 = Bits(insn, 7, 5);
         const unsigned rn = Bits(insn, 19, 16), rd = Bits(insn, 15, 12), rm = Bits(insn, 3, 0);
-        if ((op1 & 0x18) == 0) return Unsupported("arm soma paralela");
+        if ((op1 & 0x18) == 0) return Parallel();
         if (op1 == 0x08 && (op2 & 1) == 0) { // PKHBT / PKHTB
             if (rd == 15 || rn == 15 || rm == 15) return Unsupported("arm pkh pc");
             const unsigned sh = Bits(insn, 11, 7);
@@ -712,7 +714,31 @@ struct Arm {
         }
         if ((op1 & 0x18) == 0x08 && op2 == 3) { // extensões (bits 7-4 = 0111)
             const unsigned kind = op1 & 7; // 0 sxtb16 2 sxtb 3 sxth 4 uxtb16 6 uxtb 7 uxth
-            if (kind == 0 || kind == 4 || kind == 1 || kind == 5) return Unsupported("arm extend16");
+            if (kind == 1 || kind == 5) return Unsupported("arm extend ?");
+            if (kind == 0 || kind == 4) { // SXTB16 / UXTB16 (+ Rn por meia palavra)
+                if (rd == 15 || rm == 15) return Unsupported("arm extend16 pc");
+                const unsigned rot = Bits(insn, 11, 10) * 8;
+                BeginCond();
+                WReg src = G(rm);
+                if (rot) {
+                    code.ROR(S0, G(rm), rot);
+                    src = S0;
+                }
+                code.MOV(S5, WZR);
+                for (unsigned i = 0; i < 2; i++) {
+                    if (kind == 0)
+                        code.SBFX(S1, src, 16 * i, 8);
+                    else
+                        code.UBFX(S1, src, 16 * i, 8);
+                    if (rn != 15) {
+                        code.UBFX(S2, G(rn), 16 * i, 16);
+                        code.ADD(S1, S1, S2);
+                    }
+                    code.BFI(S5, S1, 16 * i, 16);
+                }
+                code.MOV(G(rd), S5);
+                return EndCond(false);
+            }
             if (rd == 15 || rm == 15) return Unsupported("arm extend pc");
             const unsigned rot = Bits(insn, 11, 10) * 8;
             BeginCond();
@@ -741,8 +767,238 @@ struct Arm {
                 code.ADD(G(rd), G(rn), S1);
             return EndCond(false);
         }
-        if (op1 == 0x08 && op2 == 5) return Unsupported("arm sel");
+        if (op1 == 0x08 && op2 == 5) { // SEL: cada byte vem de Rn se GE[i], senão de Rm
+            if (rd == 15 || rn == 15 || rm == 15) return Unsupported("arm sel pc");
+            BeginCond();
+            code.LDR(S0, Xctx, kGe);
+            code.MOV(S1, WZR);
+            for (unsigned i = 0; i < 4; i++) {
+                code.SBFX(S2, S0, 16 + i, 1);
+                code.AND(S2, S2, 0xFFu << (8 * i));
+                code.ORR(S1, S1, S2);
+            }
+            code.AND(S2, G(rn), S1);
+            code.BIC(S3, G(rm), S1);
+            code.ORR(G(rd), S2, S3);
+            return EndCond(false);
+        }
+        if ((op1 & 0x18) == 0x10) return MediaMultiply();
+        if (op1 == 0x18 && op2 == 0) return Usad8();
+        if ((op1 == 0x0A || op1 == 0x0E) && op2 == 1) return Sat16();
         return Unsupported("arm mídia ?");
+    }
+
+    /// SMUAD SMLAD SMUSD SMLSD SMLALD SMLSLD SMMUL SMMLA SMMLS
+    Step MediaMultiply() {
+        const unsigned op1 = Bits(insn, 22, 20), op2 = Bits(insn, 7, 5);
+        const unsigned rd = Bits(insn, 19, 16), ra = Bits(insn, 15, 12), rm = Bits(insn, 11, 8), rn = Bits(insn, 3, 0);
+        if (rd == 15 || rm == 15 || rn == 15) return Unsupported("arm mul mídia pc");
+        const bool swap = Bit(insn, 5);
+        if (op1 == 0 && (op2 >> 1) <= 1) { // SMUAD/SMLAD (00x), SMUSD/SMLSD (01x)
+            const bool minus = (op2 >> 1) == 1;
+            BeginCond();
+            Products(rn, rm, swap); // XS0 = n.lo*m'.lo, XS1 = n.hi*m'.hi (com sinal, 64 bits)
+            if (minus)
+                code.SUB(XS2, XS0, XS1);
+            else
+                code.ADD(XS2, XS0, XS1);
+            if (ra != 15) {
+                code.SXTW(XS3, G(ra));
+                code.ADD(XS2, XS2, XS3);
+            }
+            // Q se o resultado não cabe em 32 bits com sinal
+            code.MRS(XS6, oaknut::SystemReg::NZCV);
+            Label ok;
+            code.CMP(XS2, S2, SXTW);
+            code.B(EQ, ok);
+            code.MOV(S7, 1);
+            code.STR(S7, Xctx, kQ);
+            code.l(ok);
+            code.MSR(oaknut::SystemReg::NZCV, XS6);
+            code.MOV(G(rd), S2);
+            return EndCond(false);
+        }
+        if (op1 == 4 && (op2 >> 1) <= 1) { // SMLALD / SMLSLD: RdHi = rd, RdLo = ra
+            if (ra == 15 || ra == rd) return Unsupported("arm smlald reg");
+            const bool minus = (op2 >> 1) == 1;
+            BeginCond();
+            Products(rn, rm, swap);
+            if (minus)
+                code.SUB(XS2, XS0, XS1);
+            else
+                code.ADD(XS2, XS0, XS1);
+            code.MOV(S3, G(ra));
+            code.BFI(XS3, GX(rd), 32, 32);
+            code.ADD(XS2, XS2, XS3);
+            code.LSR(XS3, XS2, 32);
+            code.MOV(G(ra), S2);
+            code.MOV(G(rd), S3);
+            return EndCond(false);
+        }
+        if (op1 == 5 && (op2 >> 1) != 1 && (op2 >> 1) != 2) { // SMMUL/SMMLA (00R), SMMLS (11R)
+            const bool round = Bit(insn, 5), minus = (op2 >> 1) == 3;
+            if (minus && ra == 15) return Unsupported("arm smmls sem ra");
+            BeginCond();
+            code.SMULL(XS0, G(rn), G(rm));
+            if (ra != 15) {
+                code.MOV(S1, WZR);
+                code.BFI(XS1, GX(ra), 32, 32); // Ra << 32
+                if (minus)
+                    code.SUB(XS0, XS1, XS0);
+                else
+                    code.ADD(XS0, XS1, XS0);
+            }
+            if (round) {
+                code.MOV(XS1, 0x80000000ull);
+                code.ADD(XS0, XS0, XS1);
+            }
+            code.LSR(XS0, XS0, 32);
+            code.MOV(G(rd), S0);
+            return EndCond(false);
+        }
+        return Unsupported("arm mul mídia ?");
+    }
+
+    /// XS0 = Rn.lo * Rm'.lo, XS1 = Rn.hi * Rm'.hi (Rm' = Rm com as metades trocadas se `swap`)
+    void Products(unsigned rn, unsigned rm, bool swap) {
+        code.SXTH(S0, G(rn));
+        code.ASR(S1, G(rn), 16);
+        if (swap) {
+            code.ASR(S2, G(rm), 16);
+            code.SXTH(S3, G(rm));
+        } else {
+            code.SXTH(S2, G(rm));
+            code.ASR(S3, G(rm), 16);
+        }
+        code.SMULL(XS0, S0, S2);
+        code.SMULL(XS1, S1, S3);
+    }
+
+    /// USAD8 / USADA8: soma das diferenças absolutas dos bytes
+    Step Usad8() {
+        const unsigned rd = Bits(insn, 19, 16), ra = Bits(insn, 15, 12), rm = Bits(insn, 11, 8), rn = Bits(insn, 3, 0);
+        if (rd == 15 || rm == 15 || rn == 15) return Unsupported("arm usad8 pc");
+        BeginCond();
+        code.MOV(S5, WZR);
+        for (unsigned i = 0; i < 4; i++) {
+            code.UBFX(S0, G(rn), 8 * i, 8);
+            code.UBFX(S1, G(rm), 8 * i, 8);
+            code.SUB(S2, S0, S1);
+            // |x| sem flags: (x ^ (x >> 31)) - (x >> 31)
+            code.ASR(S3, S2, 31);
+            code.EOR(S2, S2, S3);
+            code.SUB(S2, S2, S3);
+            code.ADD(S5, S5, S2);
+        }
+        if (ra != 15)
+            code.ADD(G(rd), S5, G(ra));
+        else
+            code.MOV(G(rd), S5);
+        return EndCond(false);
+    }
+
+    /// SSAT16 / USAT16: satura cada meia palavra; Q se alguma saturou
+    Step Sat16() {
+        const bool unsign = Bit(insn, 22);
+        const unsigned rd = Bits(insn, 15, 12), rn = Bits(insn, 3, 0);
+        const unsigned sat = Bits(insn, 19, 16) + (unsign ? 0 : 1);
+        if (rd == 15 || rn == 15) return Unsupported("arm ssat16 pc");
+        const std::int32_t hi = unsign ? (1 << sat) - 1 : (1 << (sat - 1)) - 1;
+        const std::int32_t lo = unsign ? 0 : -(1 << (sat - 1));
+        BeginCond();
+        code.MRS(XS6, oaknut::SystemReg::NZCV);
+        code.MOV(S5, WZR);
+        code.MOV(S4, static_cast<std::uint32_t>(hi));
+        code.MOV(S7, static_cast<std::uint32_t>(lo));
+        for (unsigned i = 0; i < 2; i++) {
+            code.SBFX(S0, G(rn), 16 * i, 16);
+            code.MOV(S1, S0);
+            code.CMP(S0, S4);
+            code.CSEL(S0, S4, S0, GT);
+            code.CMP(S0, S7);
+            code.CSEL(S0, S7, S0, LT);
+            Label same;
+            code.CMP(S0, S1);
+            code.B(EQ, same);
+            code.MOV(S2, 1);
+            code.STR(S2, Xctx, kQ);
+            code.l(same);
+            code.BFI(S5, S0, 16 * i, 16);
+        }
+        code.MSR(oaknut::SystemReg::NZCV, XS6);
+        code.MOV(G(rd), S5);
+        return EndCond(false);
+    }
+
+    // ---------------- Somas e subtrações paralelas (8 e 16 bits) ----------------
+    Step Parallel() {
+        const unsigned kind = Bits(insn, 22, 20); // 1 S, 2 Q, 3 SH, 5 U, 6 UQ, 7 UH
+        const unsigned op = Bits(insn, 7, 5);     // 0 ADD16, 1 ASX, 2 SAX, 3 SUB16, 4 ADD8, 7 SUB8
+        const unsigned rn = Bits(insn, 19, 16), rd = Bits(insn, 15, 12), rm = Bits(insn, 3, 0);
+        if (kind == 0 || kind == 4) return Unsupported("arm paralela ?");
+        if (op == 5 || op == 6) return Unsupported("arm paralela ?");
+        if (rd == 15 || rn == 15 || rm == 15) return Unsupported("arm paralela pc");
+        const bool sign = kind < 4;
+        const unsigned mode = kind & 3; // 1 normal (GE), 2 saturada, 3 pela metade
+        const bool bytes = op >= 4;
+        const unsigned bits = bytes ? 8 : 16, lanes = bytes ? 4 : 2;
+        BeginCond();
+        if (mode == 2) code.MRS(XS6, oaknut::SystemReg::NZCV);
+        code.MOV(S5, WZR); // resultado
+        code.MOV(S7, WZR); // GE
+        for (unsigned i = 0; i < lanes; i++) {
+            // ASX: lane 0 = a0 - b1, lane 1 = a1 + b0; SAX: lane 0 = a0 + b1, lane 1 = a1 - b0
+            unsigned bl = i;
+            bool sub = op == 3 || op == 7;
+            if (op == 1) {
+                bl = 1 - i;
+                sub = i == 0;
+            }
+            if (op == 2) {
+                bl = 1 - i;
+                sub = i == 1;
+            }
+            if (sign) {
+                code.SBFX(S0, G(rn), bits * i, bits);
+                code.SBFX(S1, G(rm), bits * bl, bits);
+            } else {
+                code.UBFX(S0, G(rn), bits * i, bits);
+                code.UBFX(S1, G(rm), bits * bl, bits);
+            }
+            if (sub)
+                code.SUB(S2, S0, S1);
+            else
+                code.ADD(S2, S0, S1);
+            if (mode == 1) {
+                // GE: sem sinal na soma = passou de 2^bits; nos outros casos = resultado >= 0
+                if (!sign && !sub) {
+                    code.UBFX(S3, S2, bits, 1);
+                } else {
+                    code.MVN(S3, S2);
+                    code.LSR(S3, S3, 31);
+                }
+                for (unsigned g = 0; g < (bytes ? 1u : 2u); g++) code.ORR(S7, S7, S3, LSL, 16 + i * (bytes ? 1 : 2) + g);
+            } else if (mode == 2) {
+                const std::int32_t hi = sign ? (1 << (bits - 1)) - 1 : (1 << bits) - 1;
+                const std::int32_t lo = sign ? -(1 << (bits - 1)) : 0;
+                code.MOV(S3, static_cast<std::uint32_t>(hi));
+                code.CMP(S2, S3);
+                code.CSEL(S2, S3, S2, GT);
+                code.MOV(S3, static_cast<std::uint32_t>(lo));
+                code.CMP(S2, S3);
+                code.CSEL(S2, S3, S2, LT);
+            } else {
+                if (sign)
+                    code.ASR(S2, S2, 1);
+                else
+                    code.LSR(S2, S2, 1);
+            }
+            code.BFI(S5, S2, bits * i, bits);
+        }
+        if (mode == 1) code.STR(S7, Xctx, kGe);
+        if (mode == 2) code.MSR(oaknut::SystemReg::NZCV, XS6);
+        code.MOV(G(rd), S5);
+        return EndCond(false);
     }
 
     // ---------------- Coprocessador ----------------
