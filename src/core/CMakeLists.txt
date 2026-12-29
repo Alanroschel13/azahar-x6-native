@@ -488,6 +488,10 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
     nus_download.h
     cashew_pace.cpp
     cashew_pace.h
+    cashew_recomp/analyzer.cpp
+    cashew_recomp/analyzer.h
+    cashew_recomp/recomp.cpp
+    cashew_recomp/recomp.h
     perf_stats.cpp
     perf_stats.h
     precompiled_headers.h

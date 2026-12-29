@@ -1,3 +1,13 @@
+## build-9: recompilador, etapa 1 (análise do código do jogo)
+
+O Cashew 3DS começa a virar um recompilador, como o Cashew Native: o plano inteiro está em `docs/RECOMPILADOR.md`.
+- Novo `src/core/cashew_recomp/`: ao abrir um jogo, o código dele é analisado em segundo plano (funções, blocos,
+  tabelas de salto, ARM e Thumb) e o mapa vai para `cashew/recomp/<title id>.blocks`. Linha `[cashew] recomp` no log.
+- Ajustes > Depuração > "Recompilador: analisar o código do jogo" (ligado; desliga sem efeito no jogo).
+- Testado no PC com programas compilados para o ARM11 do 3DS: 100% das funções em 6 programas, nenhum dado
+  confundido com código. Falta: ver a linha do log num jogo de verdade (ARMCC).
+- Próximo: etapa 2, traduzir os blocos para ARM64.
+
 ## build-8: acabamento da interface do Codex
 - **Fonte:** a Manrope variável começava no peso 200 e o texto saía fino. Agora são cinco pesos fixos
   (`res/font/manrope_400…800.ttf`, tirados da variável com fontTools) numa família `res/font/manrope.xml`.

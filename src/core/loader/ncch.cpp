@@ -27,6 +27,7 @@
 #include "core/hw/unique_data.h"
 #include "core/loader/ncch.h"
 #include "core/loader/smdh.h"
+#include "core/cashew_recomp/recomp.h"
 #include "core/memory.h"
 #include "core/system_titles.h"
 #include "network/network.h"
@@ -171,6 +172,24 @@ ResultStatus AppLoader_NCCH::LoadExec(std::shared_ptr<Kernel::Process>& process)
             return patch_result;
 
         codeset->entrypoint = codeset->CodeSegment().addr;
+
+        // Cashew 3DS: o recompilador analisa o código do jogo em segundo plano (Ajustes > Depuração)
+        if (Settings::values.cashew_recomp_analyze.GetValue()) {
+            CashewRecomp::LoadedCode loaded;
+            loaded.program_id = program_id;
+            loaded.entry = codeset->entrypoint;
+            loaded.code_addr = codeset->CodeSegment().addr;
+            loaded.code_size = codeset->CodeSegment().size;
+            loaded.rodata_addr = codeset->RODataSegment().addr;
+            loaded.rodata_size = codeset->RODataSegment().size;
+            loaded.rodata_offset = static_cast<u32>(codeset->RODataSegment().offset);
+            loaded.data_addr = codeset->DataSegment().addr;
+            loaded.data_size = codeset->DataSegment().size;
+            loaded.data_offset = static_cast<u32>(codeset->DataSegment().offset);
+            loaded.image = code;
+            CashewRecomp::OnGameLoaded(std::move(loaded));
+        }
+
         codeset->memory = std::move(code);
 
         process = system.Kernel().CreateProcess(std::move(codeset));

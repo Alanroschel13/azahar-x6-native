@@ -1160,5 +1160,7 @@
     <string name="cashew_fast_cores">Emulation on the fast cores</string>
     <string name="cashew_fast_cores_description">Keeps the emulation and Vulkan threads off the small cores, as in the X6 apps. Takes effect on the next game start.</string>
     <string name="cashew_pace_log">Measure in the log (pace)</string>
+    <string name="cashew_recomp_analyze">Recompiler: analyse the game\'s code</string>
+    <string name="cashew_recomp_analyze_description">When a game opens, finds its functions and blocks in the background and saves the map the recompiler uses. Writes a \"[cashew] recomp\" line to the log. The game never leaves the phone.</string>
     <string name="cashew_pace_log_description">Every 10 seconds, writes fps, frame times, each thread\'s CPU time and core, core clocks and temperature to the log. Share the log to compare builds.</string>
 </resources>
