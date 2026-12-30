@@ -139,6 +139,11 @@ private:
     PipelineCache pipeline_cache;
     TextureRuntime runtime;
     RasterizerCache res_cache;
+    std::unique_ptr<StreamBuffer> probe_buffer;
+    u8* probe_data{};
+    u64 probe_tick{};
+    u32 probe_version{};
+    bool probe_bgr{};
 
     VertexLayout software_layout;
     std::array<u32, 16> binding_offsets{};

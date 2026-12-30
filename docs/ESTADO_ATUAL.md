@@ -1,3 +1,10 @@
+## Tela única experimental para Pokémon X/Y e Omega Ruby/Alpha Sapphire
+
+- Com Vulkan e Tela única ligados, X no mapa envia o botão ao jogo e mostra o menu tátil centralizado. B esconde a camada. Use "Mostrar ou ocultar menu de toque" para recuperar um submenu ou outra tela.
+- Em DllBattle, a cada leitura concluída, 15 pontos de cor do framebuffer inferior distinguem os comandos dos golpes e da espera. Não há retorno por tempo. Os quatro golpes e a seta são áreas de toque independentes. Bolsa e equipe usam o menu nativo centralizado.
+- Limites conhecidos. A classificação é experimental, usa cores estimadas e depende do formato da textura (RGBA8 ou BGR8 sem MSAA). Menus em vários níveis, golpes especiais e algumas cenas podem precisar da alternância manual. O minimapa, dados extras e atalhos próprios da modificação do vídeo não fazem parte dos jogos originais. A camada não modifica a ROM.
+- Teste em aparelho. Abrir e fechar X, entrar em batalha, aguardar os comandos, tocar Lutar, esperar mais de quatro segundos, voltar pela seta, abrir Bolsa, voltar e usar um golpe. Conferir se os controles somem durante o ataque e voltam no próximo turno. Desative Tela única nos ajustes para usar a apresentação tradicional.
+
 ## build-24: batalha integrada no canto (estilo Omega Ruby / Sun & Moon)
 
 - O usuário não quer a tela de baixo como janela no meio do jogo. Referência: vídeo do projeto PokeDaisy (Pokémon X

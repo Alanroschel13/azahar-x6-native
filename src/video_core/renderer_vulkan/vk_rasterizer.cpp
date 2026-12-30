@@ -8,6 +8,7 @@
 #include "common/math_util.h"
 #include "common/microprofile.h"
 #include "common/settings.h"
+#include "core/cashew_one_screen.h"
 #include "core/core.h"
 #include "core/loader/loader.h"
 #include "core/memory.h"
@@ -924,6 +925,68 @@ bool RasterizerVulkan::AccelerateDisplay(const Pica::FramebufferConfig& config,
         (float)src_rect.top / (float)scaled_height, (float)src_rect.right / (float)scaled_width);
 
     screen_info.image_view = src_surface.ImageView();
+    // Read a handful of pixels from the rotated lower framebuffer. Never wait for a
+    // pending frame or invalidate a mapped range before its submission has finished.
+    namespace Single = Core::CashewOneScreen;
+    if (&config == &pica.regs.framebuffer_config[1] && Settings::values.cashew_one_screen.GetValue() &&
+        Single::NeedsSamples()) {
+        constexpr u32 page = 4096;
+        if (probe_data) {
+            if (!scheduler.IsFree(probe_tick))
+                return true;
+            probe_buffer->Commit(page);
+            Single::Samples pixels{};
+            for (unsigned i = 0; i < pixels.size(); ++i) {
+                const u8* p = probe_data + 12 * i;
+                pixels[i] = probe_bgr ? Single::RGB{p[2], p[1], p[0]} : Single::RGB{p[0], p[1], p[2]};
+            }
+            Single::Observe(pixels, probe_version);
+            probe_data = nullptr;
+        }
+        const auto format = instance.GetTraits(src_surface.pixel_format).native;
+        if (src_surface.GetSampleCount() != 1 ||
+            (format != vk::Format::eR8G8B8A8Unorm && format != vk::Format::eB8G8R8Unorm))
+            return true;
+        if (!probe_buffer) {
+            probe_buffer = std::make_unique<StreamBuffer>(instance, scheduler,
+                vk::BufferUsageFlagBits::eTransferDst, page * 64, BufferType::Download);
+        }
+        const auto [data, offset, wrapped] = probe_buffer->Map(page, page);
+        probe_data = data + (12 - offset % 12) % 12;
+        probe_bgr = format == vk::Format::eB8G8R8Unorm;
+        probe_version = Single::Version();
+        renderpass_cache.EndRendering();
+        probe_tick = scheduler.CurrentTick();
+        scheduler.Record([image = src_surface.Image(), buffer = probe_buffer->Handle(),
+                          rect = src_rect, base = offset + (12 - offset % 12) % 12](vk::CommandBuffer cmd) {
+            std::array<vk::BufferImageCopy, Single::Probes.size()> copies{};
+            for (unsigned i = 0; i < copies.size(); ++i) {
+                const auto [x, y] = Single::Probes[i];
+                copies[i] = vk::BufferImageCopy{
+                    .bufferOffset = base + 12 * i,
+                    .imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+                    .imageOffset = {static_cast<s32>(rect.right - 1 - y * rect.GetWidth() / 240),
+                                    static_cast<s32>(rect.bottom + x * rect.GetHeight() / 320), 0},
+                    .imageExtent = {1, 1, 1},
+                };
+            }
+            const vk::MemoryBarrier before{
+                .srcAccessMask = vk::AccessFlagBits::eMemoryWrite,
+                .dstAccessMask = vk::AccessFlagBits::eTransferRead,
+            };
+            const vk::MemoryBarrier after{
+                .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
+                .dstAccessMask = vk::AccessFlagBits::eHostRead,
+            };
+            cmd.pipelineBarrier(vk::PipelineStageFlagBits::eAllCommands,
+                                vk::PipelineStageFlagBits::eTransfer, {}, before, {}, {});
+            cmd.copyImageToBuffer(image, vk::ImageLayout::eGeneral, buffer, copies);
+            cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
+                                vk::PipelineStageFlagBits::eHost | vk::PipelineStageFlagBits::eAllCommands,
+                                {}, after, {}, {});
+        });
+    }
+
 
     return true;
 }

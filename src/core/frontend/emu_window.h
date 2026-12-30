@@ -336,6 +336,7 @@ private:
     void CreateTouchState();
 
     Layout::FramebufferLayout framebuffer_layout; ///< Current framebuffer layout
+    u32 cashew_touch_version{};
     int cashew_widget_touched = -1; ///< Cashew 3DS: botão integrado em que o toque começou
 
     WindowConfig config{};        ///< Internal configuration (changes pending for being applied in

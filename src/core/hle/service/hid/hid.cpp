@@ -11,6 +11,7 @@
 #include "common/archives.h"
 #include "common/logging/log.h"
 #include "core/3ds.h"
+#include "core/cashew_one_screen.h"
 #include "core/core.h"
 #include "core/hle/ipc_helpers.h"
 #include "core/hle/kernel/event.h"
@@ -179,6 +180,10 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
         // Update entry properties
         pad_entry.current_state.hex = state.hex;
         pad_entry.delta_additions.hex = changed.hex & state.hex;
+        const auto& additions = pad_entry.delta_additions;
+        if ((additions.x || additions.b) && Settings::values.cashew_one_screen.GetValue()) {
+            Core::CashewOneScreen::OnPad(additions.x != 0, additions.b != 0);
+        }
         pad_entry.delta_removals.hex = changed.hex & old_state.hex;
         pad_entry.circle_pad_x = circle_pad_x;
         pad_entry.circle_pad_y = circle_pad_y;
@@ -274,6 +279,10 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
         // Update entry properties
         pad_entry.current_state.hex = state.hex;
         pad_entry.delta_additions.hex = changed.hex & state.hex;
+        const auto& additions = pad_entry.delta_additions;
+        if ((additions.x || additions.b) && Settings::values.cashew_one_screen.GetValue()) {
+            Core::CashewOneScreen::OnPad(additions.x != 0, additions.b != 0);
+        }
         pad_entry.delta_removals.hex = changed.hex & old_state.hex;
         pad_entry.circle_pad_x = circle_pad_x;
         pad_entry.circle_pad_y = circle_pad_y;

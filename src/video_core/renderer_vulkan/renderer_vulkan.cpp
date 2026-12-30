@@ -1052,7 +1052,7 @@ void RendererVulkan::DrawScreens(Frame* frame, const Layout::FramebufferLayout& 
     // Apply the initial default opacity value; Needed to avoid flickering
     ApplySecondLayerOpacity(1.0f);
 
-    if (!Settings::values.swap_screen.GetValue()) {
+    if (layout.cashew_version || !Settings::values.swap_screen.GetValue()) {
         DrawTopScreen(layout, top_screen);
         draw_info.layer = 0;
         if (layout.bottom_opacity < 1) {
@@ -1084,7 +1084,7 @@ void RendererVulkan::DrawScreens(Frame* frame, const Layout::FramebufferLayout& 
                 draw_info.cashew_mask = Common::Vec4f{
                     saved.bottom + w.mask_cy * (saved.top - saved.bottom),
                     saved.left + w.mask_cx * (saved.right - saved.left),
-                    std::abs(w.mask_ry * (saved.top - saved.bottom)),
+                    (w.capsule ? -1.f : 1.f) * std::abs(w.mask_ry * (saved.top - saved.bottom)),
                     std::abs(w.mask_rx * (saved.right - saved.left))};
             } else {
                 draw_info.cashew_mask = Common::Vec4f{};
@@ -1192,7 +1192,6 @@ void RendererVulkan::SwapBuffers() {
 #endif
 
     // Cashew 3DS: a tela única mudou (batalha, painel escondido): o layout é refeito
-    Core::CashewOneScreen::Tick();
     if (const u32 v = Core::CashewOneScreen::Version(); v != cashew_layout_version) {
         cashew_layout_version = v;
         const auto& current = render_window.GetFramebufferLayout();

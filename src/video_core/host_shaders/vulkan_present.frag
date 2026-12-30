@@ -37,8 +37,11 @@ vec4 GetScreen(int screen_id) {
 }
 
 void main() {
-    if (cashew_mask.z > 0.0) {
-        vec2 d = (frag_tex_coord - cashew_mask.xy) / cashew_mask.zw;
+    if (cashew_mask.z != 0.0) {
+        vec2 d = abs(frag_tex_coord - cashew_mask.xy) / abs(cashew_mask.zw);
+        // Rotated UVs: y runs along the long axis of a move button.
+        if (cashew_mask.z < 0.0)
+            d.y = max(0.0, (d.y - 0.64) / 0.36);
         if (dot(d, d) > 1.0) {
             discard;
         }

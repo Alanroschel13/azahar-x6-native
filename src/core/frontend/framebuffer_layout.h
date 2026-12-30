@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 
 #include "common/math_util.h"
 #include "common/settings.h"
@@ -47,10 +48,22 @@ struct FramebufferLayout {
     struct CashewWidget {
         Common::Rectangle<u32> dst;
         Common::Rectangle<float> src;
+        bool capsule = false;
         float mask_cx = 0, mask_cy = 0, mask_rx = 0, mask_ry = 0; ///< elipse do botão (frações da tela de baixo)
+
+        bool Contains(u32 x, u32 y) const {
+            if (x < dst.left || x >= dst.right || y < dst.top || y >= dst.bottom)
+                return false;
+            float dx = std::abs(2.f * (x - dst.left) / dst.GetWidth() - 1.f);
+            const float dy = 2.f * (y - dst.top) / dst.GetHeight() - 1.f;
+            if (capsule)
+                dx = std::max(0.f, (dx - 0.64f) / 0.36f);
+            return dx * dx + dy * dy <= 1.f;
+        }
     };
     std::array<CashewWidget, 8> cashew_widgets{};
     u32 cashew_widget_count = 0;
+    u32 cashew_version = 0;
     bool additional_screen_is_bottom = false;
     Common::Rectangle<u32> additional_screen;
     CardboardSettings cardboard;
