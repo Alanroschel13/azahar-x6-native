@@ -1,3 +1,13 @@
+## build-16: emulação de volta aos núcleos fortes
+
+- Log do build-15: "emulação só no 7", mas a thread rodou nos núcleos 2 a 6 e o 7 ficou a 400 MHz. O HyperOS não
+  libera o núcleo 7 para apps comuns (cpuset); pedir só ele fazia o kernel ignorar o pedido, e a emulação caía até
+  nos núcleos pequenos. O pior caso por quadro subiu de 14-17 para 21-25 ms.
+- Agora a emulação fica nos núcleos fortes que o sistema permite (lidos em Cpus_allowed_list; no X6 Pro, 4 a 6, que
+  mudam de clock juntos), a linha "núcleos fortes" mostra o que valeu de fato, e a fixação é conferida a cada 10 s.
+- Shaders: o Azahar já monta na abertura todos os pipelines do cache do jogo. Os do 3DS são gerados na hora pelo
+  jogo, então não há como montar antes de a cena aparecer uma vez; depois disso ficam no cache.
+
 ## build-15: 30 fps constantes
 
 - Log do build-14 (Pokémon Y): de 13,6 para ~30 fps do jogo; trabalho da emulação p50 6-9 ms, p90 14-17 ms.

@@ -93,33 +93,48 @@ std::vector<int> FastCores() {
     return fast;
 }
 
-/// O núcleo mais forte (maior cpu_capacity; empate: maior clock máximo). No MT6897, o A715 de 3,35 GHz.
-/// A thread da emulação fica só nele: trocando de núcleo, ela caía num que o Android tinha deixado a 500 MHz.
-int BestCore(const std::vector<int>& fast) {
-    int best = -1;
-    long best_cap = -1, best_freq = -1;
-    for (int cpu : fast) {
-        const long cap = std::atol(ReadLine(fmt::format("/sys/devices/system/cpu/cpu{}/cpu_capacity", cpu)).c_str());
-        const long freq =
-            std::atol(ReadLine(fmt::format("/sys/devices/system/cpu/cpu{}/cpufreq/cpuinfo_max_freq", cpu)).c_str());
-        if (cap > best_cap || (cap == best_cap && freq >= best_freq)) {
-            best = cpu;
-            best_cap = cap;
-            best_freq = freq;
+/// Núcleos que o sistema deixa esta thread usar (cpuset do Android). O HyperOS reserva o núcleo 7 (o de 3,35 GHz)
+/// e não o libera para apps comuns: pedir "só o 7" fazia o kernel ignorar o pedido e jogar a emulação em qualquer
+/// núcleo, inclusive nos pequenos.
+std::vector<int> AllowedCpus(int tid) {
+    std::vector<int> out;
+    std::ifstream f(fmt::format("/proc/self/task/{}/status", tid));
+    std::string line;
+    while (std::getline(f, line)) {
+        if (line.rfind("Cpus_allowed_list:", 0) != 0) continue;
+        std::string list = line.substr(18);
+        std::size_t pos = 0;
+        while (pos < list.size()) {
+            std::size_t end = list.find(',', pos);
+            if (end == std::string::npos) end = list.size();
+            const std::string part = list.substr(pos, end - pos);
+            const std::size_t dash = part.find('-');
+            const int lo = std::atoi(part.c_str());
+            const int hi = dash == std::string::npos ? lo : std::atoi(part.c_str() + dash + 1);
+            for (int c = lo; c <= hi && c < 64; c++) out.push_back(c);
+            pos = end + 1;
         }
     }
-    return best;
+    return out;
 }
 
-/// Os outros núcleos fortes (para as threads do Vulkan, longe da emulação)
-std::vector<int> OtherFastCores(const std::vector<int>& fast) {
-    const int best = BestCore(fast);
-    std::vector<int> out;
-    for (int c : fast) {
-        if (c != best) out.push_back(c);
-    }
-    return out.empty() ? fast : out;
+/// Núcleos fortes que o sistema permite (no X6 Pro: 4, 5 e 6, que mudam de clock juntos)
+std::vector<int> UsableFastCores() {
+    static const std::vector<int> usable = [] {
+        const auto fast = FastCores();
+        const auto allowed = AllowedCpus(static_cast<int>(getpid()));
+        std::vector<int> out;
+        for (int c : fast) {
+            if (allowed.empty() || std::find(allowed.begin(), allowed.end(), c) != allowed.end()) {
+                out.push_back(c);
+            }
+        }
+        return out.empty() ? fast : out;
+    }();
+    return usable;
 }
+
+int emulation_tid = 0;
 
 bool Pin(int tid, const std::vector<int>& cores) {
     if (cores.empty()) {
@@ -184,7 +199,12 @@ void LogThreadsAndPin(bool log) {
 
     // Threads da emulação que nascem depois (Vulkan) também vão para os núcleos fortes
     if (Settings::values.cashew_fast_cores.GetValue()) {
-        static const std::vector<int> fast = OtherFastCores(FastCores());
+        const std::vector<int> fast = UsableFastCores();
+        // A thread da emulação volta para os núcleos fortes se algo (o sistema, um driver) a tirou de lá
+        if (emulation_tid != 0) {
+            const auto now_allowed = AllowedCpus(emulation_tid);
+            if (!now_allowed.empty() && now_allowed != fast) Pin(emulation_tid, fast);
+        }
         for (const auto& [tid, t] : threads) {
             if ((t.name == "VulkanWorker" || t.name == "VulkanPresent" || t.name == "GLPresent") &&
                 !pinned.contains(tid) && Pin(tid, fast)) {
@@ -316,16 +336,18 @@ void PinCurrentThreadToFastCores() {
         LOG_INFO(Core, "[cashew] núcleos fortes: desligado nas configurações");
         return;
     }
-    const auto all_fast = FastCores();
-    const int best = BestCore(all_fast);
-    const std::vector<int> fast = best >= 0 ? std::vector<int>{best} : all_fast;
+    const auto fast = UsableFastCores();
     const int tid = static_cast<int>(syscall(SYS_gettid));
     std::string list;
-    for (int c : all_fast) {
+    for (int c : fast) {
         list += fmt::format("{}{}", list.empty() ? "" : ",", c);
     }
-    if (best >= 0) list += fmt::format("; emulação só no {}", best);
     const bool ok = Pin(tid, fast);
+    // Confere o que valeu de fato (o cpuset do sistema pode cortar o pedido)
+    std::string got;
+    for (int c : AllowedCpus(tid)) got += fmt::format("{}{}", got.empty() ? "" : ",", c);
+    list += fmt::format("; valendo {}", got.empty() ? std::string("?") : got);
+    emulation_tid = ok ? tid : 0;
     {
         std::scoped_lock lock{proc_mutex};
         if (ok) {
@@ -346,6 +368,7 @@ void Reset() {
     period_start = Clock::now();
     last_threads.clear();
     pinned.clear();
+    emulation_tid = 0;
 }
 
 } // namespace Core::CashewPace
