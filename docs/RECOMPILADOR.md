@@ -1,3 +1,5 @@
+> **Cashew 3DS** — [Estado do projeto, testes e próximos passos para X/Y](../CONTINUIDADE.md). O APK atual ainda usa emulação.
+
 # Recompilador do Cashew 3DS
 
 Objetivo: o Cashew 3DS deixa de emular a CPU do jogo e passa a rodar o código dele já traduzido para ARM64,

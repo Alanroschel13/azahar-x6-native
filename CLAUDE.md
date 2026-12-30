@@ -4,10 +4,10 @@
 Dimensity 8300 Ultra (MT6897), Mali-G615 MC6, HyperOS / Android 16, driver da Arm r44p1, 12 GB de RAM.
 O usuário escreve em **português do Brasil**: responda em português.
 
-Objetivo: jogos de 3DS sem queda de fps, com gráficos e texturas certos na Mali. Depois, um recompilador
-estático do código ARM11 do jogo (com o JIT do Azahar como reserva) e patches por jogo (60 fps, HD).
+**Antes de começar, leia [CONTINUIDADE.md](CONTINUIDADE.md).** A prioridade atual é Pokémon X/Y em tela única e, como objetivo final, um port sem emulação. O APK atual usa emulação e recompilação híbrida. O histórico técnico continua em [docs/ESTADO_ATUAL.md](docs/ESTADO_ATUAL.md).
 
-Leia primeiro: `docs/ESTADO_ATUAL.md` (onde o trabalho parou).
+Atualize o resumo e o diário de CONTINUIDADE.md a cada etapa, inclusive se o trabalho for interrompido. Documente o que foi feito, os arquivos alterados, resultados reais, falhas, links da esteira e o próximo passo. Siga também [AGENTS.md](AGENTS.md).
+
 Projeto irmão com as lições de Mali: `Alanroschel13/x6-native` (`docs/LICOES_MALI_RECOMPS.md`).
 
 ## Base

@@ -1,3 +1,5 @@
+> **Cashew 3DS** — [Estado do projeto, testes e próximos passos para X/Y](CONTINUIDADE.md). O APK atual ainda usa emulação.
+
 ![Azahar Emulator](https://azahar-emu.org/resources/images/logo/azahar-name-and-logo.svg)
 
 ![Current Release](https://img.shields.io/github/v/release/azahar-emu/azahar?label=Current%20Release)

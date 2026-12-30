@@ -1,0 +1,76 @@
+# Cashew 3DS • onde retomar
+
+**Prioridade do usuário** — Pokémon X e Y no Android, em uma única tela, com os controles do jogo sensíveis ao toque. A meta final é jogar **sem emulação**. Adiar outros títulos até validar X e Y. Manter o pacote Android e os saves existentes.
+
+## Estado em 30/12/2026
+
+| Entrega | Situação | Evidência e limite |
+|---|---|---|
+| Aplicativo Cashew | Experimental, ainda emula o 3DS | O APK usa Azahar, serviços do 3DS, tradução gráfica e Dynarmic quando necessário. |
+| Componentes isolados de X/Y | Testados em ARM64 | [Execução 1](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52821215118) passou em Linux ARM64 e gerou a biblioteca para Android arm64-v8a. Apenas os testes de componentes foram executados. |
+| Port jogável sem emulador | **Pendente** | Ainda não há um aplicativo independente que carregue X/Y. O binário `xy_test` executa testes sintéticos. |
+| Menu X, comandos e golpes | Implementados em caráter experimental | [Integração 4870cfb](https://github.com/Alanroschel13/azahar-x6-native/commit/4870cfb). Falta testar no aparelho com X e Y, incluindo versões e idiomas diferentes. |
+| Build Android 27 | Não usar para validar X/B | [Acompanhar a execução](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52821215113). |
+| Referência visual | Protótipo externo | O HTML da conversa usou quadros da gravação do usuário. Não comprova o funcionamento do APK. |
+
+## Próxima sessão
+
+1. Confira `git status -sb`, `git log -5 --oneline`, a seção de pendências e o último resultado das duas esteiras. Se o código mudou depois desta nota, compare o diff antes de retomar.
+2. **Primeiro marco do port** — crie um executável Android separado que vincule somente `cashew_xy` e bibliotecas de plataforma. Carregue um arquivo GARC local pelo seletor do Android, liste uma entrada válida e recuse arquivos truncados. Teste com uma amostra sintética e depois com recursos extraídos localmente pelo usuário. O leitor atual recebe bytes em memória. Ainda não há seletor, catálogo nem carregador de jogo nesse alvo.
+3. **Em paralelo, valide a interface existente** com o [roteiro de X/Y](docs/XY.md). Registre por edição, atualização e idioma o que ocorreu no mapa, na batalha selvagem e contra treinador. Não extrapole os resultados de X para Y.
+4. Ao encerrar ou interromper, atualize este arquivo. Guarde aqui os bloqueios e a próxima ação concreta, mesmo que a compilação ainda esteja em andamento.
+
+## Como a tela deve funcionar
+
+- No mapa, X ou toque abre o menu integrado. A referência abre a equipe, com Bolsa, salvamentos e ajustes em abas. O fundo do jogo continua visível. Os cartões devem refletir os integrantes de verdade.
+- Lutar, Bolsa, Fugir e Time ocupam o canto inferior direito. Tocar em Lutar deve abrir os golpes e uma seta para voltar. O toque deve atingir a ação desenhada uma única vez. Durante o ataque, ocultar os comandos até o jogo aceitar outra escolha.
+- A gravação também mostrava minimapa, encontros e atalhos. Esses recursos continuam pendentes. Evitar a miniatura permanente da tela inferior e os recortes escuros sem legenda.
+- Referência de arquitetura do usuário: [Pkbw2-Native, revisão 9774cd7](https://github.com/Alanroschel13/Pkbw2-Native/tree/9774cd745713e39546249c40b56296b81cb8fc53/eidos/engine). Estudar `boot_bw2/ui_bridge.c`, `ui/field/menu.c`, `ui/battle/scene.c` e `ui/core/input.c`. O DS fornece o modelo de separação entre dados, cena e ação. Seus endereços e coordenadas não servem para 3DS.
+
+## Mapa do código e lacunas
+
+| Parte | Onde ler | O que ainda falta |
+|---|---|---|
+| Controle nativo | [xy.cpp](src/xy/xy.cpp), [xy.h](src/xy/xy.h) | O adaptador usa a validação de ações. A progressão completa da partida ainda depende do jogo emulado. |
+| Arquivos | [garc.cpp](src/xy/garc.cpp), [test.cpp](src/xy/test.cpp) | Conferir arquivos reais, variantes e tamanhos. Não há decodificação de mapas, modelos ou roteiros. |
+| Amostras de batalha | [xy_bridge.cpp](src/core/xy_bridge.cpp), [xy_bridge.h](src/core/xy_bridge.h), [perf_stats.cpp](src/core/perf_stats.cpp) | Confirmar os endereços de nível, HP e PP. Os cartões mostram a última batalha. Faltam nomes, espécies, retratos e atualização da equipe fora do combate. |
+| Cenas e entradas | [cashew_one_screen.cpp](src/core/cashew_one_screen.cpp), [hid.cpp](src/core/hle/service/hid/hid.cpp) | O Vulkan ainda distingue telas por cores. Validar transições, B em submenus e destinos de Equipe e Bolsa. |
+| Desenho e toque | [XYOverlay.kt](src/android/app/src/main/java/org/citra/citra_emu/overlay/XYOverlay.kt), [InputOverlay.kt](src/android/app/src/main/java/org/citra/citra_emu/overlay/InputOverlay.kt), [JNI](src/android/app/src/main/jni/native.cpp) | Conferir toque simultâneo, áreas transparentes, recorte da câmera e interferência dos controles virtuais. Golpes ainda usam imagens do jogo. |
+| CPU do APK | [runtime.cpp](src/core/cashew_recomp/native/runtime.cpp), [ARM_Dynarmic](src/core/arm/dynarmic/arm_dynarmic.cpp) | O recompilador traduz ARM11 para ARM64 e pode retornar ao JIT. Não confundir cobertura da CPU com um port integral. |
+
+## Critérios de aceite do port
+
+- [x] Compilar e testar componentes C++ em ARM64 sem dependências do emulador.
+- [ ] Abrir recursos locais autorizados em um alvo Android independente. Verificar a árvore de dependências do binário final.
+- [ ] Carregar um mapa real, movimentar o personagem, executar eventos e reproduzir gráficos e áudio sem serviços emulados de CPU, GPU ou sistema do 3DS.
+- [ ] Abrir a equipe real, entrar em batalha, escolher golpes, consumir PP, resolver o turno e retornar ao mapa com os valores corretos.
+- [ ] Salvar em espaço separado, reiniciar e recuperar o progresso sem alterar o save original.
+- [ ] Validar do início ao fim nas duas edições no POCO X6 Pro. Anexar resultados reproduzíveis por versão antes de expandir o escopo.
+
+## Histórico de trabalho
+
+### 30/12/2026 • Revisão da entrada e registro de continuidade
+
+- A revisão independente detectou que X e B virtuais podiam ficar pressionados após quatro leituras. Corrigimos a limpeza do comando em `PollXY`. Testamos que a quinta leitura zera os botões para os dois títulos e que B sai do menu original.
+- O caminho de entrada Artic agora consome os comandos pendentes, e a camada Android respeita o ajuste de toque desativado. Os testes locais de C++ com UBSan passaram. Ainda falta validar com controle Artic e com toques simultâneos no aparelho.
+- O registro passou a ser compartilhado por Codex e Claude, com instruções em AGENTS.md e CLAUDE.md. Atualizar o resultado da compilação Android ao final da execução.
+- Em caso de regressão, desligar Tela única. Para comparar o comportamento anterior aos cartões, usar o build 26, preservando uma cópia dos saves. Não desinstalar o aplicativo sem backup.
+
+### 30/12/2026 • X/Y
+
+- Comparamos o vídeo com a implementação anterior e o projeto de DS. [Build 26](https://github.com/Alanroschel13/azahar-x6-native/releases/tag/build-26), commit `4b3f739`, removeu o retorno de quatro segundos e separou os toques de golpes e comandos. A compilação e publicação passaram.
+- Em `4870cfb`, adicionamos a camada Android de X/Y, envio de ações pelo HID e amostras de combate. A compilação Kotlin isolada passou. Os testes locais de cenas, toques e descarte de dados inválidos passaram com suporte de teste simplificado e dados simulados. Não houve teste com ROM ou console nesta sessão.
+- Separamos os componentes em `src/xy`. O teste independente passou localmente em Linux x86-64 e no GitHub em ARM64. A [esteira nativa](.github/workflows/xy-native.yml) gerou o [artefato Android](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52821215118/artifacts/18269804173). O executável de teste Android declara apenas `libm.so`, `libdl.so` e `libc.so`. O artefato pode expirar. As instruções de reprodução estão em [XY.md](docs/XY.md).
+- Consulte [ESTADO_ATUAL.md](docs/ESTADO_ATUAL.md) para o histórico de desempenho, interface e builds anteriores e [RECOMPILADOR.md](docs/RECOMPILADOR.md) para a evolução da CPU.
+
+## Como manter este registro
+
+Atualize o resumo e acrescente uma entrada datada para cada etapa relevante. Preserve o histórico. Pode usar o modelo abaixo.
+
+> **Data e objetivo** — mudança solicitada e motivo.
+> **Feito** — arquivos, decisões e commit ou link da execução.
+> **Verificado** — comando, ambiente e resultado. Distinguir simulação, compilação, publicação e teste no aparelho.
+> **Pendente** — falha observada, hipótese ainda sem teste e próxima ação.
+> **Publicação** — branch, build, release e como voltar à versão anterior quando aplicável.
+
+O usuário autorizou publicar este trabalho na `main`. A [esteira de APK](.github/workflows/build-apk.yml) publica automaticamente quando há mudanças de código. Atualizações só em Markdown e `docs/` não disparam outro APK. Ao finalizar uma execução, registre o resultado em uma atualização de documentação. Nunca inclua ROMs, dados do jogador, recursos proprietários, chaves, credenciais ou arquivos de assinatura.

@@ -96,7 +96,11 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
         overlayButtons.forEach { it.draw(canvas) }
         overlayDpads.forEach { it.draw(canvas) }
         overlayJoysticks.forEach { it.draw(canvas) }
-        if (!isInEditMode) xyOverlay.draw(canvas)
+        if (!isInEditMode && preferences.getBoolean("isTouchEnabled", true)) {
+            xyOverlay.draw(canvas)
+        } else {
+            xyOverlay.stop()
+        }
     }
 
     private fun swapScreen() {
@@ -125,7 +129,11 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
             return onTouchWhileEditing(event)
         }
 
-        if (xyOverlay.touch(event)) return true
+        if (preferences.getBoolean("isTouchEnabled", true)) {
+            if (xyOverlay.touch(event)) return true
+        } else {
+            xyOverlay.stop()
+        }
 
         // Deliver the touch events as they arrive instead of batching them to the next
         // frame.

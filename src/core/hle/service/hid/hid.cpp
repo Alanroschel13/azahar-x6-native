@@ -150,13 +150,14 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
 
     using namespace Settings::NativeButton;
 
+    const auto xy = Core::CashewOneScreen::PollXY(Settings::values.cashew_one_screen.GetValue());
     if (artic_controller.get() && artic_controller->IsReady()) {
         constexpr u32 HID_VALID_KEYS = 0xF0003FFF;
         constexpr u32 LIBCTRU_TOUCH_KEY = (1 << 20);
 
         ArticBaseController::ControllerData data = artic_controller->GetControllerData();
 
-        state.hex = data.pad & HID_VALID_KEYS;
+        state.hex = (data.pad & HID_VALID_KEYS) | xy.buttons;
 
         s16 circle_pad_x = data.c_pad_x;
         s16 circle_pad_y = data.c_pad_y;
@@ -203,6 +204,11 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
 
         touch_entry.x = static_cast<u16>(data.touch_x);
         touch_entry.y = static_cast<u16>(data.touch_y);
+        if (!pressed && xy.frames && !xy.buttons) {
+            pressed = true;
+            touch_entry.x = static_cast<u16>(xy.x);
+            touch_entry.y = static_cast<u16>(xy.y);
+        }
         touch_entry.valid.Assign(pressed ? 1 : 0);
 
         system.Movie().HandleTouchStatus(touch_entry);
@@ -224,7 +230,6 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
 
         const InputOverride input = GetInputOverride();
         state.hex |= input.buttons;
-        const auto xy = Core::CashewOneScreen::PollXY(Settings::values.cashew_one_screen.GetValue());
         state.hex |= xy.buttons;
 
         // Get current circle pad position and update circle pad direction

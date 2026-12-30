@@ -248,10 +248,13 @@ bool RequestXY(int action, u32 stamp) {
     case Action::Close: pending = {1u << 1, 0, 0, 4}; break;
     case Action::Party:
     case Action::Bag:
-    case Action::Original:
         detail = true;
-        if (a != Action::Original)
-            pending = {0, a == Action::Party ? 52u : 267u, 70, 4};
+        pending = {0, a == Action::Party ? 52u : 267u, 70, 4};
+        break;
+    case Action::Original:
+        // The root menu is already open. B closes it directly.
+        manual = true;
+        detail = false;
         break;
     case Action::Fight: pending = {0, 160, 104, 4}; break;
     case Action::Items: pending = {0, 44, 213, 4}; break;
@@ -281,8 +284,8 @@ XYInput PollXY(bool enabled) {
     if (!enabled || !xy || (!pending.buttons && pending_version != version))
         pending = {};
     auto result = pending;
-    if (pending.frames)
-        --pending.frames;
+    if (pending.frames && --pending.frames == 0)
+        pending = {};
     return result;
 }
 } // namespace Core::CashewOneScreen

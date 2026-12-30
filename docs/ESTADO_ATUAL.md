@@ -1,3 +1,5 @@
+> **Cashew 3DS** — [Estado do projeto, testes e próximos passos para X/Y](../CONTINUIDADE.md). O APK atual ainda usa emulação.
+
 ## X/Y experimental e componentes nativos
 
 O APK ainda usa emulação. Veja [escopo, limitações e testes](XY.md). A integração deste passo é exclusiva de X e Y.
