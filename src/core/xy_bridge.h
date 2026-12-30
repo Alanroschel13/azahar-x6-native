@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include "xy/xy.h"
+#include "xy/pk6.h"
 
 namespace Core::XYBridge {
 using namespace Cashew::XY;
@@ -23,5 +24,12 @@ inline Member Decode(const Record& bytes) {
         m.moves[i] = {bytes[Prefix + 14 * i], bytes[Prefix + 14 * i + 1]};
     return m.Valid() ? m : Member{};
 }
+// Equipe do jogador fora da batalha (PK6 criptografado). Endereço da comunidade (Citra-Tracker).
+constexpr std::uint32_t PartyBase = 0x8CE1CE8;
+struct PartyLayout {
+    unsigned stride, stats;
+};
+// Tentamos os formatos conhecidos; só aceitamos o que passa na soma de verificação.
+constexpr std::array<PartyLayout, 3> PartyLayouts{{{484, 232 + 112}, {484, 232}, {260, 232}}};
 void Update();
 } // namespace Core::XYBridge

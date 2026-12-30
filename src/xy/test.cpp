@@ -1,6 +1,7 @@
 // Copyright Cashew 3DS Project. GPL-2.0-or-later.
 #include "xy.h"
 #include "garc.h"
+#include "pk6.h"
 #include <algorithm>
 #include <cstdio>
 #include <vector>
@@ -46,7 +47,34 @@ int main() {
     CHECK(File(a,0,2)->front()==99);
     CHECK(!File(a,1));
     for (unsigned i=0;i<a.size();++i) CHECK(!File(Bytes(a).first(i),0));
+    {
+        const auto sum = Inspect(a);
+        CHECK(sum && sum->files == 1 && sum->entries.size() == 1);
+        CHECK(sum->entries[0].variants == 2 && sum->entries[0].first_size == 2 && sum->data_bytes == 5);
+        for (unsigned i = 0; i < a.size(); ++i) CHECK(!Inspect(Bytes(a).first(i)));
+    }
     a[80]=5;
     CHECK(!File(a,0,2));
-    std::puts("XY native: scene, input, party and GARC tests passed");
+    CHECK(!Inspect(a));
+    // PK6: ida e volta em todas as 24 ordens de bloco, e recusa de dados alterados
+    for (std::uint32_t k = 0; k < 24; ++k) {
+        PartyMon mon;
+        mon.species = 650; mon.item = 1; mon.level = 11; mon.hp = 32; mon.max_hp = 33; mon.status = 0;
+        mon.moves = {33, 45, 22, 0}; mon.pp = {35, 40, 25, 0}; mon.nickname = "Chespin";
+        const std::uint32_t ec = 0x1234567u + (k << 13);
+        std::array<std::uint8_t, kBoxSize> box{};
+        std::array<std::uint8_t, kStatsSize> stats{};
+        EncodePK6ForTest(mon, ec, box, stats);
+        const auto back = DecodePK6(box, stats);
+        CHECK(back && back->species == 650 && back->level == 11 && back->hp == 32 && back->max_hp == 33);
+        CHECK(back->moves[1] == 45 && back->pp[2] == 25 && back->nickname == "Chespin");
+        auto bad = box; bad[100] ^= 1;
+        CHECK(!DecodePK6(bad, stats));
+    }
+    {
+        std::array<std::uint8_t, kBoxSize> empty{};
+        std::array<std::uint8_t, kStatsSize> st{};
+        CHECK(!DecodePK6(empty, st));
+    }
+    std::puts("XY native: scene, input, party, GARC and PK6 tests passed");
 }

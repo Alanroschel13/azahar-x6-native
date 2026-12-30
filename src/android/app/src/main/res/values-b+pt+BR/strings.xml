@@ -1091,4 +1091,17 @@
     <string name="cashew_native_step_saving">Gravando</string>
     <string name="cashew_native_result">%1$s %% das instruções em ARM64 · %2$s entradas · %3$s · %4$s s</string>
     <string name="cashew_native_result_jit">Ficou com o JIT: %1$s</string>
+    <string name="cashew_xy_port_title">Port Pokémon X/Y: arquivos do jogo</string>
+    <string name="cashew_xy_port_line">Primeiro passo do port de X/Y: ler os seus arquivos extraídos sem o emulador</string>
+    <string name="cashew_xy_port_text">Primeiro passo do port sem emulação. Escolha um arquivo GARC (um pacote de dados do Pokémon X ou Y) que você extraiu do seu próprio cartucho. Só a biblioteca do port lê o arquivo, sem o emulador de 3DS. Nada é copiado nem enviado.</string>
+    <string name="cashew_xy_port_pick">Escolher arquivo GARC</string>
+    <string name="cashew_xy_port_ready">Biblioteca do port carregada (sem o emulador).</string>
+    <string name="cashew_xy_port_nolib">Não deu para carregar a biblioteca do port.</string>
+    <string name="cashew_xy_port_reading">Lendo…</string>
+    <string name="cashew_xy_port_too_big">arquivo maior que 512 MB</string>
+    <string name="cashew_xy_port_unreadable">não deu para ler o arquivo</string>
+    <string name="cashew_xy_port_bad">%1$s: recusado (%2$s).</string>
+    <string name="cashew_xy_port_ok">%1$s: GARC válido, %2$d arquivos, %3$s de dados.</string>
+    <string name="cashew_xy_port_entry">#%1$d · %2$d variante(s) · %3$s</string>
+    <string name="cashew_xy_port_more">…e mais %1$d arquivos</string>
 </resources>

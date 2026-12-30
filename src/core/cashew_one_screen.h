@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <string>
 #include "core/frontend/framebuffer_layout.h"
+#include <optional>
+#include "xy/pk6.h"
 #include "xy/xy.h"
 
 namespace Core::CashewOneScreen {
@@ -23,6 +25,10 @@ struct XYInput {
 Snapshot ReadXY();
 void UpdateParty(const Cashew::XY::Party& party, u32 stamp);
 bool RequestXY(int action, u32 stamp);
+// Equipe real lida da memória (fora da batalha também), desenhada pela interface nativa.
+bool WantsNativeParty();
+void UpdateNativeParty(const std::array<std::optional<Cashew::XY::PartyMon>, 6>& party);
+std::string ReadNativeParty();
 XYInput PollXY(bool enabled);
 
 // Three samples per control, away from the labels. The last group covers Back.

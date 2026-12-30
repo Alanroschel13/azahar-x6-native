@@ -12,7 +12,8 @@ namespace {
 XY::Session session;
 XYInput pending;
 u32 pending_version{};
-bool xy{}, field{}, detail{};
+bool xy{}, field{}, detail{}, bag{};
+std::array<std::optional<XY::PartyMon>, 6> native_party{};
 enum class View { Field, Waiting, Commands, Moves, Menu };
 std::mutex mutex;
 std::atomic<u32> version{1};
@@ -55,6 +56,10 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
     if (!w || !h)
         return res;
 
+    // X/Y: a tela de baixo nunca aparece. Equipe e golpes são redesenhados pela interface nativa.
+    // Só a Bolsa e a troca na batalha ainda usam a tela do jogo, até ganharem a versão nativa.
+    if (xy && (view != View::Menu || !bag))
+        return res;
     if (view == View::Menu) {
         // Native touch menu centred over the playfield. Preserve the full 320:240 touch domain.
         const unsigned mh = std::max(1u, h * 9 / 10);
@@ -101,7 +106,7 @@ void OnModule(const std::string& name, bool loaded) {
         std::scoped_lock lock(mutex);
         if (xy && field != loaded) {
             field = loaded;
-            detail = false;
+            detail = bag = false;
             pending = {};
             if (!battle) Show(View::Field);
             ++version;
@@ -116,7 +121,7 @@ void OnModule(const std::string& name, bool loaded) {
     battle = loaded;
     if (xy && loaded) session.party = {};
     pending = {};
-    detail = false;
+    detail = bag = false;
     sampling = supported && battle;
     manual = false;
     Show(!battle ? View::Field : supported ? View::Waiting : View::Menu);
@@ -125,7 +130,9 @@ void OnModule(const std::string& name, bool loaded) {
 
 void TogglePanel() {
     std::scoped_lock lock(mutex);
-    detail = false;
+    if (xy)
+        return; // No X/Y o menu nativo abre pelo X; não existe mais painel da tela de baixo.
+    detail = bag = false;
     manual = view != View::Menu;
     Show(manual ? View::Menu : battle ? View::Waiting : View::Field);
 }
@@ -135,14 +142,18 @@ void OnPad(bool x_pressed, bool b_pressed) {
     if (!supported)
         return;
     if (b_pressed && view == View::Menu) {
-        if (xy && detail && !battle) {
-            detail = false;
+        if (xy && detail && !battle && bag) {
+            // B fecha a Bolsa do jogo e volta ao menu.
+            detail = bag = false;
+            ++version;
             return;
         }
+        // Na Equipe nativa o menu do jogo continua aberto atrás; o B do jogo o fecha, então fechamos tudo.
+        detail = bag = false;
         manual = false;
         Show(battle ? View::Waiting : View::Field);
     } else if (x_pressed && !battle) {
-        detail = manual = false;
+        detail = bag = manual = false;
         Show(view == View::Menu ? View::Field : View::Menu);
     }
 }
@@ -183,10 +194,11 @@ u32 Version() {
 void Reset(u64 id) {
     std::scoped_lock lock(mutex);
     xy = XY::Supported(id);
-    field = detail = false;
+    field = detail = bag = false;
     pending = {};
     const auto revision = session.revision;
     session = {};
+    native_party = {};
     session.revision = revision + 1;
     supported = id == 0x0004000000055D00 || id == 0x0004000000055E00 ||
                 id == 0x000400000011C400 || id == 0x000400000011C500;
@@ -221,7 +233,7 @@ Snapshot ReadXY() {
     Snapshot out{};
     out[0] = static_cast<int>(session.scene);
     out[1] = static_cast<int>(session.revision);
-    out[2] = battle;
+    out[2] = battle | (bag << 1);
     for (unsigned i = 0; i < session.party.size(); ++i) {
         const auto& m = session.party[i];
         const unsigned at = 3 + i * 11;
@@ -247,20 +259,34 @@ bool RequestXY(int action, u32 stamp) {
     case Action::Open: pending = {1u << 10, 0, 0, 4}; break;
     case Action::Close: pending = {1u << 1, 0, 0, 4}; break;
     case Action::Party:
-    case Action::Bag:
+        // Equipe nativa: nada é enviado ao jogo; a interface desenha o time lido da memória.
         detail = true;
-        pending = {0, a == Action::Party ? 52u : 267u, 70, 4};
+        break;
+    case Action::Bag:
+        detail = bag = true;
+        pending = {0, 267u, 70, 4};
+        ++version;
         break;
     case Action::Original:
-        // The root menu is already open. B closes it directly.
+        if (xy) {
+            // Pokédex, Salvar e Opções ainda não têm versão nativa: mostra o menu do jogo até o B.
+            detail = bag = true;
+            ++version;
+            break;
+        }
         manual = true;
-        detail = false;
+        detail = bag = false;
         break;
     case Action::Fight: pending = {0, 160, 104, 4}; break;
     case Action::Items: pending = {0, 44, 213, 4}; break;
     case Action::Escape: pending = {0, 160, 216, 4}; break;
     case Action::Switch: pending = {0, 276, 213, 4}; break;
     case Action::Back:
+        if (view == View::Menu && detail && !bag && !battle) {
+            detail = false; // Sai da Equipe nativa; nada vai ao jogo.
+            RefreshScene();
+            return true;
+        }
         if (view != View::Moves) return false;
         pending = {0, 298, 220, 4};
         break;
@@ -271,8 +297,11 @@ bool RequestXY(int action, u32 stamp) {
     }
     }
     if (a == Action::Items || a == Action::Switch) {
+        // Troca e Bolsa da batalha ainda passam pela tela do jogo, até ganharem a versão nativa.
         manual = entered_submenu = false;
+        bag = true;
         Show(View::Menu);
+        ++version;
     }
     pending_version = version.load();
     RefreshScene();
@@ -287,5 +316,35 @@ XYInput PollXY(bool enabled) {
     if (pending.frames && --pending.frames == 0)
         pending = {};
     return result;
+}
+
+bool WantsNativeParty() {
+    std::scoped_lock lock(mutex);
+    return xy && (battle || view == View::Menu);
+}
+
+void UpdateNativeParty(const std::array<std::optional<XY::PartyMon>, 6>& party) {
+    std::scoped_lock lock(mutex);
+    if (party[0])
+        native_party = party;
+}
+
+// Uma linha por Pokémon: espécie, nível, HP, HP máx., status, golpes (4), PP (4) e apelido, separados por TAB.
+std::string ReadNativeParty() {
+    std::scoped_lock lock(mutex);
+    std::string out;
+    for (const auto& m : native_party) {
+        if (!m)
+            break;
+        std::string name;
+        for (const char c : m->nickname)
+            if (c != '\t' && c != '\n') name += c;
+        out += std::to_string(m->species) + '\t' + std::to_string(m->level) + '\t' + std::to_string(m->hp) + '\t' +
+               std::to_string(m->max_hp) + '\t' + std::to_string(m->status);
+        for (const auto v : m->moves) out += '\t' + std::to_string(v);
+        for (const auto v : m->pp) out += '\t' + std::to_string(v);
+        out += '\t' + name + '\n';
+    }
+    return out;
 }
 } // namespace Core::CashewOneScreen

@@ -146,6 +146,9 @@ class HomeTools(private val fragment: Fragment) {
             Ui.SECTION_GAP,
             ui.Row(R.drawable.pi_log, ui.str(R.string.share_log), ui.str(R.string.cashew_line_log)) {
                 LogShare.share(ui.ctx)
+            },
+            ui.Row(R.drawable.pi_copies, ui.str(R.string.cashew_xy_port_title), ui.str(R.string.cashew_xy_port_line)) {
+                ui.ctx.startActivity(Intent(ui.ctx, org.citra.citra_emu.xy.XYPortActivity::class.java))
             }
         )
         games.value(folderName(home.gamesDir.value))

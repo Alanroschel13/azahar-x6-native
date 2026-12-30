@@ -1432,6 +1432,12 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_cashewXYState(JNIEnv* env, jobj
     return JNI_TRUE;
 }
 
+jstring Java_org_citra_citra_1emu_NativeLibrary_cashewXYParty(JNIEnv* env, jobject) {
+    if (!Settings::values.cashew_one_screen.GetValue())
+        return ToJString(env, "");
+    return ToJString(env, Core::CashewOneScreen::ReadNativeParty());
+}
+
 jboolean Java_org_citra_citra_1emu_NativeLibrary_cashewXYAction(JNIEnv*, jobject, jint action, jint revision) {
     return Settings::values.cashew_one_screen.GetValue() &&
            Core::CashewOneScreen::RequestXY(action, revision);

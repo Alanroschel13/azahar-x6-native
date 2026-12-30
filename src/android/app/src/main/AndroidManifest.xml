@@ -86,6 +86,12 @@
         </activity>
 
         <activity
+            android:name="org.citra.citra_emu.xy.XYPortActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Citra.Main"
+            android:label="@string/cashew_xy_port_title"/>
+
+        <activity
             android:name="org.citra.citra_emu.features.cheats.ui.CheatsActivity"
             android:exported="false"
             android:theme="@style/Theme.Citra.Main"

@@ -1,0 +1,622 @@
+# id|nome|tipo|pp  (golpes da geração 1 a 6; dados públicos do banco veekun/pokedex)
+1|Pound|1|35
+2|Karate Chop|2|25
+3|Double Slap|1|10
+4|Comet Punch|1|15
+5|Mega Punch|1|20
+6|Pay Day|1|20
+7|Fire Punch|10|15
+8|Ice Punch|15|15
+9|Thunder Punch|13|15
+10|Scratch|1|35
+11|Vise Grip|1|30
+12|Guillotine|1|5
+13|Razor Wind|1|10
+14|Swords Dance|1|20
+15|Cut|1|30
+16|Gust|3|35
+17|Wing Attack|3|35
+18|Whirlwind|1|20
+19|Fly|3|15
+20|Bind|1|20
+21|Slam|1|20
+22|Vine Whip|12|25
+23|Stomp|1|20
+24|Double Kick|2|30
+25|Mega Kick|1|5
+26|Jump Kick|2|10
+27|Rolling Kick|2|15
+28|Sand Attack|5|15
+29|Headbutt|1|15
+30|Horn Attack|1|25
+31|Fury Attack|1|20
+32|Horn Drill|1|5
+33|Tackle|1|35
+34|Body Slam|1|15
+35|Wrap|1|20
+36|Take Down|1|20
+37|Thrash|1|10
+38|Double-Edge|1|15
+39|Tail Whip|1|30
+40|Poison Sting|4|35
+41|Twineedle|7|20
+42|Pin Missile|7|20
+43|Leer|1|30
+44|Bite|17|25
+45|Growl|1|40
+46|Roar|1|20
+47|Sing|1|15
+48|Supersonic|1|20
+49|Sonic Boom|1|20
+50|Disable|1|20
+51|Acid|4|30
+52|Ember|10|25
+53|Flamethrower|10|15
+54|Mist|15|30
+55|Water Gun|11|25
+56|Hydro Pump|11|5
+57|Surf|11|15
+58|Ice Beam|15|10
+59|Blizzard|15|5
+60|Psybeam|14|20
+61|Bubble Beam|11|20
+62|Aurora Beam|15|20
+63|Hyper Beam|1|5
+64|Peck|3|35
+65|Drill Peck|3|20
+66|Submission|2|20
+67|Low Kick|2|20
+68|Counter|2|20
+69|Seismic Toss|2|20
+70|Strength|1|15
+71|Absorb|12|25
+72|Mega Drain|12|15
+73|Leech Seed|12|10
+74|Growth|1|20
+75|Razor Leaf|12|25
+76|Solar Beam|12|10
+77|Poison Powder|4|35
+78|Stun Spore|12|30
+79|Sleep Powder|12|15
+80|Petal Dance|12|10
+81|String Shot|7|40
+82|Dragon Rage|16|10
+83|Fire Spin|10|15
+84|Thunder Shock|13|30
+85|Thunderbolt|13|15
+86|Thunder Wave|13|20
+87|Thunder|13|10
+88|Rock Throw|6|15
+89|Earthquake|5|10
+90|Fissure|5|5
+91|Dig|5|10
+92|Toxic|4|10
+93|Confusion|14|25
+94|Psychic|14|10
+95|Hypnosis|14|20
+96|Meditate|14|40
+97|Agility|14|30
+98|Quick Attack|1|30
+99|Rage|1|20
+100|Teleport|14|20
+101|Night Shade|8|15
+102|Mimic|1|10
+103|Screech|1|40
+104|Double Team|1|15
+105|Recover|1|10
+106|Harden|1|30
+107|Minimize|1|10
+108|Smokescreen|1|20
+109|Confuse Ray|8|10
+110|Withdraw|11|40
+111|Defense Curl|1|40
+112|Barrier|14|20
+113|Light Screen|14|30
+114|Haze|15|30
+115|Reflect|14|20
+116|Focus Energy|1|30
+117|Bide|1|10
+118|Metronome|1|10
+119|Mirror Move|3|20
+120|Self-Destruct|1|5
+121|Egg Bomb|1|10
+122|Lick|8|30
+123|Smog|4|20
+124|Sludge|4|20
+125|Bone Club|5|20
+126|Fire Blast|10|5
+127|Waterfall|11|15
+128|Clamp|11|15
+129|Swift|1|20
+130|Skull Bash|1|10
+131|Spike Cannon|1|15
+132|Constrict|1|35
+133|Amnesia|14|20
+134|Kinesis|14|15
+135|Soft-Boiled|1|10
+136|High Jump Kick|2|10
+137|Glare|1|30
+138|Dream Eater|14|15
+139|Poison Gas|4|40
+140|Barrage|1|20
+141|Leech Life|7|10
+142|Lovely Kiss|1|10
+143|Sky Attack|3|5
+144|Transform|1|10
+145|Bubble|11|30
+146|Dizzy Punch|1|10
+147|Spore|12|15
+148|Flash|1|20
+149|Psywave|14|15
+150|Splash|1|40
+151|Acid Armor|4|20
+152|Crabhammer|11|10
+153|Explosion|1|5
+154|Fury Swipes|1|15
+155|Bonemerang|5|10
+156|Rest|14|10
+157|Rock Slide|6|10
+158|Hyper Fang|1|15
+159|Sharpen|1|30
+160|Conversion|1|30
+161|Tri Attack|1|10
+162|Super Fang|1|10
+163|Slash|1|20
+164|Substitute|1|10
+165|Struggle|1|1
+166|Sketch|1|1
+167|Triple Kick|2|10
+168|Thief|17|25
+169|Spider Web|7|10
+170|Mind Reader|1|5
+171|Nightmare|8|15
+172|Flame Wheel|10|25
+173|Snore|1|15
+174|Curse|8|10
+175|Flail|1|15
+176|Conversion 2|1|30
+177|Aeroblast|3|5
+178|Cotton Spore|12|40
+179|Reversal|2|15
+180|Spite|8|10
+181|Powder Snow|15|25
+182|Protect|1|10
+183|Mach Punch|2|30
+184|Scary Face|1|10
+185|Feint Attack|17|20
+186|Sweet Kiss|18|10
+187|Belly Drum|1|10
+188|Sludge Bomb|4|10
+189|Mud-Slap|5|10
+190|Octazooka|11|10
+191|Spikes|5|20
+192|Zap Cannon|13|5
+193|Foresight|1|40
+194|Destiny Bond|8|5
+195|Perish Song|1|5
+196|Icy Wind|15|15
+197|Detect|2|5
+198|Bone Rush|5|10
+199|Lock-On|1|5
+200|Outrage|16|10
+201|Sandstorm|6|10
+202|Giga Drain|12|10
+203|Endure|1|10
+204|Charm|18|20
+205|Rollout|6|20
+206|False Swipe|1|40
+207|Swagger|1|15
+208|Milk Drink|1|10
+209|Spark|13|20
+210|Fury Cutter|7|20
+211|Steel Wing|9|25
+212|Mean Look|1|5
+213|Attract|1|15
+214|Sleep Talk|1|10
+215|Heal Bell|1|5
+216|Return|1|20
+217|Present|1|15
+218|Frustration|1|20
+219|Safeguard|1|25
+220|Pain Split|1|20
+221|Sacred Fire|10|5
+222|Magnitude|5|30
+223|Dynamic Punch|2|5
+224|Megahorn|7|10
+225|Dragon Breath|16|20
+226|Baton Pass|1|40
+227|Encore|1|5
+228|Pursuit|17|20
+229|Rapid Spin|1|40
+230|Sweet Scent|1|20
+231|Iron Tail|9|15
+232|Metal Claw|9|35
+233|Vital Throw|2|10
+234|Morning Sun|1|5
+235|Synthesis|12|5
+236|Moonlight|18|5
+237|Hidden Power|1|15
+238|Cross Chop|2|5
+239|Twister|16|20
+240|Rain Dance|11|5
+241|Sunny Day|10|5
+242|Crunch|17|15
+243|Mirror Coat|14|20
+244|Psych Up|1|10
+245|Extreme Speed|1|5
+246|Ancient Power|6|5
+247|Shadow Ball|8|15
+248|Future Sight|14|10
+249|Rock Smash|2|15
+250|Whirlpool|11|15
+251|Beat Up|17|10
+252|Fake Out|1|10
+253|Uproar|1|10
+254|Stockpile|1|20
+255|Spit Up|1|10
+256|Swallow|1|10
+257|Heat Wave|10|10
+258|Hail|15|10
+259|Torment|17|15
+260|Flatter|17|15
+261|Will-O-Wisp|10|15
+262|Memento|17|10
+263|Facade|1|20
+264|Focus Punch|2|20
+265|Smelling Salts|1|10
+266|Follow Me|1|20
+267|Nature Power|1|20
+268|Charge|13|20
+269|Taunt|17|20
+270|Helping Hand|1|20
+271|Trick|14|10
+272|Role Play|14|10
+273|Wish|1|10
+274|Assist|1|20
+275|Ingrain|12|20
+276|Superpower|2|5
+277|Magic Coat|14|15
+278|Recycle|1|10
+279|Revenge|2|10
+280|Brick Break|2|15
+281|Yawn|1|10
+282|Knock Off|17|20
+283|Endeavor|1|5
+284|Eruption|10|5
+285|Skill Swap|14|10
+286|Imprison|14|10
+287|Refresh|1|20
+288|Grudge|8|5
+289|Snatch|17|10
+290|Secret Power|1|20
+291|Dive|11|10
+292|Arm Thrust|2|20
+293|Camouflage|1|20
+294|Tail Glow|7|20
+295|Luster Purge|14|5
+296|Mist Ball|14|5
+297|Feather Dance|3|15
+298|Teeter Dance|1|20
+299|Blaze Kick|10|10
+300|Mud Sport|5|15
+301|Ice Ball|15|20
+302|Needle Arm|12|15
+303|Slack Off|1|10
+304|Hyper Voice|1|10
+305|Poison Fang|4|15
+306|Crush Claw|1|10
+307|Blast Burn|10|5
+308|Hydro Cannon|11|5
+309|Meteor Mash|9|10
+310|Astonish|8|15
+311|Weather Ball|1|10
+312|Aromatherapy|12|5
+313|Fake Tears|17|20
+314|Air Cutter|3|25
+315|Overheat|10|5
+316|Odor Sleuth|1|40
+317|Rock Tomb|6|15
+318|Silver Wind|7|5
+319|Metal Sound|9|40
+320|Grass Whistle|12|15
+321|Tickle|1|20
+322|Cosmic Power|14|20
+323|Water Spout|11|5
+324|Signal Beam|7|15
+325|Shadow Punch|8|20
+326|Extrasensory|14|20
+327|Sky Uppercut|2|15
+328|Sand Tomb|5|15
+329|Sheer Cold|15|5
+330|Muddy Water|11|10
+331|Bullet Seed|12|30
+332|Aerial Ace|3|20
+333|Icicle Spear|15|30
+334|Iron Defense|9|15
+335|Block|1|5
+336|Howl|1|40
+337|Dragon Claw|16|15
+338|Frenzy Plant|12|5
+339|Bulk Up|2|20
+340|Bounce|3|5
+341|Mud Shot|5|15
+342|Poison Tail|4|25
+343|Covet|1|25
+344|Volt Tackle|13|15
+345|Magical Leaf|12|20
+346|Water Sport|11|15
+347|Calm Mind|14|20
+348|Leaf Blade|12|15
+349|Dragon Dance|16|20
+350|Rock Blast|6|10
+351|Shock Wave|13|20
+352|Water Pulse|11|20
+353|Doom Desire|9|5
+354|Psycho Boost|14|5
+355|Roost|3|10
+356|Gravity|14|5
+357|Miracle Eye|14|40
+358|Wake-Up Slap|2|10
+359|Hammer Arm|2|10
+360|Gyro Ball|9|5
+361|Healing Wish|14|10
+362|Brine|11|10
+363|Natural Gift|1|15
+364|Feint|1|10
+365|Pluck|3|20
+366|Tailwind|3|15
+367|Acupressure|1|30
+368|Metal Burst|9|10
+369|U-turn|7|20
+370|Close Combat|2|5
+371|Payback|17|10
+372|Assurance|17|10
+373|Embargo|17|15
+374|Fling|17|10
+375|Psycho Shift|14|10
+376|Trump Card|1|5
+377|Heal Block|14|15
+378|Wring Out|1|5
+379|Power Trick|14|10
+380|Gastro Acid|4|10
+381|Lucky Chant|1|30
+382|Me First|1|20
+383|Copycat|1|20
+384|Power Swap|14|10
+385|Guard Swap|14|10
+386|Punishment|17|5
+387|Last Resort|1|5
+388|Worry Seed|12|10
+389|Sucker Punch|17|5
+390|Toxic Spikes|4|20
+391|Heart Swap|14|10
+392|Aqua Ring|11|20
+393|Magnet Rise|13|10
+394|Flare Blitz|10|15
+395|Force Palm|2|10
+396|Aura Sphere|2|20
+397|Rock Polish|6|20
+398|Poison Jab|4|20
+399|Dark Pulse|17|15
+400|Night Slash|17|15
+401|Aqua Tail|11|10
+402|Seed Bomb|12|15
+403|Air Slash|3|15
+404|X-Scissor|7|15
+405|Bug Buzz|7|10
+406|Dragon Pulse|16|10
+407|Dragon Rush|16|10
+408|Power Gem|6|20
+409|Drain Punch|2|10
+410|Vacuum Wave|2|30
+411|Focus Blast|2|5
+412|Energy Ball|12|10
+413|Brave Bird|3|15
+414|Earth Power|5|10
+415|Switcheroo|17|10
+416|Giga Impact|1|5
+417|Nasty Plot|17|20
+418|Bullet Punch|9|30
+419|Avalanche|15|10
+420|Ice Shard|15|30
+421|Shadow Claw|8|15
+422|Thunder Fang|13|15
+423|Ice Fang|15|15
+424|Fire Fang|10|15
+425|Shadow Sneak|8|30
+426|Mud Bomb|5|10
+427|Psycho Cut|14|20
+428|Zen Headbutt|14|15
+429|Mirror Shot|9|10
+430|Flash Cannon|9|10
+431|Rock Climb|1|20
+432|Defog|3|15
+433|Trick Room|14|5
+434|Draco Meteor|16|5
+435|Discharge|13|15
+436|Lava Plume|10|15
+437|Leaf Storm|12|5
+438|Power Whip|12|10
+439|Rock Wrecker|6|5
+440|Cross Poison|4|20
+441|Gunk Shot|4|5
+442|Iron Head|9|15
+443|Magnet Bomb|9|20
+444|Stone Edge|6|5
+445|Captivate|1|20
+446|Stealth Rock|6|20
+447|Grass Knot|12|20
+448|Chatter|3|20
+449|Judgment|1|10
+450|Bug Bite|7|20
+451|Charge Beam|13|10
+452|Wood Hammer|12|15
+453|Aqua Jet|11|20
+454|Attack Order|7|15
+455|Defend Order|7|10
+456|Heal Order|7|10
+457|Head Smash|6|5
+458|Double Hit|1|10
+459|Roar of Time|16|5
+460|Spacial Rend|16|5
+461|Lunar Dance|14|10
+462|Crush Grip|1|5
+463|Magma Storm|10|5
+464|Dark Void|17|10
+465|Seed Flare|12|5
+466|Ominous Wind|8|5
+467|Shadow Force|8|5
+468|Hone Claws|17|15
+469|Wide Guard|6|10
+470|Guard Split|14|10
+471|Power Split|14|10
+472|Wonder Room|14|10
+473|Psyshock|14|10
+474|Venoshock|4|10
+475|Autotomize|9|15
+476|Rage Powder|7|20
+477|Telekinesis|14|15
+478|Magic Room|14|10
+479|Smack Down|6|15
+480|Storm Throw|2|10
+481|Flame Burst|10|15
+482|Sludge Wave|4|10
+483|Quiver Dance|7|20
+484|Heavy Slam|9|10
+485|Synchronoise|14|10
+486|Electro Ball|13|10
+487|Soak|11|20
+488|Flame Charge|10|20
+489|Coil|4|20
+490|Low Sweep|2|20
+491|Acid Spray|4|20
+492|Foul Play|17|15
+493|Simple Beam|1|15
+494|Entrainment|1|15
+495|After You|1|15
+496|Round|1|15
+497|Echoed Voice|1|15
+498|Chip Away|1|20
+499|Clear Smog|4|15
+500|Stored Power|14|10
+501|Quick Guard|2|15
+502|Ally Switch|14|15
+503|Scald|11|15
+504|Shell Smash|1|15
+505|Heal Pulse|14|10
+506|Hex|8|10
+507|Sky Drop|3|10
+508|Shift Gear|9|10
+509|Circle Throw|2|10
+510|Incinerate|10|15
+511|Quash|17|15
+512|Acrobatics|3|15
+513|Reflect Type|1|15
+514|Retaliate|1|5
+515|Final Gambit|2|5
+516|Bestow|1|15
+517|Inferno|10|5
+518|Water Pledge|11|10
+519|Fire Pledge|10|10
+520|Grass Pledge|12|10
+521|Volt Switch|13|20
+522|Struggle Bug|7|20
+523|Bulldoze|5|20
+524|Frost Breath|15|10
+525|Dragon Tail|16|10
+526|Work Up|1|30
+527|Electroweb|13|15
+528|Wild Charge|13|15
+529|Drill Run|5|10
+530|Dual Chop|16|15
+531|Heart Stamp|14|25
+532|Horn Leech|12|10
+533|Sacred Sword|2|15
+534|Razor Shell|11|10
+535|Heat Crash|10|10
+536|Leaf Tornado|12|10
+537|Steamroller|7|20
+538|Cotton Guard|12|10
+539|Night Daze|17|10
+540|Psystrike|14|10
+541|Tail Slap|1|10
+542|Hurricane|3|10
+543|Head Charge|1|15
+544|Gear Grind|9|15
+545|Searing Shot|10|5
+546|Techno Blast|1|5
+547|Relic Song|1|10
+548|Secret Sword|2|10
+549|Glaciate|15|10
+550|Bolt Strike|13|5
+551|Blue Flare|10|5
+552|Fiery Dance|10|10
+553|Freeze Shock|15|5
+554|Ice Burn|15|5
+555|Snarl|17|15
+556|Icicle Crash|15|10
+557|V-create|10|5
+558|Fusion Flare|10|5
+559|Fusion Bolt|13|5
+560|Flying Press|2|10
+561|Mat Block|2|10
+562|Belch|4|10
+563|Rototiller|5|10
+564|Sticky Web|7|20
+565|Fell Stinger|7|25
+566|Phantom Force|8|10
+567|Trick-or-Treat|8|20
+568|Noble Roar|1|30
+569|Ion Deluge|13|25
+570|Parabolic Charge|13|20
+571|Forest’s Curse|12|20
+572|Petal Blizzard|12|15
+573|Freeze-Dry|15|20
+574|Disarming Voice|18|15
+575|Parting Shot|17|20
+576|Topsy-Turvy|17|20
+577|Draining Kiss|18|10
+578|Crafty Shield|18|10
+579|Flower Shield|18|10
+580|Grassy Terrain|12|10
+581|Misty Terrain|18|10
+582|Electrify|13|20
+583|Play Rough|18|10
+584|Fairy Wind|18|30
+585|Moonblast|18|15
+586|Boomburst|1|10
+587|Fairy Lock|18|10
+588|King’s Shield|9|10
+589|Play Nice|1|20
+590|Confide|1|20
+591|Diamond Storm|6|5
+592|Steam Eruption|11|5
+593|Hyperspace Hole|14|5
+594|Water Shuriken|11|20
+595|Mystical Fire|10|10
+596|Spiky Shield|12|10
+597|Aromatic Mist|18|20
+598|Eerie Impulse|13|15
+599|Venom Drench|4|20
+600|Powder|7|20
+601|Geomancy|18|10
+602|Magnetic Flux|13|20
+603|Happy Hour|1|30
+604|Electric Terrain|13|10
+605|Dazzling Gleam|18|10
+606|Celebrate|1|40
+607|Hold Hands|1|40
+608|Baby-Doll Eyes|18|30
+609|Nuzzle|13|20
+610|Hold Back|1|40
+611|Infestation|7|20
+612|Power-Up Punch|2|20
+613|Oblivion Wing|3|10
+614|Thousand Arrows|5|10
+615|Thousand Waves|5|10
+616|Land’s Wrath|5|10
+617|Light of Ruin|18|5
+618|Origin Pulse|11|10
+619|Precipice Blades|5|10
+620|Dragon Ascent|3|5
+621|Hyperspace Fury|17|5

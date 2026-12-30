@@ -49,6 +49,31 @@
 
 ## Histórico de trabalho
 
+### 30/12/2026 • Tela única nativa no X/Y (Claude)
+
+- **Objetivo:** o usuário pediu para esquecer a segunda tela. Tudo dela deve ser refeito na tela de cima, como o menu do Pokémon Emerald. Os golpes não podem ser recortes. Tocar em Pokémon deixava a tela toda verde.
+- **Causa do verde:** o toque abria a lista do jogo na tela de baixo, que fica escondida. Na de cima, o X/Y mostra só um fundo verde.
+- **Feito (sem commit no momento desta nota):**
+  - `src/xy/pk6.{h,cpp}`: decodificador PK6, com cifra e embaralhamento de blocos documentados pela comunidade. Só aceita o Pokémon se a soma de verificação e os valores forem válidos.
+  - `src/core/xy_bridge.*` lê a equipe em `0x8CE1CE8` e tenta três formatos de espaçamento. Fica com o que tiver mais Pokémon válidos.
+  - JNI `cashewXYParty`.
+  - Em `cashew_one_screen.cpp`, "Pokémon" não envia mais nada ao jogo. A interface desenha a Equipe a partir da memória.
+  - No X/Y, a tela de baixo e os recortes de batalha não aparecem mais. Exceção temporária: Bolsa e troca na batalha.
+  - `XYOverlay.kt` refeito com Equipe nativa (nome, espécie, nível, barra de HP, status e golpes com cor do tipo e PP). Os golpes da batalha também são desenhados, com o PP lido da batalha.
+  - Tabelas públicas (veekun/pokedex) em `assets/xy/moves.txt` e `species.txt`, com nomes em inglês.
+  - Marco GARC: `Inspect`, a biblioteca `cashew_xy_port` (JNI própria, sem o emulador) e a tela `XYPortActivity` na Central.
+- **Verificado:**
+  - Testes locais de `src/xy` (cenas, entrada, GARC e PK6 ida e volta nas 24 ordens, com recusa de dado alterado) passaram, também com ASan/UBSan.
+  - Fuzz de 200 mil mutações no leitor GARC sem erro.
+  - Gradle completo `assembleVanillaRelWithDebInfo` passou duas vezes, antes e depois das correções da auditoria. O APK contém `libcashew_xy_port.so` e `assets/xy`.
+  - Auditoria independente: um bloqueio corrigido. "Menu do jogo" deixava o menu invisível, e agora mostra a tela do jogo até o B. `TogglePanel` ficou sem efeito no X/Y.
+  - Também corrigidos: a equipe é zerada no Reset, e a leitura de arquivo recusa tamanho desconhecido e fica limitada pela memória.
+  - Pendentes da auditoria: um vetor real de PK6 nos testes e testes das transições.
+- **Pendente:**
+  - O endereço e o espaçamento da equipe vêm de terceiros e ainda não foram testados no aparelho. Se a Equipe ficar em "Lendo a equipe…", registrar o log e conferir o formato.
+  - Bolsa, troca na batalha e menu do jogo (Pokédex, Salvar) nativos. Hoje esses três ainda mostram a tela do jogo.
+  - Nomes em português.
+
 ### 30/12/2026 • Publicação confirmada
 
 - O [build 27](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52821215113) foi cancelado ao entrar a correção seguinte. Use o [build 28](https://github.com/Alanroschel13/azahar-x6-native/releases/tag/build-28), do commit `bbc09c1`.
