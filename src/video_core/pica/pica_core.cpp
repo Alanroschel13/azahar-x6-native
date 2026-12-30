@@ -2,6 +2,7 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include "core/cashew_pace.h"
 #include "common/arch.h"
 #include "common/archives.h"
 #include "common/microprofile.h"
@@ -254,6 +255,7 @@ static constexpr std::array<u32, 16> ExpandBitsToBytes = {
  * that would make debugging more complicated.
  */
 void PicaCore::ProcessCmdList(PAddr list, u32 size) [[hot]] {
+    Core::CashewPace::ScopedTime cashew_time{Core::CashewPace::Slot::Gpu};
     const u8* head = memory.GetPhysicalPointer(list);
     cmd_list.Reset(list, head, size);
 

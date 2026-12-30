@@ -2,6 +2,7 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include "core/cashew_pace.h"
 #include <mutex>
 #include <utility>
 #include "common/microprofile.h"
@@ -77,6 +78,7 @@ void Scheduler::WaitWorker() {
     }
 
     MICROPROFILE_SCOPE(Vulkan_WaitForWorker);
+    Core::CashewPace::ScopedTime cashew_time{Core::CashewPace::Slot::GpuWait};
     DispatchWork();
 
     // Ensure the queue is drained.
@@ -91,6 +93,7 @@ void Scheduler::WaitWorker() {
 }
 
 void Scheduler::Wait(u64 tick) {
+    Core::CashewPace::ScopedTime cashew_time{Core::CashewPace::Slot::GpuWait};
     if (tick >= master_semaphore->CurrentTick()) {
         // Make sure we are not waiting for the current tick without signalling
         Flush();

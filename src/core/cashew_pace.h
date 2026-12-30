@@ -9,7 +9,28 @@
 
 #pragma once
 
+#include <chrono>
+#include <cstdint>
+
 namespace Core::CashewPace {
+
+/// Onde a thread da emulação gasta o tempo (somado por janela de 10 s; as partes se aninham:
+/// Cpu contém Native e Svc; Svc contém Gpu e GpuWait quando o serviço desenha)
+enum class Slot { Cpu, Native, Svc, Gpu, GpuWait, Count };
+void AddTime(Slot slot, std::int64_t ns);
+
+/// Mede um trecho e soma no slot (só conta na thread da emulação)
+struct ScopedTime {
+    explicit ScopedTime(Slot s) : slot(s), start(std::chrono::steady_clock::now()) {}
+    ~ScopedTime() {
+        AddTime(slot, std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start)
+                          .count());
+    }
+    ScopedTime(const ScopedTime&) = delete;
+    ScopedTime& operator=(const ScopedTime&) = delete;
+    Slot slot;
+    std::chrono::steady_clock::time_point start;
+};
 
 /// Fim de um quadro do sistema: trabalho (início ao fim) e intervalo desde o quadro anterior, em ms
 void OnSystemFrame(double work_ms, double interval_ms);

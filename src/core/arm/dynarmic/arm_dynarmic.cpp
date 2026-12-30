@@ -15,6 +15,7 @@
 #include "core/arm/exception_handler.h"
 #include "core/cashew_recomp/native/runtime.h"
 #include "core/cashew_recomp/recomp.h"
+#include "core/cashew_pace.h"
 #include "core/core.h"
 #include "core/core_timing.h"
 #ifdef ENABLE_GDBSTUB
@@ -95,6 +96,7 @@ public:
             parent.RunNative();
             return;
         }
+        Core::CashewPace::ScopedTime t{Core::CashewPace::Slot::Svc};
         svc_context.CallSVC(swi);
     }
 
@@ -226,6 +228,7 @@ void ARM_Dynarmic::Run() {
         }
     }
 
+    Core::CashewPace::ScopedTime t{Core::CashewPace::Slot::Cpu};
     jit->Run();
 }
 
@@ -307,7 +310,10 @@ void ARM_Dynarmic::RunNative() {
         GetTimer().AddTicks(static_cast<u64>(std::max<s64>(0, sync_start - ctx.ticks)));
         store(next);
         native_reschedule = false;
-        cb->svc_context.CallSVC(imm);
+        {
+            Core::CashewPace::ScopedTime t{Core::CashewPace::Slot::Svc};
+            cb->svc_context.CallSVC(imm);
+        }
         // Estado de volta (os SVC respondem nos registradores)
         for (int i = 0; i < 15; i++) ctx.regs[i] = regs[i];
         const u32 back_cpsr = jit->Cpsr();
@@ -329,7 +335,11 @@ void ARM_Dynarmic::RunNative() {
     const auto process = system.Kernel().GetCurrentProcess();
     const u64 program_id = process && process->codeset ? process->codeset->program_id : 0;
     using RunResult = CashewRecomp::Native::Runtime::RunResult;
-    const RunResult result = CashewRecomp::Native::Runtime::Instance().Run(ctx, program_id, key, svc);
+    RunResult result;
+    {
+        Core::CashewPace::ScopedTime t{Core::CashewPace::Slot::Native};
+        result = CashewRecomp::Native::Runtime::Instance().Run(ctx, program_id, key, svc);
+    }
     if (result == RunResult::NotRun) {
         // A imagem não tem mais esta entrada: o dynarmic refaz o bloco sem o gancho
         jit->InvalidateCacheRange(regs[15] & ~1u, 4);

@@ -3,6 +3,7 @@
 // Refer to the license.txt file included.
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -15,6 +16,7 @@
 #include <fmt/format.h>
 #include "common/logging/log.h"
 #include "common/settings.h"
+#include "core/cashew_fps.h"
 #include "core/cashew_pace.h"
 #include "core/cashew_recomp/native/runtime.h"
 
@@ -254,6 +256,9 @@ void LogThreadsAndPin(bool log) {
 void LogThreadsAndPin(bool) {}
 #endif
 
+std::atomic<std::int64_t> slot_ns[static_cast<int>(Slot::Count)] = {};
+std::atomic<int> emu_tid{0};
+
 void Flush(Clock::time_point now) {
     const double secs = std::chrono::duration<double>(now - period_start).count();
     if (!works.empty() && secs > 0) {
@@ -273,6 +278,23 @@ void Flush(Clock::time_point now) {
                  Settings::values.resolution_factor.GetValue(),
                  Settings::values.shaders_fast_precision.GetValue() ? "não" : "sim");
     }
+    // Onde foi o tempo da thread da emulação (ms por segundo de jogo)
+    if (secs > 0) {
+        double ms[static_cast<int>(Slot::Count)];
+        for (int i = 0; i < static_cast<int>(Slot::Count); i++) {
+            ms[i] = static_cast<double>(slot_ns[i].exchange(0)) / 1e6 / secs;
+        }
+        double work_total = 0;
+        for (double w : works) work_total += w;
+        work_total /= secs;
+        LOG_INFO(Core,
+                 "[cashew] pace tempo (ms por segundo): trabalho {:.0f}; CPU do 3DS {:.0f} (código nativo {:.0f}, "
+                 "chamadas ao sistema {:.0f}); GPU do 3DS {:.0f}; espera pela GPU do celular {:.0f}; 60 fps {}",
+                 work_total, ms[static_cast<int>(Slot::Cpu)], ms[static_cast<int>(Slot::Native)],
+                 ms[static_cast<int>(Slot::Svc)], ms[static_cast<int>(Slot::Gpu)],
+                 ms[static_cast<int>(Slot::GpuWait)],
+                 CashewFps::Active() ? "ativo" : (Settings::values.cashew_60fps.GetValue() ? "ligado, jogo sem código" : "desligado"));
+    }
     // Código nativo (recompilador etapa 4): os contadores são da thread da emulação, lidos aqui mesmo
     const std::string native = CashewRecomp::Native::Runtime::Instance().PaceLine();
     if (!native.empty()) LOG_INFO(Core, "[cashew] pace nativo: {}", native);
@@ -288,6 +310,14 @@ void Flush(Clock::time_point now) {
 }
 
 } // namespace
+
+void AddTime(Slot slot, std::int64_t ns) {
+#ifdef __linux__
+    static thread_local const int tid = static_cast<int>(syscall(SYS_gettid));
+    if (tid != emu_tid.load(std::memory_order_relaxed)) return;
+#endif
+    slot_ns[static_cast<int>(slot)].fetch_add(ns, std::memory_order_relaxed);
+}
 
 void OnSystemFrame(double work_ms, double interval_ms) {
     if (!Settings::values.cashew_pace_log.GetValue()) {
@@ -332,6 +362,7 @@ void OnGameFrame() {
 
 void PinCurrentThreadToFastCores() {
 #ifdef __linux__
+    emu_tid.store(static_cast<int>(syscall(SYS_gettid))); // a medição de tempo só conta esta thread
     if (!Settings::values.cashew_fast_cores.GetValue()) {
         LOG_INFO(Core, "[cashew] núcleos fortes: desligado nas configurações");
         return;

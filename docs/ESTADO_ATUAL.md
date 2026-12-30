@@ -1,3 +1,13 @@
+## build-21: medição de onde vai o tempo do quadro e diagnóstico do 60 fps
+
+- Log do build-20: médias de 29-30 fps, travadas só na troca para a batalha (100-200 ms); o quadro em que o jogo
+  desenha leva 18-21 ms (p90), acima dos 16,6 ms. Nenhuma linha "[cashew] 60 fps": o patch não foi aplicado.
+- Nova linha `[cashew] pace tempo (ms por segundo)`: trabalho total, CPU do 3DS (com código nativo e chamadas ao
+  sistema dentro), GPU do 3DS (`PicaCore::ProcessCmdList`) e espera pela GPU do celular (`Scheduler::Wait/WaitWorker`),
+  só da thread da emulação. Diz também se o 60 fps está ativo.
+- Linha `[cashew] ajustes` no começo de cada jogo (nativo, 30 fps, 60 fps, núcleos) e aviso quando o endereço do
+  60 fps ainda não existe na memória.
+
 ## build-20: menos travadas e modo 60 fps
 
 - Log do build-19: `DllBattle` nativo (traduzido em 0,4 s), médias de 28-30 fps, mas travadas de 150-220 ms. Causas:

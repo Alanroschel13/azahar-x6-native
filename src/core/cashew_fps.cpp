@@ -27,6 +27,7 @@ constexpr Patch kPatches[] = {
 const Patch* current = nullptr;
 u64 current_id = 0;
 bool logged = false;
+bool logged_invalid = false;
 } // namespace
 
 bool Active() {
@@ -46,6 +47,7 @@ void OnGameFrame() {
         current_id = id;
         current = nullptr;
         logged = false;
+        logged_invalid = false;
         for (const Patch& p : kPatches) {
             if (p.program_id == id) current = &p;
         }
@@ -53,7 +55,14 @@ void OnGameFrame() {
     if (!current) return;
     // Como num código de trapaça: o byte é escrito a cada quadro (o jogo o repõe ao trocar de cena)
     auto& memory = system.Memory();
-    if (!memory.IsValidVirtualAddress(*process, current->address)) return;
+    if (!memory.IsValidVirtualAddress(*process, current->address)) {
+        if (!logged_invalid) {
+            logged_invalid = true;
+            LOG_WARNING(Core, "[cashew] 60 fps: o endereço 0x{:08X} ainda não existe na memória do jogo; tentando a cada quadro",
+                        current->address);
+        }
+        return;
+    }
     if (memory.Read8(current->address) != 0) memory.Write8(current->address, 0);
     if (!logged) {
         logged = true;
