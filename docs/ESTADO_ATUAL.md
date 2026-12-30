@@ -1,3 +1,13 @@
+## build-17: módulos CRO também em ARM64 nativo
+
+- Log do build-16 (Pokémon Y): núcleos certos ("valendo 4,5,6,7"), mas quedas a 18 fps nas batalhas. O código da
+  batalha fica no módulo `DllBattle` (o mapa no `DllField`), carregado na hora pelo LDR_RO, e o tradutor só cobria o
+  programa principal: a batalha inteira rodava no dynarmic (trabalho p90 ~20 ms, acima dos 16,6 ms).
+- Agora cada módulo é traduzido quando o jogo o carrega (`Runtime::OnModuleLoaded`, chamado no `LoadCRO` com o código
+  já ligado e realocado), em segundo plano, com a imagem guardada pelo hash do código (id com o bit 63 ligado): da
+  segunda vez entra na hora. No `UnloadCRO` a imagem sai. A linha `pace nativo` lista os módulos nativos.
+- Próximo: inverter o comando (o nativo roda direto e o dynarmic só cobre o que falta).
+
 ## build-16: emulação de volta aos núcleos fortes
 
 - Log do build-15: "emulação só no 7", mas a thread rodou nos núcleos 2 a 6 e o 7 ficou a 400 MHz. O HyperOS não

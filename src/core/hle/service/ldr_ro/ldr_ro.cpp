@@ -7,6 +7,7 @@
 #include "common/common_types.h"
 #include "common/logging/log.h"
 #include "core/arm/arm_interface.h"
+#include "core/cashew_recomp/native/runtime.h"
 #include "core/core.h"
 #include "core/hle/ipc_helpers.h"
 #include "core/hle/kernel/process.h"
@@ -330,6 +331,13 @@ void RO::LoadCRO(Kernel::HLERequestContext& ctx, bool link_on_load_bug_fix) {
     LOG_INFO(Service_LDR, "CRO \"{}\" loaded at 0x{:08X}, fixed_end=0x{:08X}", cro.ModuleName(),
              cro_address, cro_address + fix_size);
 
+    // Cashew 3DS: o código do módulo (já ligado e realocado) vai para o tradutor nativo
+    if (exe_begin && exe_size) {
+        std::vector<u8> code(exe_size);
+        system.Memory().ReadBlock(*process, exe_begin, code.data(), code.size());
+        CashewRecomp::Native::Runtime::Instance().OnModuleLoaded(cro.ModuleName(), exe_begin, std::move(code));
+    }
+
     rb.Push(ResultSuccess, fix_size);
 }
 
@@ -367,6 +375,11 @@ void RO::UnloadCRO(Kernel::HLERequestContext& ctx) {
     }
 
     LOG_INFO(Service_LDR, "Unloading CRO \"{}\"", cro.ModuleName());
+
+    // Cashew 3DS: a imagem nativa do módulo sai junto (antes de o código ser desfeito)
+    if (const auto [exe_begin, exe_size] = cro.GetExecutablePages(); exe_begin) {
+        CashewRecomp::Native::Runtime::Instance().OnModuleUnloaded(exe_begin);
+    }
 
     u32 fixed_size = cro.GetFixedSize();
 

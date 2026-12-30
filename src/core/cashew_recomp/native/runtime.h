@@ -74,6 +74,11 @@ public:
     /// ou se houver destinos aprendidos novos, compila em segundo plano.
     void OnGameLoaded(const LoadedCode& code);
 
+    /// Módulos CRO (o código da batalha, do mapa...): traduzidos em segundo plano quando o jogo os carrega, com a
+    /// imagem guardada pelo conteúdo do código (da segunda vez, entra na hora). Chamados pela thread da emulação.
+    void OnModuleLoaded(const std::string& name, std::uint32_t begin, std::vector<std::uint8_t> code);
+    void OnModuleUnloaded(std::uint32_t begin);
+
     /// Há código nativo para esta chave (PC | Thumb)? Chamado pelo dynarmic ao montar um bloco (thread da CPU).
     bool HasEntry(std::uint64_t program_id, std::uint32_t key);
 
@@ -114,6 +119,21 @@ private:
     void Poll(); ///< thread da emulação: troca de imagem e recompilação pedida
     void StartBackgroundCompile();
     void SaveLearned();
+
+    struct Module {
+        std::string name;
+        std::uint32_t begin = 0, size = 0;
+        std::uint64_t id = 0, serial = 0;
+        std::shared_ptr<LoadedImage> img; ///< nula enquanto compila
+    };
+    std::vector<Module> modules;                 ///< só a thread da emulação mexe
+    std::vector<Module> pending_modules;         ///< prontos para entrar (protegida por mutex)
+    std::atomic<bool> has_pending_modules{false};
+    std::uint64_t module_serial = 0;
+    /// A imagem (principal ou de um módulo) que tem esta entrada
+    LoadedImage* ImageFor(std::uint32_t key, std::shared_ptr<LoadedImage>& hold);
+    void SwapModules();
+    std::string ModulesText() const;
 
     std::shared_ptr<LoadedImage> active;  ///< só a thread da CPU troca
     std::shared_ptr<LoadedImage> pending; ///< pronta para entrar (protegida por mutex)

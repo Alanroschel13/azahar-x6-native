@@ -410,6 +410,9 @@ void Runtime::OnGameLoaded(const LoadedCode& code) {
     uncovered_pcs.clear();
     entry_stats.clear();
     demoted.clear();
+    modules.clear();
+    pending_modules.clear();
+    has_pending_modules.store(false);
     game_id = code.program_id;
     game_hash = CodeHash(code);
     code_copy = std::make_unique<LoadedCode>(code);
@@ -483,6 +486,7 @@ void Runtime::MaybeSwap() {
 
 void Runtime::Poll() {
     if (has_pending.load()) MaybeSwap();
+    if (has_pending_modules.load()) SwapModules();
     if (restart_requested.load() && !compiling.load()) {
         std::scoped_lock lock(mutex);
         restart_requested.store(false);
@@ -493,7 +497,109 @@ void Runtime::Poll() {
 bool Runtime::HasEntry(std::uint64_t program_id, std::uint32_t key) {
     Poll();
     const auto img = active;
-    return img && img->program_id == program_id && img->entries.count(key) && !demoted.count(key);
+    if (!img || img->program_id != program_id || demoted.count(key)) return false;
+    if (img->entries.count(key)) return true;
+    std::shared_ptr<LoadedImage> hold;
+    return ImageFor(key, hold) != nullptr;
+}
+
+LoadedImage* Runtime::ImageFor(std::uint32_t key, std::shared_ptr<LoadedImage>& hold) {
+    const std::uint32_t pc = key & ~1u;
+    if (active && pc - active->code_addr < active->code_size) {
+        if (!active->entries.count(key)) return nullptr;
+        hold = active;
+        return hold.get();
+    }
+    for (const Module& m : modules) {
+        if (m.img && pc - m.begin < m.size) {
+            if (!m.img->entries.count(key)) return nullptr;
+            hold = m.img;
+            return hold.get();
+        }
+    }
+    return nullptr;
+}
+
+namespace {
+/// Identificador de um módulo: o hash do código com o bit 63 ligado (title ids nunca o têm)
+std::uint64_t ModuleId(const std::vector<std::uint8_t>& code) {
+    return Common::ComputeHash64(code.data(), code.size()) | (1ull << 63);
+}
+} // namespace
+
+void Runtime::OnModuleLoaded(const std::string& name, std::uint32_t begin, std::vector<std::uint8_t> code) {
+    if (!CASHEW_NATIVE_EXEC || !Settings::values.cashew_recomp_native.GetValue() || !active || code.empty()) return;
+    OnModuleUnloaded(begin); // o mesmo endereço não pode ter dois módulos
+    LoadedCode lc;
+    lc.program_id = ModuleId(code);
+    lc.entry = begin;
+    lc.code_addr = begin;
+    lc.code_size = static_cast<std::uint32_t>(code.size());
+    lc.image = std::move(code);
+    const std::uint64_t hash = CodeHash(lc);
+    Module m;
+    m.name = name;
+    m.begin = begin;
+    m.size = lc.code_size;
+    m.id = lc.program_id;
+    m.serial = ++module_serial;
+    m.img = LoadFile(m.id, hash, begin, m.size);
+    if (m.img) {
+        LOG_INFO(Core, "[cashew] nativo: módulo {} em 0x{:08X} ({} KB de código) carregado da imagem salva: {} entradas",
+                 name, begin, m.size / 1024, m.img->entries.size());
+        modules.push_back(std::move(m));
+        generation.fetch_add(1); // o dynarmic refaz os blocos do módulo com o gancho
+        return;
+    }
+    LOG_INFO(Core, "[cashew] nativo: módulo {} em 0x{:08X} ({} KB de código): traduzindo em segundo plano", name, begin,
+             m.size / 1024);
+    const std::uint64_t serial = m.serial, my_session = session;
+    modules.push_back(std::move(m));
+    auto copy = std::make_shared<LoadedCode>(std::move(lc));
+    std::thread([this, copy, hash, serial, my_session, name]() {
+        const CompileResult r = CompileCode(*copy, {}, nullptr);
+        auto img = r.ok ? LoadFile(copy->program_id, hash, copy->code_addr, copy->code_size) : nullptr;
+        if (!r.ok) LOG_WARNING(Core, "[cashew] nativo: a tradução do módulo {} falhou: {}", name, r.error);
+        std::scoped_lock lock(mutex);
+        if (img && session == my_session) {
+            Module done;
+            done.name = name;
+            done.begin = copy->code_addr;
+            done.size = copy->code_size;
+            done.id = copy->program_id;
+            done.serial = serial;
+            done.img = img;
+            pending_modules.push_back(std::move(done));
+            has_pending_modules.store(true);
+        }
+    }).detach();
+}
+
+void Runtime::OnModuleUnloaded(std::uint32_t begin) {
+    const auto before = modules.size();
+    std::erase_if(modules, [&](const Module& m) { return m.begin == begin; });
+    if (modules.size() != before) generation.fetch_add(1);
+}
+
+void Runtime::SwapModules() {
+    std::vector<Module> ready;
+    {
+        std::scoped_lock lock(mutex);
+        ready.swap(pending_modules);
+        has_pending_modules.store(false);
+    }
+    for (Module& done : ready) {
+        // Só entra se o módulo ainda está lá (não foi descarregado nem trocado por outro no mesmo endereço)
+        for (Module& m : modules) {
+            if (m.serial == done.serial && !m.img) {
+                m.img = done.img;
+                generation.fetch_add(1);
+                LOG_INFO(Core, "[cashew] nativo: módulo {} traduzido e em uso: {} entradas, {:.1f} % das instruções em ARM64",
+                         m.name, m.img->entries.size(),
+                         m.img->total ? 100.0 * m.img->translated / m.img->total : 0.0);
+            }
+        }
+    }
 }
 
 void Runtime::Learn(std::uint32_t key) {
@@ -527,10 +633,11 @@ void Runtime::SaveLearned() {
 Runtime::RunResult Runtime::Run(Ctx& ctx, std::uint64_t program_id, std::uint32_t key) {
 #if CASHEW_NATIVE_EXEC
     Poll();
-    const auto img = active;
-    if (!img || img->program_id != program_id || demoted.count(key)) return RunResult::NotRun;
+    const auto main_img = active;
+    if (!main_img || main_img->program_id != program_id || demoted.count(key)) return RunResult::NotRun;
+    std::shared_ptr<LoadedImage> img;
+    if (!ImageFor(key, img)) return RunResult::NotRun;
     const auto it = img->entries.find(key);
-    if (it == img->entries.end()) return RunResult::NotRun;
     const std::int64_t start = ctx.ticks;
     reinterpret_cast<EnterFn>(img->exec)(&ctx, it->second);
     entries_count++;
@@ -539,7 +646,7 @@ Runtime::RunResult Runtime::Run(Ctx& ctx, std::uint64_t program_id, std::uint32_
     const std::uint32_t out = ctx.exit_pc;
     if (ctx.exit_reason == 1) {
         const std::uint32_t pc = out & ~1u;
-        if (pc < img->code_addr || pc - img->code_addr >= img->code_size) {
+        if (pc - main_img->code_addr >= main_img->code_size) {
             outside_misses++;
         } else {
             misses++;
@@ -588,6 +695,12 @@ Runtime::RunResult Runtime::Run(Ctx& ctx, std::uint64_t program_id, std::uint32_
 #endif
 }
 
+std::string Runtime::ModulesText() const {
+    std::string out;
+    for (const Module& m : modules) out += fmt::format("{}{}{}", out.empty() ? "" : ", ", m.name, m.img ? "" : " (traduzindo)");
+    return out.empty() ? std::string("nenhum") : out;
+}
+
 std::string Runtime::PaceLine() {
     const auto img = active;
     if (!img) {
@@ -602,10 +715,11 @@ std::string Runtime::PaceLine() {
     const std::string line = fmt::format(
         "imagem com {} entradas ({:.1f} % das instruções em ARM64); {} entradas no nativo, {} ciclos nativos; saídas: "
         "{} por ciclo, {} SVC, {} não cobertas, {} para fora do .text (CROs), {} destinos novos (aprendidos {}{}); "
-        "entradas devolvidas ao dynarmic por trabalharem pouco: {} agora, {} no total; mais saídas não cobertas: {}",
+        "entradas devolvidas ao dynarmic por trabalharem pouco: {} agora, {} no total; módulos CRO nativos: {}; mais "
+        "saídas não cobertas: {}",
         img->entries.size(), img->total ? 100.0 * img->translated / img->total : 0.0, entries_count, native_ticks,
         tickouts, svcs, uncovered_exits, outside_misses, misses, learned.size(),
-        compiling.load() ? ", recompilando" : "", demoted_now, demoted.size(), tops.empty() ? "nenhuma" : tops);
+        compiling.load() ? ", recompilando" : "", demoted_now, demoted.size(), ModulesText(), tops.empty() ? "nenhuma" : tops);
     entries_count = tickouts = misses = svcs = uncovered_exits = native_ticks = 0;
     outside_misses = demoted_now = 0;
     uncovered_pcs.clear();
