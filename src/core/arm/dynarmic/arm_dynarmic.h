@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include <map>
 #include <memory>
 #include <dynarmic/interface/A32/a32.h>
@@ -73,6 +75,7 @@ private:
     void RunNative();
     CashewRecomp::Native::Ctx native_ctx{};
     u32 native_generation = 0;
+    std::atomic<bool> native_reschedule{false};
     Core::System& system;
     Memory::MemorySystem& memory;
     std::unique_ptr<DynarmicUserCallbacks> cb;

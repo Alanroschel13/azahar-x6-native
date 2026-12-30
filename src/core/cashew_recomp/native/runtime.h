@@ -85,14 +85,24 @@ public:
     /// Roda o código nativo a partir de ctx.regs[15]/thumb. Chamado pela thread da CPU.
     /// Devolve false se a chave não estiver na imagem (não deve acontecer: o dynarmic só chama quando HasEntry disse sim).
     enum class RunResult { NotRun, Ran, RanAndDemoted };
+    /// Atende um SVC no meio do nativo: recebe o número, deixa o estado no Ctx com o PC depois do SVC (exit_pc) e
+    /// os ciclos atualizados, e diz se o nativo pode seguir (falso: o sistema vai trocar de thread)
+    using SvcHandler = std::function<bool(std::uint32_t imm)>;
     /// Roda o código nativo. RanAndDemoted: rodou, mas esta entrada só entra e sai (ponte com CROs ou SVC);
     /// daqui em diante ela fica com o dynarmic e quem chamou invalida o bloco-gancho dela.
-    RunResult Run(Ctx& ctx, std::uint64_t program_id, std::uint32_t key);
+    RunResult Run(Ctx& ctx, std::uint64_t program_id, std::uint32_t key, const SvcHandler& svc = {});
 
     /// Linha da medição pace (a cada 10 s)
     std::string PaceLine();
 
     /// Muda quando uma imagem entra em uso: o dynarmic limpa o cache para montar os blocos com o gancho novo
+    /// Sobe quando um módulo entra ou sai: o nativo para de encadear (o código em volta mudou)
+    std::uint64_t ModulesEpoch() const {
+        return modules_epoch;
+    }
+    /// Faixas de código que o dynarmic deve refazer (módulo que acabou de ganhar imagem nativa)
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> TakeInvalidations();
+
     std::uint32_t Generation() const {
         return generation.load(std::memory_order_relaxed);
     }
@@ -105,6 +115,7 @@ public:
     /// Pasta privada do app (Android: filesDir). A imagem executável só é lida e gravada ali, nunca na pasta
     /// compartilhada do usuário: outro app poderia trocar o arquivo e rodar código dentro do emulador.
     static void SetPrivateDir(const std::string& dir);
+    static std::string PrivateDir();
     /// Já há uma compilação rodando (botão ou segundo plano)
     static bool Busy();
 
@@ -130,9 +141,16 @@ private:
     std::vector<Module> pending_modules;         ///< prontos para entrar (protegida por mutex)
     std::atomic<bool> has_pending_modules{false};
     std::uint64_t module_serial = 0;
+    std::uint64_t modules_epoch = 0;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> pending_invalidations;
+    void PruneModuleFiles();
     /// A imagem (principal ou de um módulo) que tem esta entrada
     LoadedImage* ImageFor(std::uint32_t key, std::shared_ptr<LoadedImage>& hold);
     void SwapModules();
+    enum class ExitKind { Tick, Miss, Svc, Uncovered };
+    ExitKind RunOnce(Ctx& ctx, const std::shared_ptr<LoadedImage>& main_img, const std::shared_ptr<LoadedImage>& img,
+                     std::uint32_t key);
+    std::uint64_t chained_jumps = 0, chained_svcs = 0;
     std::string ModulesText() const;
 
     std::shared_ptr<LoadedImage> active;  ///< só a thread da CPU troca

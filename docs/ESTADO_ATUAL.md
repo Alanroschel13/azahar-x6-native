@@ -1,3 +1,16 @@
+## build-18: nativo encadeado, módulos CRO, ícones nítidos e cena do jogo
+
+- **Nativo segue sozinho** (`Runtime::Run`): um salto para outro módulo (principal <-> DllBattle/DllField) continua no
+  nativo, e um SVC é atendido ali mesmo (`ARM_Dynarmic::RunNative`: ciclos passados ao timer, estado para o JIT, SVC
+  do kernel, estado de volta). Volta ao dynarmic só quando os ciclos acabam, o sistema pede troca de thread
+  (`native_reschedule`), um módulo entra ou sai, ou falta tradução. SVC condicional fica com o dynarmic.
+- **Módulos CRO** (do build-17): troca de módulo não limpa mais o cache inteiro do dynarmic; só a faixa do módulo que
+  ganhou imagem é refeita. Ficam guardadas as 32 imagens de módulo mais novas.
+- **Ícones**: o ícone 48x48 do SMDH passa três vezes pelo Scale2x (48 -> 384), sem o borrão do filtro.
+- **Cena do jogo** no lugar do castelo: a tela de cima é capturada depois de ~1 min de jogo e a cada ~5 min
+  (sem telas escuras ou de uma cor só), em `files/cashew_scenes/<title id>.png`; a tela inicial a usa.
+- Auditoria: o SVC condicional e a limpeza total do cache foram corrigidos antes de publicar.
+
 ## build-17: módulos CRO também em ARM64 nativo
 
 - Log do build-16 (Pokémon Y): núcleos certos ("valendo 4,5,6,7"), mas quedas a 18 fps nas batalhas. O código da

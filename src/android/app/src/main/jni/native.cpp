@@ -40,6 +40,7 @@
 #include "common/string_util.h"
 #include "common/thread.h"
 #include "core/cashew_pace.h"
+#include "core/cashew_scene.h"
 #include "core/cashew_recomp/native/runtime.h"
 #include "core/core.h"
 #include "core/frontend/applets/default_applets.h"
@@ -404,6 +405,7 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
 
     // Cashew 3DS: medição pace zerada e a thread da emulação nos núcleos fortes
     Core::CashewPace::Reset();
+    Core::CashewScene::Reset();
     Core::CashewPace::PinCurrentThreadToFastCores();
 
     // Start running emulation

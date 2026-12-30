@@ -15,6 +15,7 @@
 #include "common/settings.h"
 #include "core/core_timing.h"
 #include "core/cashew_pace.h"
+#include "core/cashew_scene.h"
 #include "core/perf_stats.h"
 #include "video_core/gpu.h"
 
@@ -119,6 +120,7 @@ void PerfStats::EndGameFrame() {
     game_frames += 1;
     total_game_frames += 1;
     CashewPace::OnGameFrame();
+    CashewScene::OnGameFrame();
     PerfStats::game_frames_updated = true;
 }
 

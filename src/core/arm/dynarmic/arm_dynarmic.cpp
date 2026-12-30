@@ -209,6 +209,12 @@ void ARM_Dynarmic::Run() {
         native_generation = g;
         ClearInstructionCache(); // todos os JITs (um por tabela de páginas), não só o atual
     }
+    // Módulo que acabou de ganhar imagem nativa: só a faixa dele é refeita, em todos os JITs
+    for (const auto& [begin, size] : CashewRecomp::Native::Runtime::Instance().TakeInvalidations()) {
+        for (const auto& j : jits) {
+            j.second->InvalidateCacheRange(begin, size);
+        }
+    }
 
     // Cashew 3DS, recompilador etapa 2: o código do jogo é traduzido para ARM64 antes de ele chegar lá
     if (GetID() == 0 && CashewRecomp::PrecompilePending()) [[unlikely]] {
@@ -276,12 +282,54 @@ void ARM_Dynarmic::RunNative() {
     ctx.write64 = NativeWrite64;
     const s64 budget = GetTimer().GetDowncount();
     ctx.ticks = budget > 0 ? budget : 1;
-    const s64 start = ctx.ticks;
+    s64 sync_start = ctx.ticks; // ciclos já passados para o timer até aqui
+
+    // Estado do Ctx -> dynarmic (com o PC dado)
+    const auto store = [&](u32 pc_key) {
+        for (int i = 0; i < 15; i++) regs[i] = ctx.regs[i];
+        const bool out_thumb = (pc_key & 1) != 0;
+        regs[15] = pc_key & ~1u;
+        const u32 now_cpsr = jit->Cpsr();
+        const u32 new_cpsr = (now_cpsr & ~(0xF80F0000u | 0x20u | 0x0600FC00u)) | (ctx.nzcv & 0xF0000000) |
+                             ((ctx.q & 1) << 27) | (ctx.ge & 0x000F0000) | (out_thumb ? 0x20u : 0u);
+        jit->SetCpsr(new_cpsr);
+        jit->SetFpscr(ctx.fpscr);
+        std::memcpy(jit->ExtRegs().data(), ctx.ext, sizeof(ctx.ext));
+    };
+
+    // SVC no meio do nativo: o kernel do Azahar atende aqui e o nativo segue, sem voltar ao dynarmic.
+    // Para quando o sistema pede troca de thread ou uma imagem nativa mudou (módulo carregado ou descarregado).
+    const u32 generation_before = CashewRecomp::Native::Runtime::Instance().Generation();
+    const u64 epoch_before = CashewRecomp::Native::Runtime::Instance().ModulesEpoch();
+    const auto svc = [&](u32 imm) -> bool {
+        const u32 at = ctx.exit_pc;
+        const u32 next = ((at & ~1u) + ((at & 1) ? 2u : 4u)) | (at & 1);
+        GetTimer().AddTicks(static_cast<u64>(std::max<s64>(0, sync_start - ctx.ticks)));
+        store(next);
+        native_reschedule = false;
+        cb->svc_context.CallSVC(imm);
+        // Estado de volta (os SVC respondem nos registradores)
+        for (int i = 0; i < 15; i++) ctx.regs[i] = regs[i];
+        const u32 back_cpsr = jit->Cpsr();
+        ctx.nzcv = back_cpsr & 0xF0000000;
+        ctx.q = (back_cpsr >> 27) & 1;
+        ctx.ge = back_cpsr & 0x000F0000;
+        ctx.fpscr = jit->Fpscr();
+        std::memcpy(ctx.ext, jit->ExtRegs().data(), sizeof(ctx.ext));
+        const u32 back_pc = regs[15] | ((back_cpsr & 0x20) ? 1u : 0u);
+        ctx.exit_pc = back_pc;
+        const s64 left = GetTimer().GetDowncount();
+        ctx.ticks = left;
+        sync_start = left;
+        return !native_reschedule && back_pc == next && left > 0 &&
+               CashewRecomp::Native::Runtime::Instance().Generation() == generation_before &&
+               CashewRecomp::Native::Runtime::Instance().ModulesEpoch() == epoch_before;
+    };
 
     const auto process = system.Kernel().GetCurrentProcess();
     const u64 program_id = process && process->codeset ? process->codeset->program_id : 0;
     using RunResult = CashewRecomp::Native::Runtime::RunResult;
-    const RunResult result = CashewRecomp::Native::Runtime::Instance().Run(ctx, program_id, key);
+    const RunResult result = CashewRecomp::Native::Runtime::Instance().Run(ctx, program_id, key, svc);
     if (result == RunResult::NotRun) {
         // A imagem não tem mais esta entrada: o dynarmic refaz o bloco sem o gancho
         jit->InvalidateCacheRange(regs[15] & ~1u, 4);
@@ -292,15 +340,8 @@ void ARM_Dynarmic::RunNative() {
         jit->InvalidateCacheRange(key & ~1u, 4);
     }
 
-    GetTimer().AddTicks(static_cast<u64>(std::max<s64>(0, start - ctx.ticks)));
-    for (int i = 0; i < 15; i++) regs[i] = ctx.regs[i];
-    const bool out_thumb = (ctx.exit_pc & 1) != 0;
-    regs[15] = ctx.exit_pc & ~1u;
-    const u32 new_cpsr = (cpsr & ~(0xF80F0000u | 0x20u | 0x0600FC00u)) | (ctx.nzcv & 0xF0000000) | ((ctx.q & 1) << 27) |
-                         (ctx.ge & 0x000F0000) | (out_thumb ? 0x20u : 0u);
-    jit->SetCpsr(new_cpsr);
-    jit->SetFpscr(ctx.fpscr);
-    std::memcpy(jit->ExtRegs().data(), ctx.ext, sizeof(ctx.ext));
+    GetTimer().AddTicks(static_cast<u64>(std::max<s64>(0, sync_start - ctx.ticks)));
+    store(ctx.exit_pc);
 }
 
 void ARM_Dynarmic::Step() {
@@ -412,6 +453,7 @@ void ARM_Dynarmic::LoadContext(const ThreadContext& ctx) {
 }
 
 void ARM_Dynarmic::PrepareReschedule() {
+    native_reschedule = true; // Cashew 3DS: o nativo para de encadear SVCs
     if (jit->IsExecuting()) {
         jit->HaltExecution();
     }

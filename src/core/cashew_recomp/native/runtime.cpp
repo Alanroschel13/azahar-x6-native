@@ -25,6 +25,7 @@
 #if defined(__aarch64__) && (defined(__linux__) || defined(__ANDROID__))
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <dirent.h>
 #include <unistd.h>
 #define CASHEW_NATIVE_EXEC 1
 #else
@@ -219,6 +220,11 @@ void Runtime::SetPrivateDir(const std::string& dir) {
     std::scoped_lock lock(g_dir_mutex);
     g_private_dir = dir;
     while (!g_private_dir.empty() && g_private_dir.back() == '/') g_private_dir.pop_back();
+}
+
+std::string Runtime::PrivateDir() {
+    std::scoped_lock lock(g_dir_mutex);
+    return g_private_dir;
 }
 
 bool Runtime::Busy() {
@@ -548,13 +554,15 @@ void Runtime::OnModuleLoaded(const std::string& name, std::uint32_t begin, std::
         LOG_INFO(Core, "[cashew] nativo: módulo {} em 0x{:08X} ({} KB de código) carregado da imagem salva: {} entradas",
                  name, begin, m.size / 1024, m.img->entries.size());
         modules.push_back(std::move(m));
-        generation.fetch_add(1); // o dynarmic refaz os blocos do módulo com o gancho
+        modules_epoch++; // o LoadCRO já invalidou a faixa do módulo: o dynarmic refaz os blocos com o gancho
         return;
     }
     LOG_INFO(Core, "[cashew] nativo: módulo {} em 0x{:08X} ({} KB de código): traduzindo em segundo plano", name, begin,
              m.size / 1024);
     const std::uint64_t serial = m.serial, my_session = session;
     modules.push_back(std::move(m));
+    modules_epoch++;
+    PruneModuleFiles();
     auto copy = std::make_shared<LoadedCode>(std::move(lc));
     std::thread([this, copy, hash, serial, my_session, name]() {
         const CompileResult r = CompileCode(*copy, {}, nullptr);
@@ -575,10 +583,37 @@ void Runtime::OnModuleLoaded(const std::string& name, std::uint32_t begin, std::
     }).detach();
 }
 
+std::vector<std::pair<std::uint32_t, std::uint32_t>> Runtime::TakeInvalidations() {
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> out;
+    out.swap(pending_invalidations);
+    return out;
+}
+
+void Runtime::PruneModuleFiles() {
+#if CASHEW_NATIVE_EXEC
+    // Imagens de módulos (id com o bit 63: nome começando por 8-F) guardadas além das 32 mais novas saem
+    const std::string dir = Dir();
+    if (dir.empty()) return;
+    DIR* d = opendir(dir.c_str());
+    if (!d) return;
+    std::vector<std::pair<long long, std::string>> files;
+    while (dirent* e = readdir(d)) {
+        const std::string name = e->d_name;
+        if (name.size() != 20 || name.substr(16) != ".a64" || name[0] < '8' || name[0] > 'F') continue;
+        struct stat st {};
+        if (stat((dir + name).c_str(), &st) == 0) files.emplace_back(static_cast<long long>(st.st_mtime), name);
+    }
+    closedir(d);
+    if (files.size() <= 32) return;
+    std::sort(files.begin(), files.end());
+    for (std::size_t i = 0; i + 32 < files.size(); i++) std::remove((dir + files[i].second).c_str());
+#endif
+}
+
 void Runtime::OnModuleUnloaded(std::uint32_t begin) {
     const auto before = modules.size();
     std::erase_if(modules, [&](const Module& m) { return m.begin == begin; });
-    if (modules.size() != before) generation.fetch_add(1);
+    if (modules.size() != before) modules_epoch++; // a faixa é invalidada pelo próprio UnloadCRO
 }
 
 void Runtime::SwapModules() {
@@ -593,7 +628,9 @@ void Runtime::SwapModules() {
         for (Module& m : modules) {
             if (m.serial == done.serial && !m.img) {
                 m.img = done.img;
-                generation.fetch_add(1);
+                modules_epoch++;
+                // Só os blocos do módulo são refeitos (com o gancho), não o cache inteiro
+                pending_invalidations.emplace_back(m.begin, m.size);
                 LOG_INFO(Core, "[cashew] nativo: módulo {} traduzido e em uso: {} entradas, {:.1f} % das instruções em ARM64",
                          m.name, m.img->entries.size(),
                          m.img->total ? 100.0 * m.img->translated / m.img->total : 0.0);
@@ -630,19 +667,13 @@ void Runtime::SaveLearned() {
     }).detach();
 }
 
-Runtime::RunResult Runtime::Run(Ctx& ctx, std::uint64_t program_id, std::uint32_t key) {
+Runtime::ExitKind Runtime::RunOnce(Ctx& ctx, const std::shared_ptr<LoadedImage>& main_img,
+                                   const std::shared_ptr<LoadedImage>& img, std::uint32_t key) {
 #if CASHEW_NATIVE_EXEC
-    Poll();
-    const auto main_img = active;
-    if (!main_img || main_img->program_id != program_id || demoted.count(key)) return RunResult::NotRun;
-    std::shared_ptr<LoadedImage> img;
-    if (!ImageFor(key, img)) return RunResult::NotRun;
     const auto it = img->entries.find(key);
     const std::int64_t start = ctx.ticks;
     reinterpret_cast<EnterFn>(img->exec)(&ctx, it->second);
-    entries_count++;
-    const std::uint64_t used = static_cast<std::uint64_t>(std::max<std::int64_t>(0, start - ctx.ticks));
-    native_ticks += used;
+    native_ticks += static_cast<std::uint64_t>(std::max<std::int64_t>(0, start - ctx.ticks));
     const std::uint32_t out = ctx.exit_pc;
     if (ctx.exit_reason == 1) {
         const std::uint32_t pc = out & ~1u;
@@ -652,21 +683,70 @@ Runtime::RunResult Runtime::Run(Ctx& ctx, std::uint64_t program_id, std::uint32_
             misses++;
             Learn(out);
         }
-    } else if (img->entries.count(out)) {
+        return ExitKind::Miss;
+    }
+    if (img->entries.count(out)) {
         tickouts++;
-    } else {
-        // SVC ou instrução não coberta: o dynarmic segue dali
-        const std::uint32_t pc = out & ~1u;
-        std::uint8_t* page = ctx.page_table[pc >> 12];
-        std::uint32_t insn = 0;
-        if (page) std::memcpy(&insn, page + (pc & 0xFFF), (out & 1) ? 2 : 4);
-        const bool svc = (out & 1) ? (insn & 0xFF00) == 0xDF00 : (insn & 0x0F000000) == 0x0F000000;
-        if (svc) {
-            svcs++;
+        return ExitKind::Tick;
+    }
+    // SVC ou instrução não coberta
+    const std::uint32_t pc = out & ~1u;
+    std::uint8_t* page = ctx.page_table[pc >> 12];
+    std::uint32_t insn = 0;
+    if (page) std::memcpy(&insn, page + (pc & 0xFFF), (out & 1) ? 2 : 4);
+    // Só o SVC incondicional (o condicional fica com o dynarmic, que avalia a condição)
+    const bool svc = (out & 1) ? (insn & 0xFF00) == 0xDF00 : (insn & 0xFF000000) == 0xEF000000;
+    if (svc) {
+        svcs++;
+        ctx.exit_reason = (out & 1) ? (insn & 0xFF) : (insn & 0xFFFFFF); // o número do SVC para quem atende
+        return ExitKind::Svc;
+    }
+    uncovered_exits++;
+    if (uncovered_pcs.size() < 4096 || uncovered_pcs.count(out)) uncovered_pcs[out]++;
+    return ExitKind::Uncovered;
+#else
+    (void)ctx;
+    (void)main_img;
+    (void)img;
+    (void)key;
+    return ExitKind::Uncovered;
+#endif
+}
+
+Runtime::RunResult Runtime::Run(Ctx& ctx, std::uint64_t program_id, std::uint32_t key, const SvcHandler& svc) {
+#if CASHEW_NATIVE_EXEC
+    Poll();
+    const auto main_img = active;
+    if (!main_img || main_img->program_id != program_id || demoted.count(key)) return RunResult::NotRun;
+    std::shared_ptr<LoadedImage> img;
+    if (!ImageFor(key, img)) return RunResult::NotRun;
+    entries_count++;
+    // O nativo segue sozinho: um salto para outro módulo continua no nativo, e um SVC é atendido aqui mesmo.
+    // Só volta para o dynarmic quando os ciclos acabam, o sistema troca de thread ou falta tradução.
+    std::uint64_t used = 0;
+    std::int64_t seg_start = ctx.ticks;
+    std::uint32_t current = key;
+    for (int hops = 0; hops < 4096; hops++) {
+        const ExitKind kind = RunOnce(ctx, main_img, img, current);
+        used += static_cast<std::uint64_t>(std::max<std::int64_t>(0, seg_start - ctx.ticks));
+        if (ctx.ticks <= 0 || kind == ExitKind::Tick || kind == ExitKind::Uncovered) break;
+        if (kind == ExitKind::Svc) {
+            if (!svc) break;
+            const std::uint32_t imm = ctx.exit_reason;
+            ctx.exit_reason = 0;
+            if (!svc(imm)) break; // quem atende já deixou o estado e o PC depois do SVC
+            chained_svcs++;
+            seg_start = ctx.ticks;
+            if (ctx.ticks <= 0) break;
         } else {
-            uncovered_exits++;
-            if (uncovered_pcs.size() < 4096 || uncovered_pcs.count(out)) uncovered_pcs[out]++;
+            chained_jumps++;
         }
+        // Próximo trecho: outra entrada nativa (o principal ou um módulo)?
+        std::shared_ptr<LoadedImage> next;
+        if (!ImageFor(ctx.exit_pc, next)) break;
+        img = std::move(next);
+        current = ctx.exit_pc;
+        seg_start = ctx.ticks;
     }
     // Medida da entrada: depois de kSample entradas, se a média de trabalho é menor que kMinAvgTicks ciclos,
     // a troca custa mais do que o nativo ganha e a entrada volta para o dynarmic (até o jogo fechar).
@@ -691,6 +771,7 @@ Runtime::RunResult Runtime::Run(Ctx& ctx, std::uint64_t program_id, std::uint32_
     (void)ctx;
     (void)program_id;
     (void)key;
+    (void)svc;
     return RunResult::NotRun;
 #endif
 }
@@ -715,13 +796,14 @@ std::string Runtime::PaceLine() {
     const std::string line = fmt::format(
         "imagem com {} entradas ({:.1f} % das instruções em ARM64); {} entradas no nativo, {} ciclos nativos; saídas: "
         "{} por ciclo, {} SVC, {} não cobertas, {} para fora do .text (CROs), {} destinos novos (aprendidos {}{}); "
-        "entradas devolvidas ao dynarmic por trabalharem pouco: {} agora, {} no total; módulos CRO nativos: {}; mais "
-        "saídas não cobertas: {}",
+        "entradas devolvidas ao dynarmic por trabalharem pouco: {} agora, {} no total; módulos CRO nativos: {}; sem voltar "
+        "ao dynarmic: {} saltos entre módulos e {} SVC atendidos; mais saídas não cobertas: {}",
         img->entries.size(), img->total ? 100.0 * img->translated / img->total : 0.0, entries_count, native_ticks,
         tickouts, svcs, uncovered_exits, outside_misses, misses, learned.size(),
-        compiling.load() ? ", recompilando" : "", demoted_now, demoted.size(), ModulesText(), tops.empty() ? "nenhuma" : tops);
+        compiling.load() ? ", recompilando" : "", demoted_now, demoted.size(), ModulesText(), chained_jumps, chained_svcs,
+        tops.empty() ? "nenhuma" : tops);
     entries_count = tickouts = misses = svcs = uncovered_exits = native_ticks = 0;
-    outside_misses = demoted_now = 0;
+    outside_misses = demoted_now = chained_jumps = chained_svcs = 0;
     uncovered_pcs.clear();
     return line;
 }

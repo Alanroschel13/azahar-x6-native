@@ -20,11 +20,18 @@ class HomeParts(private val ui: Ui, private val actions: GameActions) {
         val stage = FrameLayout(ui.ctx)
         CoverAdapter.clip(ui, stage, 26)
         stage.minimumHeight = ui.dp(if (wide) 220 else 286)
+        // A cena do jogo (a última captura da tela de cima), lida fora da thread da tela; até lá (ou sem ela),
+        // a paisagem do tema
         val landscape = ImageView(ui.ctx).apply {
             setImageResource(if (wide) R.drawable.cw_panorama else R.drawable.cw_sunset)
-            scaleType = ImageView.ScaleType.CENTER_CROP
             drawable?.isFilterBitmap = false
+            scaleType = ImageView.ScaleType.CENTER_CROP
         }
+        val appContext = ui.ctx.applicationContext
+        Thread {
+            val scene = Covers.scene(appContext, game) ?: return@Thread
+            landscape.post { landscape.setImageBitmap(scene) }
+        }.start()
         stage.addView(landscape, FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH))
         val shade = View(ui.ctx)
         val direction = if (wide) android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT
