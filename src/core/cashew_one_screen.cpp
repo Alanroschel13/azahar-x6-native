@@ -7,7 +7,12 @@
 #include "core/cashew_one_screen.h"
 
 namespace Core::CashewOneScreen {
+namespace XY = Cashew::XY;
 namespace {
+XY::Session session;
+XYInput pending;
+u32 pending_version{};
+bool xy{}, field{}, detail{};
 enum class View { Field, Waiting, Commands, Moves, Menu };
 std::mutex mutex;
 std::atomic<u32> version{1};
@@ -92,12 +97,26 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
 }
 
 void OnModule(const std::string& name, bool loaded) {
+    if (name == "DllField") {
+        std::scoped_lock lock(mutex);
+        if (xy && field != loaded) {
+            field = loaded;
+            detail = false;
+            pending = {};
+            if (!battle) Show(View::Field);
+            ++version;
+        }
+        return;
+    }
     if (name != "DllBattle")
         return;
     std::scoped_lock lock(mutex);
     if (battle == loaded)
         return;
     battle = loaded;
+    if (xy && loaded) session.party = {};
+    pending = {};
+    detail = false;
     sampling = supported && battle;
     manual = false;
     Show(!battle ? View::Field : supported ? View::Waiting : View::Menu);
@@ -106,6 +125,7 @@ void OnModule(const std::string& name, bool loaded) {
 
 void TogglePanel() {
     std::scoped_lock lock(mutex);
+    detail = false;
     manual = view != View::Menu;
     Show(manual ? View::Menu : battle ? View::Waiting : View::Field);
 }
@@ -115,9 +135,14 @@ void OnPad(bool x_pressed, bool b_pressed) {
     if (!supported)
         return;
     if (b_pressed && view == View::Menu) {
+        if (xy && detail && !battle) {
+            detail = false;
+            return;
+        }
         manual = false;
         Show(battle ? View::Waiting : View::Field);
     } else if (x_pressed && !battle) {
+        detail = manual = false;
         Show(view == View::Menu ? View::Field : View::Menu);
     }
 }
@@ -157,11 +182,107 @@ u32 Version() {
 
 void Reset(u64 id) {
     std::scoped_lock lock(mutex);
+    xy = XY::Supported(id);
+    field = detail = false;
+    pending = {};
+    const auto revision = session.revision;
+    session = {};
+    session.revision = revision + 1;
     supported = id == 0x0004000000055D00 || id == 0x0004000000055E00 ||
                 id == 0x000400000011C400 || id == 0x000400000011C500;
     sampling = false;
     battle = manual = false;
     view = View::Field;
     ++version;
+}
+// The Android host exposes semantic actions, never screen or memory addresses, to the UI.
+static void RefreshScene() {
+    using XY::Scene;
+    Scene next = Scene::Hidden;
+    if (xy && field && !battle && !manual)
+        next = view == View::Menu ? (detail ? Scene::Detail : Scene::Menu) : Scene::Field;
+    if (xy && battle) {
+        if (view == View::Commands) next = Scene::Commands;
+        if (view == View::Moves) next = Scene::Moves;
+        if (view == View::Menu) next = Scene::Detail;
+    }
+    session.Enter(next);
+}
+
+void UpdateParty(const XY::Party& party, u32 stamp) {
+    std::scoped_lock lock(mutex);
+    if (xy && battle && stamp == version)
+        session.party = party;
+}
+
+Snapshot ReadXY() {
+    std::scoped_lock lock(mutex);
+    RefreshScene();
+    Snapshot out{};
+    out[0] = static_cast<int>(session.scene);
+    out[1] = static_cast<int>(session.revision);
+    out[2] = battle;
+    for (unsigned i = 0; i < session.party.size(); ++i) {
+        const auto& m = session.party[i];
+        const unsigned at = 3 + i * 11;
+        out[at] = m.level;
+        out[at + 1] = m.hp;
+        out[at + 2] = m.max_hp;
+        for (unsigned j = 0; j < 4; ++j) {
+            out[at + 3 + j * 2] = m.moves[j].pp;
+            out[at + 4 + j * 2] = m.moves[j].max_pp;
+        }
+    }
+    return out;
+}
+
+bool RequestXY(int action, u32 stamp) {
+    using XY::Action;
+    std::scoped_lock lock(mutex);
+    RefreshScene();
+    const auto a = static_cast<Action>(action);
+    if (!xy || pending.frames || !session.Accepts(a, stamp))
+        return false;
+    switch (a) {
+    case Action::Open: pending = {1u << 10, 0, 0, 4}; break;
+    case Action::Close: pending = {1u << 1, 0, 0, 4}; break;
+    case Action::Party:
+    case Action::Bag:
+    case Action::Original:
+        detail = true;
+        if (a != Action::Original)
+            pending = {0, a == Action::Party ? 52u : 267u, 70, 4};
+        break;
+    case Action::Fight: pending = {0, 160, 104, 4}; break;
+    case Action::Items: pending = {0, 44, 213, 4}; break;
+    case Action::Escape: pending = {0, 160, 216, 4}; break;
+    case Action::Switch: pending = {0, 276, 213, 4}; break;
+    case Action::Back:
+        if (view != View::Moves) return false;
+        pending = {0, 298, 220, 4};
+        break;
+    default: {
+        const unsigned i = action - static_cast<int>(Action::Move1);
+        pending = {0, i % 2 ? 241u : 79u, i / 2 ? 131u : 70u, 4};
+        break;
+    }
+    }
+    if (a == Action::Items || a == Action::Switch) {
+        manual = entered_submenu = false;
+        Show(View::Menu);
+    }
+    pending_version = version.load();
+    RefreshScene();
+    return true;
+}
+
+XYInput PollXY(bool enabled) {
+    std::scoped_lock lock(mutex);
+    if (!enabled || !xy || (!pending.buttons && pending_version != version))
+        pending = {};
+    auto result = pending;
+    if (pending.frames)
+        --pending.frames;
+    return result;
 }
 } // namespace Core::CashewOneScreen

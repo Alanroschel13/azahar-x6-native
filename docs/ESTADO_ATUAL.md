@@ -1,3 +1,7 @@
+## X/Y experimental e componentes nativos
+
+O APK ainda usa emulação. Veja [escopo, limitações e testes](XY.md). A integração deste passo é exclusiva de X e Y.
+
 ## Tela única experimental para Pokémon X/Y e Omega Ruby/Alpha Sapphire
 
 - Com Vulkan e Tela única ligados, X no mapa envia o botão ao jogo e mostra o menu tátil centralizado. B esconde a camada. Use "Mostrar ou ocultar menu de toque" para recuperar um submenu ou outra tela.

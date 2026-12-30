@@ -1422,6 +1422,21 @@ jstring Java_org_citra_citra_1emu_NativeLibrary_cashewCompile(JNIEnv* env, [[may
     return ToJString(env, out);
 }
 
+jboolean Java_org_citra_citra_1emu_NativeLibrary_cashewXYState(JNIEnv* env, jobject, jintArray out) {
+    if (!Settings::values.cashew_one_screen.GetValue() || !out)
+        return JNI_FALSE;
+    const auto data = Core::CashewOneScreen::ReadXY();
+    if (env->GetArrayLength(out) < static_cast<jsize>(data.size()) || !data[0])
+        return JNI_FALSE;
+    env->SetIntArrayRegion(out, 0, static_cast<jsize>(data.size()), data.data());
+    return JNI_TRUE;
+}
+
+jboolean Java_org_citra_citra_1emu_NativeLibrary_cashewXYAction(JNIEnv*, jobject, jint action, jint revision) {
+    return Settings::values.cashew_one_screen.GetValue() &&
+           Core::CashewOneScreen::RequestXY(action, revision);
+}
+
 void Java_org_citra_citra_1emu_NativeLibrary_cashewTogglePanel([[maybe_unused]] JNIEnv* env,
                                                                [[maybe_unused]] jobject obj) {
     Core::CashewOneScreen::TogglePanel();

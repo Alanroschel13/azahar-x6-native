@@ -224,6 +224,8 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
 
         const InputOverride input = GetInputOverride();
         state.hex |= input.buttons;
+        const auto xy = Core::CashewOneScreen::PollXY(Settings::values.cashew_one_screen.GetValue());
+        state.hex |= xy.buttons;
 
         // Get current circle pad position and update circle pad direction
         float circle_pad_x_f, circle_pad_y_f;
@@ -309,6 +311,11 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
         }
         touch_entry.x = static_cast<u16>(x * Core::kScreenBottomWidth);
         touch_entry.y = static_cast<u16>(y * Core::kScreenBottomHeight);
+        if (!pressed && xy.frames && !xy.buttons) {
+            pressed = true;
+            touch_entry.x = static_cast<u16>(xy.x);
+            touch_entry.y = static_cast<u16>(xy.y);
+        }
         if (!pressed && input.touch_pressed) {
             pressed = true;
             touch_entry.x = std::min<u16>(input.touch_x, Core::kScreenBottomWidth - 1);

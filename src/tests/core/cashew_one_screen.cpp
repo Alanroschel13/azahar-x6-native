@@ -2,6 +2,7 @@
 // Licensed under GPLv2 or any later version
 #include <catch2/catch_test_macros.hpp>
 #include "core/cashew_one_screen.h"
+#include "core/xy_bridge.h"
 
 TEST_CASE("Cashew touch controls follow the lower display", "[core]") {
     using namespace Core::CashewOneScreen;
@@ -69,4 +70,48 @@ TEST_CASE("Cashew touch controls follow the lower display", "[core]") {
     REQUIRE(layout().bottom_screen_enabled);
     Reset(0);
     REQUIRE(!layout().bottom_screen_enabled);
+}
+
+
+TEST_CASE("XY ignores stale taps, rejects bad stats and isolates other titles", "[core]") {
+    using namespace Core::CashewOneScreen;
+    using Cashew::XY::Action;
+    Core::XYBridge::Record raw{};
+    raw[0] = 26;
+    raw[2] = 17;
+    raw[10] = 7;
+    raw[266] = 34;
+    raw[267] = 35;
+    auto member = Core::XYBridge::Decode(raw);
+    REQUIRE(member.Valid());
+    raw[2] = 80;
+    REQUIRE(!Core::XYBridge::Decode(raw).Valid());
+    for (const auto id : {0x0004000000055D00ULL, 0x0004000000055E00ULL}) {
+        Reset(id);
+        OnModule("DllField", true);
+        const auto field = ReadXY();
+        REQUIRE(RequestXY(static_cast<int>(Action::Open), field[1]));
+        REQUIRE(PollXY(true).buttons == (1u << 10));
+        OnPad(true, false);
+        const auto menu = ReadXY();
+        REQUIRE(menu[0] == 2);
+        REQUIRE(!RequestXY(static_cast<int>(Action::Open), field[1]));
+        for (int i=0; i<3; ++i) REQUIRE(PollXY(true).buttons == (1u << 10));
+        REQUIRE(!PollXY(true).frames);
+        REQUIRE(RequestXY(static_cast<int>(Action::Party), menu[1]));
+        REQUIRE(PollXY(true).x == 52);
+        OnModule("DllBattle", true);
+        REQUIRE(!PollXY(true).frames);
+        UpdateParty({member}, Version());
+        REQUIRE(ReadXY()[4] == 17);
+        OnModule("DllBattle", false);
+        REQUIRE(ReadXY()[3] == 7);
+        OnModule("DllField", false);
+        REQUIRE(ReadXY()[0] == 0);
+    }
+    Reset(0x000400000011C400);
+    OnModule("DllField", true);
+    REQUIRE(ReadXY()[0] == 0);
+    REQUIRE(ReadXY()[3] == 0);
+    Reset(0);
 }

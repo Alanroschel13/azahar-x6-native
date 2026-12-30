@@ -220,6 +220,8 @@ object NativeLibrary {
     external fun cashewSetPrivateDir(path: String)
     /** Tela única: mostra ou esconde o painel da tela de baixo */
     external fun cashewTogglePanel()
+    external fun cashewXYState(out: IntArray): Boolean
+    external fun cashewXYAction(action: Int, revision: Int): Boolean
     external fun cashewCompileProgress(): Float
     external fun cashewCompileStep(): String
     /** "" se não há; senão "traduzidas\ttotal\tentradas\taprendidos\tbytes\tcriado\tversão atual(1/0)" */

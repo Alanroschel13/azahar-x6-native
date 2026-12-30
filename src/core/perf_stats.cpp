@@ -16,6 +16,7 @@
 #include "core/core_timing.h"
 #include "core/cashew_pace.h"
 #include "core/cashew_fps.h"
+#include "core/xy_bridge.h"
 #include "core/cashew_scene.h"
 #include "core/perf_stats.h"
 #include "video_core/gpu.h"
@@ -123,6 +124,7 @@ void PerfStats::EndGameFrame() {
     CashewPace::OnGameFrame();
     CashewScene::OnGameFrame();
     CashewFps::OnGameFrame();
+    XYBridge::Update();
     PerfStats::game_frames_updated = true;
 }
 

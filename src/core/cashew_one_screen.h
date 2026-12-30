@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include "core/frontend/framebuffer_layout.h"
+#include "xy/xy.h"
 
 namespace Core::CashewOneScreen {
 Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portrait);
@@ -15,6 +16,14 @@ void OnPad(bool x_pressed, bool b_pressed);
 void OnWidgetTap(unsigned index, u32 layout_version);
 u32 Version();
 void Reset(u64 program_id);
+using Snapshot = std::array<int, 3 + 6 * 11>;
+struct XYInput {
+    u32 buttons{}, x{}, y{}, frames{};
+};
+Snapshot ReadXY();
+void UpdateParty(const Cashew::XY::Party& party, u32 stamp);
+bool RequestXY(int action, u32 stamp);
+XYInput PollXY(bool enabled);
 
 // Three samples per control, away from the labels. The last group covers Back.
 struct Point {

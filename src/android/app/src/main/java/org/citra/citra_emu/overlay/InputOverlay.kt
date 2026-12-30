@@ -51,6 +51,12 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
     private val overlayDpads: MutableSet<InputOverlayDrawableDpad> = HashSet()
     private val overlayJoysticks: MutableSet<InputOverlayDrawableJoystick> = HashSet()
     private var isInEditMode = false
+    private val xyOverlay = XYOverlay(this)
+
+    override fun onDetachedFromWindow() {
+        xyOverlay.stop()
+        super.onDetachedFromWindow()
+    }
     private var buttonBeingConfigured: InputOverlayDrawableButton? = null
     private var dpadBeingConfigured: InputOverlayDrawableDpad? = null
     private var joystickBeingConfigured: InputOverlayDrawableJoystick? = null
@@ -90,6 +96,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
         overlayButtons.forEach { it.draw(canvas) }
         overlayDpads.forEach { it.draw(canvas) }
         overlayJoysticks.forEach { it.draw(canvas) }
+        if (!isInEditMode) xyOverlay.draw(canvas)
     }
 
     private fun swapScreen() {
@@ -118,6 +125,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
             return onTouchWhileEditing(event)
         }
 
+        if (xyOverlay.touch(event)) return true
+
         // Deliver the touch events as they arrive instead of batching them to the next
         // frame.
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -142,6 +151,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
         // (Only happens if we're dragging the touch)
         for (pointerIndex in pointerList) {
             val pointerId = event.getPointerId(pointerIndex)
+            if (xyOverlay.owns(pointerId)) continue
 
             var xPosition = event.getX(pointerIndex).toInt()
             var yPosition = event.getY(pointerIndex).toInt()

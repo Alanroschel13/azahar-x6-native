@@ -489,6 +489,8 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
     cashew_pace.cpp
     cashew_pace.h
     cashew_fps.cpp
+    xy_bridge.cpp
+    xy_bridge.h
     cashew_one_screen.cpp
     cashew_one_screen.h
     cashew_fps.h
@@ -530,6 +532,7 @@ endif()
 
 create_target_directory_groups(citra_core)
 
+target_link_libraries(citra_core PRIVATE cashew_xy)
 target_link_libraries(citra_core PUBLIC citra_common PRIVATE audio_core network video_core input_common)
 target_link_libraries(citra_core PRIVATE Boost::boost Boost::serialization Boost::iostreams httplib)
 target_link_libraries(citra_core PUBLIC dds-ktx PRIVATE cryptopp fmt lodepng open_source_archives)

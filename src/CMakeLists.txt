@@ -197,6 +197,7 @@ if(ENABLE_SURFACE_VIEWER)
 endif()
 
 add_subdirectory(common)
+add_subdirectory(xy)
 add_subdirectory(core)
 add_subdirectory(video_core)
 add_subdirectory(audio_core)

@@ -1,0 +1,47 @@
+name: XY native components
+on:
+  push:
+    branches: [main]
+    paths: ['src/xy/**', '.github/workflows/xy-native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Testar componentes em ARM64 sem o emulador
+        run: |
+          test "$(uname -m)" = aarch64
+          cmake -S src/xy -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+          ldd build/xy_test
+          if nm -C build/xy_test | grep -Ei 'Dynarmic|CashewRecomp|Core::System|Kernel::Process|Pica::'; then exit 1; fi
+  android:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Compilar biblioteca isolada para Android arm64-v8a
+        run: |
+          cmake -S src/xy -B arm64 -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28
+          cmake --build arm64
+          tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$tools/llvm-readelf" -h arm64/xy_test | grep AArch64
+          "$tools/llvm-readelf" -d arm64/xy_test
+          "$tools/llvm-nm" -uC arm64/libcashew_xy.a > symbols.txt
+          if grep -Ei 'Dynarmic|CashewRecomp|Core::System|Kernel::Process|Pica::' symbols.txt; then exit 1; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xy-components-arm64-v8a
+          path: |
+            arm64/libcashew_xy.a
+            arm64/xy_test
+            src/xy/*.h
+            symbols.txt
