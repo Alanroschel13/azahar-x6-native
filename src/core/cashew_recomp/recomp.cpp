@@ -152,6 +152,10 @@ void OnGameLoaded(LoadedCode code) {
     }
     // Etapa 4: a imagem ARM64 salva (ou a compilação em segundo plano)
     Native::Runtime::Instance().OnGameLoaded(code);
+    // Com o nativo ligado, as etapas 1 e 2 são trabalho repetido: a imagem ARM64 já tem a própria análise, e os
+    // blocos que o dynarmic pré-traduziria (centenas de milhares) quase não são usados. Elas só rodam com ele
+    // desligado, e assim o começo do jogo fica com a CPU e a memória livres.
+    if (Settings::values.cashew_recomp_native.GetValue()) return;
     if (!Settings::values.cashew_recomp_analyze.GetValue() && !Settings::values.cashew_recomp_precompile.GetValue())
         return;
     if (code.code_size == 0 || code.image.empty()) return;

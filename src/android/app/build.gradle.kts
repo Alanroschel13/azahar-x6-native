@@ -3,12 +3,10 @@
 // Refer to the LICENSE.txt file included.
 
 import android.databinding.tool.ext.capitalizeUS
-import de.undercouch.gradle.tasks.download.Download
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("de.undercouch.download") version "5.5.0"
     id("kotlin-parcelize")
     kotlin("plugin.serialization") version "2.0.20"
     id("androidx.navigation.safeargs.kotlin")
@@ -23,7 +21,6 @@ plugins {
 val autoVersion = (((System.currentTimeMillis() / 1000) - 1451606400) / 10).toInt()
 val abiFilter = listOf("arm64-v8a") // Cashew 3DS: só o POCO X6 Pro (arm64)
 
-val downloadedJniLibsPath = "${layout.buildDirectory.get().asFile.path}/downloadedJniLibs"
 
 android {
     namespace = "org.citra.citra_emu"
@@ -190,12 +187,6 @@ android {
         }
     }
 
-    sourceSets {
-        named("main") {
-            // Set up path for downloaded native libraries
-            jniLibs.srcDir(downloadedJniLibsPath)
-        }
-    }
 }
 
 dependencies {
@@ -219,31 +210,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.2")
 }
 
-// Download Vulkan Validation Layers from the KhronosGroup GitHub.
-val downloadVulkanValidationLayers = tasks.register<Download>("downloadVulkanValidationLayers") {
-    src(
-        "https://github.com/KhronosGroup/Vulkan-ValidationLayers/releases/download/vulkan-sdk-1.4.313.0/android-binaries-1.4.313.0.zip"
-    )
-    dest(file("${layout.buildDirectory.get().asFile.path}/tmp/Vulkan-ValidationLayers.zip"))
-    onlyIfModified(true)
-}
-
-// Extract Vulkan Validation Layers into the downloaded native libraries directory.
-val unzipVulkanValidationLayers = tasks.register<Copy>("unzipVulkanValidationLayers") {
-    dependsOn(downloadVulkanValidationLayers)
-    from(zipTree(downloadVulkanValidationLayers.get().dest)) {
-        // Exclude the top level directory in the zip as it violates the expected jniLibs directory structure.
-        eachFile {
-            relativePath = RelativePath(true, *relativePath.segments.drop(1).toTypedArray())
-        }
-        includeEmptyDirs = false
-    }
-    into(downloadedJniLibsPath)
-}
-
-tasks.named("preBuild") {
-    dependsOn(unzipVulkanValidationLayers)
-}
+// Cashew 3DS: a camada de validação do Vulkan (23 MB, só para depurar a GPU) não vai mais no APK.
+// Sem ela, ligar a depuração do renderizador só registra no log que a camada não está disponível.
 
 ktlint {
     version = "1.8.0"

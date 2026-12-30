@@ -1,3 +1,10 @@
+## build-14: app mais leve
+
+- Sai do APK a camada de validação do Vulkan (23 MB, ferramenta para depurar a GPU, baixada a cada build): o APK
+  fica uns 8 MB menor. Ligar a depuração do renderizador só registra no log que a camada não existe.
+- Com o nativo ligado, as etapas 1 e 2 do recompilador não rodam mais ao abrir o jogo (análise repetida e
+  pré-tradução de ~360 mil blocos no dynarmic). Com o nativo desligado, elas continuam como antes.
+
 ## build-13: menos trocas entre o nativo e o dynarmic
 
 - Log do build-12 (Pokémon Y): o erro fatal sumiu, o jogo chega ao mapa (DllField). Mas 13,6 fps: em 10 s houve
