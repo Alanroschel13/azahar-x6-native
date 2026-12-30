@@ -31,7 +31,10 @@ std::deque<Step> script;
 u32 script_wait{};
 bool script_active{};
 constexpr u32 kSecond = 234;
-Step Tap(u32 x, u32 y, u32 wait) { return {{0, x, y, 8}, wait}; }
+// Quanto tempo um toque fica apertado (leituras do HID). O jogo roda a 30 quadros: 4 leituras (17 ms) às vezes
+// caíam entre dois quadros e o toque se perdia, por isso o usuário precisava tocar 2 ou 3 vezes.
+constexpr u32 kHold = 14;
+Step Tap(u32 x, u32 y, u32 wait) { return {{0, x, y, kHold}, wait}; }
 enum class View { Field, Waiting, Commands, Moves, Menu };
 std::mutex mutex;
 std::atomic<u32> version{1};
@@ -282,15 +285,15 @@ bool RequestXY(int action, u32 stamp) {
     if (!xy || pending.frames || script_active || !session.Accepts(a, stamp))
         return false;
     switch (a) {
-    case Action::Open: pending = {1u << 10, 0, 0, 4}; break;
-    case Action::Close: pending = {1u << 1, 0, 0, 4}; break;
+    case Action::Open: pending = {1u << 10, 0, 0, kHold}; break;
+    case Action::Close: pending = {1u << 1, 0, 0, kHold}; break;
     case Action::Party:
         // Equipe nativa: nada é enviado ao jogo; a interface desenha o time lido da memória.
         detail = true;
         break;
     case Action::Bag:
         detail = bag = true;
-        pending = {0, 79u, 120, 8}; // BAG no menu do X (gravação do usuário)
+        pending = {0, 79u, 120, kHold}; // BAG no menu do X (gravação do usuário)
         ++version;
         break;
     case Action::Original:
@@ -303,10 +306,10 @@ bool RequestXY(int action, u32 stamp) {
         manual = true;
         detail = bag = false;
         break;
-    case Action::Fight: pending = {0, 160, 104, 4}; break;
-    case Action::Items: pending = {0, 44, 213, 4}; break;
-    case Action::Escape: pending = {0, 160, 216, 4}; break;
-    case Action::Switch: pending = {0, 276, 213, 4}; break;
+    case Action::Fight: pending = {0, 160, 104, kHold}; break;
+    case Action::Items: pending = {0, 44, 213, kHold}; break;
+    case Action::Escape: pending = {0, 160, 216, kHold}; break;
+    case Action::Switch: pending = {0, 276, 213, kHold}; break;
     case Action::Back:
         if (view == View::Menu && detail && !bag && !battle) {
             detail = false; // Sai da Equipe nativa; nada vai ao jogo.
@@ -314,11 +317,11 @@ bool RequestXY(int action, u32 stamp) {
             return true;
         }
         if (view != View::Moves) return false;
-        pending = {0, 298, 220, 4};
+        pending = {0, 298, 220, kHold};
         break;
     default: {
         const unsigned i = action - static_cast<int>(Action::Move1);
-        pending = {0, i % 2 ? 241u : 79u, i / 2 ? 131u : 70u, 4};
+        pending = {0, i % 2 ? 241u : 79u, i / 2 ? 131u : 70u, kHold};
         break;
     }
     }
@@ -369,6 +372,10 @@ XYInput PollXY(bool enabled) {
         pending = {};
     auto result = pending;
     result.exclusive = script_active;
+    // Com o menu próprio aberto no campo, o menu do X do jogo fica aberto e escondido atrás.
+    // O A e os direcionais iriam para ele (abrindo a Equipe do jogo, que só tem fundo verde em cima).
+    if (xy && field && !battle && view == View::Menu && !bag)
+        result.mask = 0x1u | 0xF0u | 0x800u | 0xF0000000u; // A, cruz, Y e direções do analógico
     if (pending.frames && --pending.frames == 0)
         pending = {};
     return result;

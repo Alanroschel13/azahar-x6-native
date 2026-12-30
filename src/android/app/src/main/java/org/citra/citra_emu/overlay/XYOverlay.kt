@@ -1023,10 +1023,8 @@ internal class XYOverlay(private val host: View) {
     }
 
 
-    private fun edgeShift(): Float {
-        val right = if (host.width < host.height) 400f else min(400f, (host.width * .81f - dx) / scale)
-        return right - 400f
-    }
+    /** Os botões da batalha ficam rentes à borda direita da imagem do jogo, como no FullDex. */
+    private fun edgeShift(): Float = 0f
 
     // ---------- toque ----------
 

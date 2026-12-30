@@ -49,6 +49,19 @@
 
 ## Histórico de trabalho
 
+### 30/12/2026 • Correções do teste do build 32 (Claude)
+
+- **Relato do usuário:**
+  - botões da batalha muito no centro;
+  - golpe exige 2 ou 3 toques;
+  - "Pokémon" levou à tela de baixo. O print mostra só o fundo verde do topo, ou seja, a Equipe do jogo aberta por trás.
+- **Causa provável do verde:** com o menu próprio aberto, o menu do X do jogo continua aberto atrás, com o cursor em POKÉMON. O botão A físico ou o analógico confirmavam esse menu escondido.
+- **Feito:**
+  - Com o menu próprio aberto no campo, A, cruz, Y e analógico não chegam ao jogo (`XYInput::mask`, aplicado em hid.cpp também às direções do analógico).
+  - Todos os toques e botões injetados ficam apertados 14 leituras do HID (~60 ms) em vez de 4 (~17 ms). Com o jogo a 30 quadros, um toque de 17 ms às vezes caía entre dois quadros.
+  - Botões da batalha rentes à borda direita da imagem do jogo; o limite de 81% da largura saiu.
+- **Verificado:** Gradle completo passou localmente. Sem teste no aparelho.
+
 ### 30/12/2026 • Salvar, Opções, troca e itens pela tela escondida (Claude)
 
 - **Base:** três gravações do usuário com Tela única desligada: menu do X e telas do campo; batalha contra treinador; uso de Potion no campo, Poké Ball e Potion na batalha. As coordenadas (tela de baixo, 320x240) foram medidas nelas.

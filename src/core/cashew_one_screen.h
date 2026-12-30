@@ -24,6 +24,7 @@ using Snapshot = std::array<int, 3 + 6 * 11>;
 struct XYInput {
     u32 buttons{}, x{}, y{}, frames{};
     bool exclusive{}; // durante uma sequência automática, os botões físicos não chegam ao jogo
+    u32 mask{};       // botões físicos que não chegam ao jogo (A e direcionais com o menu próprio aberto)
 };
 Snapshot ReadXY();
 void UpdateParty(const Cashew::XY::Party& party, u32 stamp);
