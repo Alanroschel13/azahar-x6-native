@@ -22,6 +22,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include "core/cashew_recomp/native/native_abi.h"
 #include "core/cashew_recomp/recomp.h"
@@ -78,7 +79,10 @@ public:
 
     /// Roda o código nativo a partir de ctx.regs[15]/thumb. Chamado pela thread da CPU.
     /// Devolve false se a chave não estiver na imagem (não deve acontecer: o dynarmic só chama quando HasEntry disse sim).
-    bool Run(Ctx& ctx, std::uint64_t program_id, std::uint32_t key);
+    enum class RunResult { NotRun, Ran, RanAndDemoted };
+    /// Roda o código nativo. RanAndDemoted: rodou, mas esta entrada só entra e sai (ponte com CROs ou SVC);
+    /// daqui em diante ela fica com o dynarmic e quem chamou invalida o bloco-gancho dela.
+    RunResult Run(Ctx& ctx, std::uint64_t program_id, std::uint32_t key);
 
     /// Linha da medição pace (a cada 10 s)
     std::string PaceLine();
@@ -131,6 +135,17 @@ private:
     std::uint64_t entries_count = 0, tickouts = 0, misses = 0, svcs = 0, uncovered_exits = 0;
     std::uint64_t native_ticks = 0;
     std::unordered_map<std::uint32_t, std::uint32_t> uncovered_pcs;
+    std::uint64_t outside_misses = 0; ///< saltos indiretos para fora do .text (CROs, heap)
+
+    /// Entradas que trabalham pouco a cada vez: cada troca dynarmic <-> nativo copia o estado inteiro, e uma
+    /// entrada que só faz a ponte com um CRO custa mais do que ganha. Medidas e devolvidas ao dynarmic.
+    struct EntryStat {
+        std::uint32_t runs = 0;
+        std::uint64_t ticks = 0;
+    };
+    std::unordered_map<std::uint32_t, EntryStat> entry_stats;
+    std::unordered_set<std::uint32_t> demoted;
+    std::uint64_t demoted_now = 0;
 };
 
 /// Hash do .text, para saber se a imagem salva é deste código

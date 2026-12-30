@@ -1,3 +1,14 @@
+## build-13: menos trocas entre o nativo e o dynarmic
+
+- Log do build-12 (Pokémon Y): o erro fatal sumiu, o jogo chega ao mapa (DllField). Mas 13,6 fps: em 10 s houve
+  9,1 milhões de entradas no nativo e 9,09 milhões delas saíram na hora por um salto para um CRO (código fora do
+  .text, que fica com o dynarmic). Cada troca copia o estado inteiro: quase 1 milhão de trocas por segundo.
+- Agora cada entrada é medida: depois de 256 entradas, se a média de trabalho fica abaixo de 1024 ciclos, ela volta
+  para o dynarmic até o jogo fechar (`Runtime::Run` -> `RanAndDemoted`, o bloco-gancho é invalidado). O nativo fica
+  onde roda bastante a cada entrada (laços, tickouts) e por dentro dele os saltos continuam nativos.
+- Linha `pace nativo`: separa os saltos para fora do .text (CROs) dos destinos novos e mostra as entradas devolvidas.
+- Falta: comparar no mesmo trecho com o nativo ligado e desligado.
+
 ## build-12: correção do erro fatal no Pokémon Y e log resumido
 
 - **Erro fatal (Pokémon Y, logo depois de carregar os módulos CRO):** o tradutor copiava os literais do .text

@@ -406,7 +406,10 @@ void Runtime::OnGameLoaded(const LoadedCode& code) {
     unenterable.clear();
     learned_since_compile = 0;
     entries_count = tickouts = misses = svcs = uncovered_exits = native_ticks = 0;
+    outside_misses = demoted_now = 0;
     uncovered_pcs.clear();
+    entry_stats.clear();
+    demoted.clear();
     game_id = code.program_id;
     game_hash = CodeHash(code);
     code_copy = std::make_unique<LoadedCode>(code);
@@ -490,7 +493,7 @@ void Runtime::Poll() {
 bool Runtime::HasEntry(std::uint64_t program_id, std::uint32_t key) {
     Poll();
     const auto img = active;
-    return img && img->program_id == program_id && img->entries.count(key);
+    return img && img->program_id == program_id && img->entries.count(key) && !demoted.count(key);
 }
 
 void Runtime::Learn(std::uint32_t key) {
@@ -521,21 +524,27 @@ void Runtime::SaveLearned() {
     }).detach();
 }
 
-bool Runtime::Run(Ctx& ctx, std::uint64_t program_id, std::uint32_t key) {
+Runtime::RunResult Runtime::Run(Ctx& ctx, std::uint64_t program_id, std::uint32_t key) {
 #if CASHEW_NATIVE_EXEC
     Poll();
     const auto img = active;
-    if (!img || img->program_id != program_id) return false;
+    if (!img || img->program_id != program_id || demoted.count(key)) return RunResult::NotRun;
     const auto it = img->entries.find(key);
-    if (it == img->entries.end()) return false;
+    if (it == img->entries.end()) return RunResult::NotRun;
     const std::int64_t start = ctx.ticks;
     reinterpret_cast<EnterFn>(img->exec)(&ctx, it->second);
     entries_count++;
-    native_ticks += static_cast<std::uint64_t>(std::max<std::int64_t>(0, start - ctx.ticks));
+    const std::uint64_t used = static_cast<std::uint64_t>(std::max<std::int64_t>(0, start - ctx.ticks));
+    native_ticks += used;
     const std::uint32_t out = ctx.exit_pc;
     if (ctx.exit_reason == 1) {
-        misses++;
-        Learn(out);
+        const std::uint32_t pc = out & ~1u;
+        if (pc < img->code_addr || pc - img->code_addr >= img->code_size) {
+            outside_misses++;
+        } else {
+            misses++;
+            Learn(out);
+        }
     } else if (img->entries.count(out)) {
         tickouts++;
     } else {
@@ -552,12 +561,30 @@ bool Runtime::Run(Ctx& ctx, std::uint64_t program_id, std::uint32_t key) {
             if (uncovered_pcs.size() < 4096 || uncovered_pcs.count(out)) uncovered_pcs[out]++;
         }
     }
-    return true;
+    // Medida da entrada: depois de kSample entradas, se a média de trabalho é menor que kMinAvgTicks ciclos,
+    // a troca custa mais do que o nativo ganha e a entrada volta para o dynarmic (até o jogo fechar).
+    constexpr std::uint32_t kSample = 256;
+    constexpr std::uint64_t kMinAvgTicks = 1024;
+    auto& st = entry_stats[key];
+    if (st.runs != UINT32_MAX) {
+        st.runs++;
+        st.ticks += used;
+        if (st.runs >= kSample) {
+            if (st.ticks < kMinAvgTicks * st.runs) {
+                demoted.insert(key);
+                demoted_now++;
+                entry_stats.erase(key);
+                return RunResult::RanAndDemoted;
+            }
+            st.runs = UINT32_MAX; // fica no nativo
+        }
+    }
+    return RunResult::Ran;
 #else
     (void)ctx;
     (void)program_id;
     (void)key;
-    return false;
+    return RunResult::NotRun;
 #endif
 }
 
@@ -574,11 +601,13 @@ std::string Runtime::PaceLine() {
     }
     const std::string line = fmt::format(
         "imagem com {} entradas ({:.1f} % das instruções em ARM64); {} entradas no nativo, {} ciclos nativos; saídas: "
-        "{} por ciclo, {} SVC, {} não cobertas, {} destinos novos (aprendidos {}{}); mais saídas não cobertas: {}",
+        "{} por ciclo, {} SVC, {} não cobertas, {} para fora do .text (CROs), {} destinos novos (aprendidos {}{}); "
+        "entradas devolvidas ao dynarmic por trabalharem pouco: {} agora, {} no total; mais saídas não cobertas: {}",
         img->entries.size(), img->total ? 100.0 * img->translated / img->total : 0.0, entries_count, native_ticks,
-        tickouts, svcs, uncovered_exits, misses, learned.size(), compiling.load() ? ", recompilando" : "",
-        tops.empty() ? "nenhuma" : tops);
+        tickouts, svcs, uncovered_exits, outside_misses, misses, learned.size(),
+        compiling.load() ? ", recompilando" : "", demoted_now, demoted.size(), tops.empty() ? "nenhuma" : tops);
     entries_count = tickouts = misses = svcs = uncovered_exits = native_ticks = 0;
+    outside_misses = demoted_now = 0;
     uncovered_pcs.clear();
     return line;
 }

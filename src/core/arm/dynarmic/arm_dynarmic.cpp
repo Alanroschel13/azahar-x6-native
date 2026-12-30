@@ -280,10 +280,16 @@ void ARM_Dynarmic::RunNative() {
 
     const auto process = system.Kernel().GetCurrentProcess();
     const u64 program_id = process && process->codeset ? process->codeset->program_id : 0;
-    if (!CashewRecomp::Native::Runtime::Instance().Run(ctx, program_id, key)) {
+    using RunResult = CashewRecomp::Native::Runtime::RunResult;
+    const RunResult result = CashewRecomp::Native::Runtime::Instance().Run(ctx, program_id, key);
+    if (result == RunResult::NotRun) {
         // A imagem não tem mais esta entrada: o dynarmic refaz o bloco sem o gancho
         jit->InvalidateCacheRange(regs[15] & ~1u, 4);
         return;
+    }
+    if (result == RunResult::RanAndDemoted) {
+        // Esta entrada só fazia a ponte: na próxima vez o dynarmic roda o bloco dela por conta própria
+        jit->InvalidateCacheRange(key & ~1u, 4);
     }
 
     GetTimer().AddTicks(static_cast<u64>(std::max<s64>(0, start - ctx.ticks)));
