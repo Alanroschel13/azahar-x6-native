@@ -60,14 +60,14 @@ int main() {
     for (std::uint32_t k = 0; k < 24; ++k) {
         PartyMon mon;
         mon.species = 650; mon.item = 1; mon.level = 11; mon.hp = 32; mon.max_hp = 33; mon.status = 0;
-        mon.moves = {33, 45, 22, 0}; mon.pp = {35, 40, 25, 0}; mon.nickname = "Chespin";
+        mon.moves = {33, 45, 22, 0}; mon.pp = {35, 40, 25, 0}; mon.nickname = "Chespin"; mon.trainer = "Alan";
         const std::uint32_t ec = 0x1234567u + (k << 13);
         std::array<std::uint8_t, kBoxSize> box{};
         std::array<std::uint8_t, kStatsSize> stats{};
         EncodePK6ForTest(mon, ec, box, stats);
         const auto back = DecodePK6(box, stats);
         CHECK(back && back->species == 650 && back->level == 11 && back->hp == 32 && back->max_hp == 33);
-        CHECK(back->moves[1] == 45 && back->pp[2] == 25 && back->nickname == "Chespin");
+        CHECK(back->moves[1] == 45 && back->pp[2] == 25 && back->nickname == "Chespin" && back->trainer == "Alan");
         auto bad = box; bad[100] ^= 1;
         CHECK(!DecodePK6(bad, stats));
     }

@@ -78,11 +78,15 @@ std::optional<PartyMon> DecodePK6(std::span<const std::uint8_t, kBoxSize> box,
         m.moves[i] = U16(plain.data() + 0x5A + 2 * i);
         m.pp[i] = plain[0x62 + i];
     }
-    for (unsigned i = 0; i < 12; ++i) {
-        const std::uint16_t c = U16(plain.data() + 0x40 + 2 * i);
-        if (c == 0) break;
-        AppendUtf8(m.nickname, c);
-    }
+    auto name = [&](std::size_t at, std::string& out) {
+        for (unsigned i = 0; i < 12; ++i) {
+            const std::uint16_t c = U16(plain.data() + at + 2 * i);
+            if (c == 0) break;
+            AppendUtf8(out, c);
+        }
+    };
+    name(0x40, m.nickname);
+    name(0xB0, m.trainer);
     // Status do time (a partir de 0xE8): status em 0xE8, nível em 0xEC, HP em 0xF0 e 0xF2
     m.status = st[0];
     m.level = st[0xEC - 0xE8];
@@ -109,6 +113,7 @@ void EncodePK6ForTest(const PartyMon& mon, std::uint32_t ec, std::array<std::uin
         plain[0x62 + i] = static_cast<std::uint8_t>(mon.pp[i]);
     }
     for (std::size_t i = 0; i < mon.nickname.size() && i < 12; ++i) Put16(plain.data() + 0x40 + 2 * i, static_cast<std::uint8_t>(mon.nickname[i]));
+    for (std::size_t i = 0; i < mon.trainer.size() && i < 12; ++i) Put16(plain.data() + 0xB0 + 2 * i, static_cast<std::uint8_t>(mon.trainer[i]));
     Put16(plain.data() + 6, Checksum(plain.data()));
     const unsigned sv = ((ec >> 13) & 31) % 24;
     box = plain;

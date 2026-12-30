@@ -329,7 +329,7 @@ void UpdateNativeParty(const std::array<std::optional<XY::PartyMon>, 6>& party) 
         native_party = party;
 }
 
-// Uma linha por Pokémon: espécie, nível, HP, HP máx., status, golpes (4), PP (4) e apelido, separados por TAB.
+// Uma linha por Pokémon: espécie, nível, HP, HP máx., status, golpes (4), PP (4), apelido e treinador, separados por TAB.
 std::string ReadNativeParty() {
     std::scoped_lock lock(mutex);
     std::string out;
@@ -343,7 +343,10 @@ std::string ReadNativeParty() {
                std::to_string(m->max_hp) + '\t' + std::to_string(m->status);
         for (const auto v : m->moves) out += '\t' + std::to_string(v);
         for (const auto v : m->pp) out += '\t' + std::to_string(v);
-        out += '\t' + name + '\n';
+        std::string trainer;
+        for (const char c : m->trainer)
+            if (c != '\t' && c != '\n') trainer += c;
+        out += '\t' + name + '\t' + trainer + '\n';
     }
     return out;
 }

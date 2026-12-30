@@ -49,6 +49,18 @@
 
 ## Histórico de trabalho
 
+### 30/12/2026 • Menu do X no estilo pedido e batalha em barras (Claude)
+
+- **Objetivo:** o usuário mandou uma imagem de referência do menu: painel azul no canto direito, botões em pílula com ícone, seta e cantos vermelhos no item escolhido. Os botões redondos da batalha foram recusados; o pedido é o estilo das fotos de Omega Ruby e Sun & Moon (barras retangulares).
+- **Feito:**
+  - `XYOverlay.kt`: menu do X refeito na referência, com Pokédex, Pokémon, Bolsa, nome do treinador, Salvar, Opções e Sair.
+  - O nome vem do campo OT do PK6 (0xB0); entrou no decodificador e no teste.
+  - Comandos da batalha em barras (FIGHT, BAG, RUN, POKÉMON) e golpes em barras na cor do tipo.
+  - Equipe numa janela verde-clara.
+- **Ainda passam pelo jogo:** Pokédex, Bolsa, Salvar e Opções abrem a tela do jogo até ganharem versão nativa. Rascunhos dessas telas foram mostrados ao usuário, que ainda não os aprovou.
+- **FullDex (mamesj/fulldex):** o repositório só tem o lançador. A parte de 3DS (câmera widescreen, uso da área da câmera, batalha) fica num pacote fechado (`libpocketnative.so`). Pedimos o APK ao usuário para estudar os ajustes de câmera.
+- **Verificado:** testes de `src/xy` e compilação Kotlin passaram. Não houve teste no aparelho.
+
 ### 30/12/2026 • Build 29 publicado e build mais rápido (Claude)
 
 - **Publicação:** o [build 29](https://github.com/Alanroschel13/azahar-x6-native/releases/tag/build-29), do commit `c5e609a`, traz a Equipe e os golpes nativos no X/Y. O GitHub Actions concluiu com sucesso. Ainda não houve teste no aparelho.

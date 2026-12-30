@@ -12,6 +12,7 @@ struct PartyMon {
     unsigned species{}, item{}, level{}, hp{}, max_hp{}, status{};
     std::array<unsigned, 4> moves{}, pp{};
     std::string nickname; // UTF-8
+    std::string trainer;  // nome do treinador original (OT), UTF-8
 };
 constexpr std::size_t kBoxSize = 232;
 constexpr std::size_t kStatsSize = 22;
