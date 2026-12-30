@@ -117,15 +117,18 @@ void PerfStats::EndSystemFrame() {
 }
 
 void PerfStats::EndGameFrame() {
-    std::scoped_lock lock{object_mutex};
+    {
+        std::scoped_lock lock{object_mutex};
 
-    game_frames += 1;
-    total_game_frames += 1;
-    CashewPace::OnGameFrame();
-    CashewScene::OnGameFrame();
-    CashewFps::OnGameFrame();
+        game_frames += 1;
+        total_game_frames += 1;
+        CashewPace::OnGameFrame();
+        CashewScene::OnGameFrame();
+        CashewFps::OnGameFrame();
+        PerfStats::game_frames_updated = true;
+    }
+    // Fora do lock: a leitura da memória do jogo (e a busca do save) não pode travar quem lê as estatísticas.
     XYBridge::Update();
-    PerfStats::game_frames_updated = true;
 }
 
 double PerfStats::GetMeanFrametime() const {

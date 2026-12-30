@@ -49,6 +49,33 @@
 
 ## Histórico de trabalho
 
+### 30/12/2026 • Salvar, Opções, troca e itens pela tela escondida (Claude)
+
+- **Base:** três gravações do usuário com Tela única desligada: menu do X e telas do campo; batalha contra treinador; uso de Potion no campo, Poké Ball e Potion na batalha. As coordenadas (tela de baixo, 320x240) foram medidas nelas.
+- **Feito:**
+  - `cashew_one_screen.cpp`: sequência automática de toques (`RunScript` e `PollXY`), com esperas em leituras do HID (234 por segundo):
+    - 1 Salvar: SAVE (79,180), YES (275,80), espera de 6 s. O jogo fecha o menu.
+    - 2 Opções: OPTIONS (235,180), setas nas linhas y 60/90/120 (x 152 e 306), CONFIRM (137,226), Yes (285,76). Os valores atuais vêm do ConfigSave6 (0x16200).
+    - 3 Troca na batalha: POKÉMON (276,213), grade 2x3 (x 80/240, y 25+60·linha), SWITCH (160,110).
+    - 4 Item no mapa: BAG (79,120), aba (16+32·aba, 18), item (235, 28+30·linha), USE (275,133), Pokémon (60, 52+33·espaço), voltar (305,222). Só remédios, nos 6 primeiros itens do bolso.
+    - 5 Item na batalha: BAG (44,213), categoria (80/240, 50/135), página (95,210), item (x 80/240, y 15+60·linha), USE (130,212) e Pokémon na grade.
+  - Durante a sequência, os botões físicos não chegam ao jogo (`XYInput::exclusive` em hid.cpp). Ela é zerada no Reset e quando DllField ou DllBattle carregam ou descarregam.
+  - O BAG do menu do X passou a ser (79,120); antes estava em (267,70), uma posição suposta.
+  - `xy_bridge` saiu de dentro do lock do PerfStats.
+  - `XYOverlay.kt`: pergunta de salvar, tela de Opções, escolha de Pokémon para troca e alvo do item, Bolsa da batalha com 4 categorias, e aviso de "aguarde" enquanto a sequência roda.
+- **Auditoria independente:** PASS, sem bloqueios. Correções aplicadas:
+  - script zerado no Reset e na troca de módulo;
+  - Opções bloqueadas sem config;
+  - Salvar e Opções exigem estar no campo;
+  - B físico ignorado durante a sequência;
+  - leitura fora do lock.
+  Pendente da auditoria: teste unitário da sequência.
+- **Riscos conhecidos:**
+  - Coordenadas e esperas medidas em vídeo, sem teste no aparelho.
+  - Se o usuário reorganizar os ícones do menu do X, os toques acertam outro botão.
+  - A pergunta de apelido depois de capturar aparece na tela de baixo; por enquanto, responder com B (não).
+- **Verificado:** testes de `src/xy`, compilação Kotlin e Gradle completo `assembleVanillaRelWithDebInfo` passaram localmente.
+
 ### 30/12/2026 • Batalha menor e telas próprias de Bolsa, Pokédex, cartão e resumo (Claude)
 
 - **Pedido:** o usuário testou o build 31. A equipe e os golpes vieram certos, mas os botões da batalha estavam grandes demais e deviam ficar menores e mais no canto, como no FullDex. Também pediu para fazer o restante e mandar o APK só quando estiver tudo pronto.

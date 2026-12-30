@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdlib>
+#include <deque>
 #include <mutex>
 #include "core/cashew_one_screen.h"
 
@@ -15,6 +17,21 @@ u32 pending_version{};
 bool xy{}, field{}, detail{}, bag{};
 std::array<std::optional<XY::PartyMon>, 6> native_party{};
 std::string save_text;
+
+// Sequência de toques feita por baixo, na tela do jogo que fica escondida (Salvar, Opções).
+// As esperas contam leituras do HID (234 por segundo). Posições medidas na gravação do usuário (320x240).
+struct Step {
+    XYInput input;
+    u32 wait;       // espera depois do toque
+    bool end{};     // última etapa: o jogo volta ao campo (Salvar) ou ao menu (Opções)
+    bool to_field{};
+    bool to_wait{}; // batalha: volta a esperar o próximo turno
+};
+std::deque<Step> script;
+u32 script_wait{};
+bool script_active{};
+constexpr u32 kSecond = 234;
+Step Tap(u32 x, u32 y, u32 wait) { return {{0, x, y, 8}, wait}; }
 enum class View { Field, Waiting, Commands, Moves, Menu };
 std::mutex mutex;
 std::atomic<u32> version{1};
@@ -109,6 +126,8 @@ void OnModule(const std::string& name, bool loaded) {
             field = loaded;
             detail = bag = false;
             pending = {};
+            script.clear(); // o jogo trocou de módulo: o resto da sequência cairia em outra tela
+            script_active = false;
             if (!battle) Show(View::Field);
             ++version;
         }
@@ -122,6 +141,8 @@ void OnModule(const std::string& name, bool loaded) {
     battle = loaded;
     if (xy && loaded) session.party = {};
     pending = {};
+    script.clear();
+    script_active = false;
     detail = bag = false;
     sampling = supported && battle;
     manual = false;
@@ -140,8 +161,8 @@ void TogglePanel() {
 
 void OnPad(bool x_pressed, bool b_pressed) {
     std::scoped_lock lock(mutex);
-    if (!supported)
-        return;
+    if (!supported || script_active)
+        return; // durante a sequência automática os botões não chegam ao jogo (ver PollXY)
     if (b_pressed && view == View::Menu) {
         if (xy && detail && !battle && bag) {
             // B fecha a Bolsa do jogo e volta ao menu.
@@ -197,6 +218,9 @@ void Reset(u64 id) {
     xy = XY::Supported(id);
     field = detail = bag = false;
     pending = {};
+    script.clear();
+    script_active = false;
+    script_wait = 0;
     const auto revision = session.revision;
     session = {};
     native_party = {};
@@ -235,7 +259,7 @@ Snapshot ReadXY() {
     Snapshot out{};
     out[0] = static_cast<int>(session.scene);
     out[1] = static_cast<int>(session.revision);
-    out[2] = battle | (bag << 1);
+    out[2] = battle | (bag << 1) | (script_active << 2);
     for (unsigned i = 0; i < session.party.size(); ++i) {
         const auto& m = session.party[i];
         const unsigned at = 3 + i * 11;
@@ -255,7 +279,7 @@ bool RequestXY(int action, u32 stamp) {
     std::scoped_lock lock(mutex);
     RefreshScene();
     const auto a = static_cast<Action>(action);
-    if (!xy || pending.frames || !session.Accepts(a, stamp))
+    if (!xy || pending.frames || script_active || !session.Accepts(a, stamp))
         return false;
     switch (a) {
     case Action::Open: pending = {1u << 10, 0, 0, 4}; break;
@@ -266,7 +290,7 @@ bool RequestXY(int action, u32 stamp) {
         break;
     case Action::Bag:
         detail = bag = true;
-        pending = {0, 267u, 70, 4};
+        pending = {0, 79u, 120, 8}; // BAG no menu do X (gravação do usuário)
         ++version;
         break;
     case Action::Original:
@@ -312,9 +336,39 @@ bool RequestXY(int action, u32 stamp) {
 
 XYInput PollXY(bool enabled) {
     std::scoped_lock lock(mutex);
-    if (!enabled || !xy || (!pending.buttons && pending_version != version))
+    if (script_active && !pending.frames) {
+        if (!enabled || !xy) {
+            script.clear();
+        } else if (script_wait) {
+            --script_wait;
+            return {};
+        }
+        if (script.empty()) {
+            script_active = false;
+            ++version;
+        } else {
+            const Step step = script.front();
+            script.pop_front();
+            pending = step.input;
+            script_wait = step.wait;
+            pending_version = version.load();
+            if (step.end) {
+                script.clear();
+                script_wait = step.wait;
+                script.push_back({{}, 0});
+                if (step.to_field) {
+                    detail = bag = false;
+                    Show(View::Field);
+                }
+                if (step.to_wait)
+                    Show(View::Waiting);
+            }
+        }
+    }
+    if (!enabled || !xy || (!pending.buttons && !script_active && pending_version != version))
         pending = {};
     auto result = pending;
+    result.exclusive = script_active;
     if (pending.frames && --pending.frames == 0)
         pending = {};
     return result;
@@ -357,8 +411,10 @@ std::string ReadNativeParty() {
     return out;
 }
 
-void UpdateSave(const XY::Bag& bag, const std::optional<std::array<std::uint8_t, 722>>& dex, const std::string& trainer) {
-    std::string out = "name\t";
+void UpdateSave(const XY::Bag& bag, const std::optional<std::array<std::uint8_t, 722>>& dex, const std::string& trainer,
+                std::optional<u32> config) {
+    std::string out = config ? "cfg\t" + std::to_string(*config) + '\n' : std::string{};
+    out += "name\t";
     for (const char c : trainer)
         if (c != '\t' && c != '\n') out += c;
     out += '\n';
@@ -382,5 +438,93 @@ void UpdateSave(const XY::Bag& bag, const std::optional<std::array<std::uint8_t,
 std::string ReadSave() {
     std::scoped_lock lock(mutex);
     return save_text;
+}
+
+bool RunScript(int kind, const std::vector<int>& args) {
+    std::scoped_lock lock(mutex);
+    if (!xy || script_active || pending.frames)
+        return false;
+    if (kind == 3) {
+        // Troca na batalha: POKÉMON, o Pokémon escolhido na grade 2x3 e SWITCH (gravação do usuário).
+        if (!battle || view != View::Commands || args.empty() || args[0] < 1 || args[0] > 5)
+            return false;
+        const unsigned slot = static_cast<unsigned>(args[0]);
+        script.clear();
+        script.push_back(Tap(276, 213, kSecond));
+        script.push_back(Tap(slot % 2 ? 240 : 80, 25 + 60 * (slot / 2), kSecond * 3 / 4));
+        script.push_back(Tap(160, 110, kSecond / 2));
+        script.push_back({{}, kSecond / 4, true, false, true});
+        script_active = true;
+        script_wait = 0;
+        ++version;
+        RefreshScene();
+        return true;
+    }
+    if (kind == 5) {
+        // Item na batalha: BAG, categoria (2x2), página, item (grade 2x3), USE e, se pedir, o Pokémon.
+        if (!battle || view != View::Commands || args.size() < 3 || args[0] < 0 || args[0] > 3 || args[1] < 0 ||
+            args[1] > 47 || args[2] < -1 || args[2] > 5)
+            return false;
+        const unsigned cat = static_cast<unsigned>(args[0]), index = static_cast<unsigned>(args[1]) % 6;
+        script.clear();
+        script.push_back(Tap(44, 213, kSecond));
+        script.push_back(Tap(cat % 2 ? 240 : 80, cat / 2 ? 135 : 50, kSecond * 3 / 4));
+        for (int page = 0; page < args[1] / 6; ++page)
+            script.push_back(Tap(95, 210, kSecond / 2));
+        script.push_back(Tap(index % 2 ? 240 : 80, 15 + 60 * (index / 2), kSecond * 3 / 4));
+        script.push_back(Tap(130, 212, kSecond));
+        if (args[2] >= 0) {
+            const unsigned slot = static_cast<unsigned>(args[2]);
+            script.push_back(Tap(slot % 2 ? 240 : 80, 25 + 60 * (slot / 2), kSecond / 2));
+        }
+        script.push_back({{}, kSecond / 4, true, false, true});
+        script_active = true;
+        script_wait = 0;
+        ++version;
+        RefreshScene();
+        return true;
+    }
+    // Salvar, Opções e itens no mapa: só com o menu do X do jogo aberto atrás do menu nativo, no campo.
+    if (battle || !field || detail || view != View::Menu)
+        return false;
+    script.clear();
+    if (kind == 1) {
+        // Salvar: SAVE no menu do X, espera o texto, toca YES e espera gravar. O jogo fecha o menu.
+        script.push_back(Tap(79, 180, 2 * kSecond));
+        script.push_back(Tap(275, 80, 6 * kSecond));
+        script.push_back({{}, kSecond / 2, true, true});
+    } else if (kind == 2) {
+        // Opções: OPTIONS, setas de cada linha (velocidade do texto, efeitos, estilo), CONFIRM e Yes.
+        script.push_back(Tap(235, 180, kSecond * 3 / 2));
+        constexpr u32 rows[] = {60, 90, 120};
+        for (std::size_t r = 0; r < args.size() && r < 3; ++r) {
+            const int d = std::clamp(args[r], -2, 2);
+            for (int k = 0; k < std::abs(d); ++k)
+                script.push_back(Tap(d > 0 ? 306 : 152, rows[r], kSecond / 3));
+        }
+        script.push_back(Tap(137, 226, kSecond));
+        script.push_back(Tap(285, 76, 2 * kSecond));
+        script.push_back({{}, kSecond / 2, true, false});
+    } else if (kind == 4) {
+        // Item no mapa: BAG, aba do bolso, item na lista, USE, o Pokémon, e volta ao menu do X.
+        if (args.size() < 3 || args[0] < 0 || args[0] > 4 || args[1] < 0 || args[1] > 5 || args[2] < -1 || args[2] > 5)
+            return false;
+        script.push_back(Tap(79, 120, kSecond * 3 / 2));
+        script.push_back(Tap(16 + 32 * static_cast<u32>(args[0]), 18, kSecond / 2));
+        script.push_back(Tap(235, 28 + 30 * static_cast<u32>(args[1]), kSecond * 3 / 4));
+        script.push_back(Tap(275, 133, kSecond));
+        if (args[2] >= 0)
+            script.push_back(Tap(60, 52 + 33 * static_cast<u32>(args[2]), 3 * kSecond));
+        script.push_back(Tap(305, 222, kSecond));
+        script.push_back({{}, kSecond / 4, true, false});
+    } else {
+        return false;
+    }
+    script_active = true;
+    script_wait = 0;
+    detail = bag = false;
+    ++version;
+    RefreshScene();
+    return true;
 }
 } // namespace Core::CashewOneScreen

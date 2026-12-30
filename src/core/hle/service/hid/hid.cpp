@@ -157,7 +157,7 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
 
         ArticBaseController::ControllerData data = artic_controller->GetControllerData();
 
-        state.hex = (data.pad & HID_VALID_KEYS) | xy.buttons;
+        state.hex = xy.exclusive ? xy.buttons : (data.pad & HID_VALID_KEYS) | xy.buttons;
 
         s16 circle_pad_x = data.c_pad_x;
         s16 circle_pad_y = data.c_pad_y;
@@ -231,6 +231,8 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
         const InputOverride input = GetInputOverride();
         state.hex |= input.buttons;
         state.hex |= xy.buttons;
+        if (xy.exclusive)
+            state.hex = xy.buttons; // Cashew: sequência automática da tela única em andamento
 
         // Get current circle pad position and update circle pad direction
         float circle_pad_x_f, circle_pad_y_f;

@@ -98,7 +98,11 @@ void ReadSave(Kernel::Process& process, Memory::MemorySystem& memory) {
         return;
     }
     save_misses = 0;
-    CashewOneScreen::UpdateSave(*bag, dex, name);
+    std::optional<u32> config;
+    std::vector<std::uint8_t> cfg;
+    if (ReadRange(process, memory, *save_base + kConfig, cfg, 4))
+        config = cfg[0] | cfg[1] << 8 | cfg[2] << 16 | static_cast<u32>(cfg[3]) << 24;
+    CashewOneScreen::UpdateSave(*bag, dex, name, config);
 }
 
 void ReadNativeParty(Kernel::Process& process, Memory::MemorySystem& memory) {

@@ -46,8 +46,16 @@ internal class XYOverlay(private val host: View) {
     /** Bolsa, Pokédex e nome lidos do save que o jogo mantém na memória. */
     private class SaveData(
         val name: String = "", val seen: Int = 0, val caught: Int = 0, val dex: String = "",
-        val bag: List<List<Pair<Int, Int>>> = List(5) { emptyList() }, val known: Boolean = false
+        val bag: List<List<Pair<Int, Int>>> = List(5) { emptyList() }, val known: Boolean = false,
+        val config: Int = -1
     )
+
+    /** Opções escolhidas na tela própria: velocidade do texto (0..2), efeitos (0 ligados, 1 desligados), estilo (0 trocar, 1 fixo). */
+    private val wanted = IntArray(3)
+    private var scriptKind = 0
+    private var battleCat = 1
+    private var useIndex = 0
+    private var busyLabel = "Aguarde…"
 
     /** Um Pokémon do time, como o motor nativo o leu da memória e conferiu pela soma de verificação. */
     private class Mon(
@@ -124,13 +132,22 @@ internal class XYOverlay(private val host: View) {
         c.scale(scale, scale)
         when (state[0]) {
             1 -> chip(c, RectF(173f, 215f, 227f, 237f), 0, "X  Menu")
-            2 -> when (page) {
+            2 -> if (state[2] and 4 != 0) busyScreen(c) else when (page) {
                 1 -> bagScreen(c)
+                8 -> targetPicker(c, false)
                 2 -> dexScreen(c)
                 3 -> cardScreen(c)
+                5 -> { menu(c); saveDialog(c) }
+                6 -> optionsScreen(c)
                 else -> menu(c)
             }
-            3 -> commands(c)
+            3 -> when {
+                state[2] and 4 != 0 -> busyChip(c, busyLabel)
+                page == 7 -> battleParty(c)
+                page == 9 -> battleBag(c)
+                page == 10 -> targetPicker(c, true)
+                else -> commands(c)
+            }
             4 -> moves(c)
             5 -> if (nativeParty()) { if (page == 4) summaryScreen(c) else partyScreen(c) }
         }
@@ -329,7 +346,8 @@ internal class XYOverlay(private val host: View) {
         val items = arrayOf(
             Triple("Pokédex", if (save.dex.isNotEmpty()) PAGE_DEX else 4, 0), Triple("Pokémon", 2, 1),
             Triple("Bolsa", if (save.known) PAGE_BAG else 3, 2), Triple(save.name.ifBlank { trainer }, PAGE_CARD, 3),
-            Triple("Salvar", 4, 4), Triple("Opções", 4, 5), Triple("Sair", 1, 6)
+            Triple("Salvar", PAGE_SAVE, 4), Triple("Opções", if (save.config >= 0) PAGE_OPTIONS else 4, 5),
+            Triple("Sair", 1, 6)
         )
         for ((i, item) in items.withIndex()) {
             val (label, action, icon) = item
@@ -494,11 +512,13 @@ internal class XYOverlay(private val host: View) {
         var seen = 0
         var caught = 0
         var dex = ""
+        var config = -1
         val bag = List(5) { ArrayList<Pair<Int, Int>>() }
         for (line in raw.lineSequence()) {
             val f = line.split('\t')
             when (f.firstOrNull()) {
                 "name" -> name = f.getOrElse(1) { "" }
+                "cfg" -> config = f.getOrNull(1)?.toLongOrNull()?.toInt() ?: -1
                 "dex" -> { seen = f.getOrNull(1)?.toIntOrNull() ?: 0; caught = f.getOrNull(2)?.toIntOrNull() ?: 0; dex = f.getOrElse(3) { "" } }
                 "bag" -> {
                     val p = f.getOrNull(1)?.toIntOrNull() ?: continue
@@ -508,7 +528,7 @@ internal class XYOverlay(private val host: View) {
                 }
             }
         }
-        return SaveData(name, seen, caught, dex, bag, true)
+        return SaveData(name, seen, caught, dex, bag, true, config)
     }
 
     /** Ações das telas próprias: nada vai para o jogo. */
@@ -523,6 +543,34 @@ internal class XYOverlay(private val host: View) {
             CLOSE_SUMMARY -> page = 0
             in TAB_BASE until TAB_BASE + 3 -> summaryTab = code - TAB_BASE
             in ROW_BASE until ROW_BASE + ROWS -> row = code - ROW_BASE
+            SAVE_YES -> if (NativeLibrary.cashewXYScript(1, IntArray(0))) { scriptKind = 1; page = 0 }
+            OPT_CONFIRM -> if (save.config < 0) page = 0 else {
+                val now = currentOptions()
+                val delta = IntArray(3) { wanted[it] - now[it] }
+                if (delta.all { it == 0 }) page = 0
+                else if (NativeLibrary.cashewXYScript(2, delta)) { scriptKind = 2; page = 0 }
+            }
+            OPEN_SWITCH -> { page = 7 }
+            OPEN_BBAG -> { page = 9; battleCat = 1; listTop = 0 }
+            in BCAT_BASE until BCAT_BASE + 4 -> { battleCat = code - BCAT_BASE; listTop = 0 }
+            BPAGE_PREV -> listTop = maxOf(0, listTop - 6)
+            BPAGE_NEXT -> listTop += 6
+            in BITEM_BASE until BITEM_BASE + 6 -> {
+                useIndex = listTop + code - BITEM_BASE
+                if (battleCat == 0 || battleCat == 2) page = 10
+                else if (NativeLibrary.cashewXYScript(5, intArrayOf(battleCat, useIndex, -1))) { busyLabel = "Usando o item…"; page = 0 }
+            }
+            FIELD_USE -> if (pocket == 3 && row >= 0 && listTop + row < 6) { useIndex = listTop + row; page = 8 }
+            in TARGET_BASE until TARGET_BASE + 6 -> {
+                val slot = code - TARGET_BASE
+                val ok = if (state[0] == 3) NativeLibrary.cashewXYScript(5, intArrayOf(battleCat, useIndex, slot))
+                         else NativeLibrary.cashewXYScript(4, intArrayOf(1, useIndex, slot))
+                if (ok) { scriptKind = 4; busyLabel = "Usando o item…"; page = 0 } else page = if (state[0] == 3) 9 else 1
+            }
+            in SWITCH_BASE + 1 until SWITCH_BASE + 6 ->
+                if (NativeLibrary.cashewXYScript(3, intArrayOf(code - SWITCH_BASE))) { busyLabel = "Trocando de Pokémon…"; page = 0 }
+            in OPT_DEC until OPT_DEC + 3 -> { val r = code - OPT_DEC; wanted[r] = maxOf(0, wanted[r] - 1) }
+            in OPT_INC until OPT_INC + 3 -> { val r = code - OPT_INC; wanted[r] = minOf(OPTION_VALUES[r].size - 1, wanted[r] + 1) }
         }
     }
 
@@ -601,7 +649,9 @@ internal class XYOverlay(private val host: View) {
         plate(c, desc, 5f, -1, 0xffe8eef7.toInt(), 0xff8aa0b8.toInt())
         val pick = list.getOrNull(listTop + row)
         val about = if (pick != null) itemInfo(pick.first) else "Toque em um item para ver o que ele faz."
-        wrap(c, about, desc.left + 8f, desc.top + 9f, desc.width() - 16f, 7.4f, 3)
+        val usable = pick != null && pocket == 3 && listTop + row < 6
+        wrap(c, about, desc.left + 8f, desc.top + 9f, desc.width() - (if (usable) 70f else 16f), 7.4f, 3)
+        if (usable) bar(c, RectF(desc.right - 58f, desc.top + 12f, desc.right - 8f, desc.top + 30f), 0xff3c9a46.toInt(), "USAR", 8f, FIELD_USE)
     }
 
     private fun drawBagArt(c: Canvas, cx: Float, cy: Float) {
@@ -716,6 +766,155 @@ internal class XYOverlay(private val host: View) {
         }
     }
 
+    private fun currentOptions(): IntArray {
+        val v = save.config
+        if (v < 0) return IntArray(3)
+        return intArrayOf(minOf(v and 3, 2), (v shr 2) and 1, (v shr 3) and 1)
+    }
+
+    /** Pergunta de salvar, como a caixinha do jogo, sobre o menu. */
+    private fun saveDialog(c: Canvas) {
+        val box = RectF(30f, 170f, 370f, 230f)
+        plate(c, box, 6f, 0xf2f8fbff.toInt(), 0xf2dce6f3.toInt(), 0xff2c4f9e.toInt())
+        text(c, "Deseja salvar o jogo?", box.left + 12f, box.top + 18f, 10f, INK, Paint.Align.LEFT)
+        text(c, "Não desligue o jogo enquanto salva.", box.left + 12f, box.top + 38f, 7.5f, 0xff52627a.toInt(), Paint.Align.LEFT)
+        bar(c, RectF(box.right - 120f, box.top + 12f, box.right - 66f, box.top + 30f), 0xff3c9a46.toInt(), "SIM", 8f, SAVE_YES)
+        bar(c, RectF(box.right - 60f, box.top + 12f, box.right - 8f, box.top + 30f), 0xffc8463c.toInt(), "NÃO", 8f, CLOSE_PAGE)
+    }
+
+    private fun optionsScreen(c: Canvas) {
+        val win = window(c, "OPÇÕES")
+        val labels = arrayOf("Velocidade do texto", "Efeitos de batalha", "Estilo de batalha")
+        for (r in 0..2) {
+            val y = 46f + r * 34f
+            val line = RectF(36f, y, win.right - 16f, y + 26f)
+            plate(c, line, 13f, -1, 0xffdbe5f2.toInt(), 0xff8aa0b8.toInt())
+            text(c, labels[r], line.left + 12f, line.centerY(), 9f, INK, Paint.Align.LEFT)
+            val vx = line.right - 110f
+            if (wanted[r] > 0) bar(c, RectF(vx - 22f, y + 5f, vx - 6f, y + 21f), 0xff9a4fc8.toInt(), "◀", 7f, OPT_DEC + r)
+            text(c, OPTION_VALUES[r][wanted[r]], vx + 40f, line.centerY(), 9f, 0xff6a2a9a.toInt())
+            if (wanted[r] < OPTION_VALUES[r].size - 1)
+                bar(c, RectF(vx + 86f, y + 5f, vx + 102f, y + 21f), 0xff9a4fc8.toInt(), "▶", 7f, OPT_INC + r)
+        }
+        text(c, "Fundo de batalha e modo dos botões continuam no jogo.", 200f, 160f, 7.5f, 0xff52627a.toInt())
+        bar(c, RectF(140f, 184f, 260f, 206f), 0xff3c78c8.toInt(), "CONFIRMAR", 9f, OPT_CONFIRM)
+    }
+
+    /** Enquanto a ação acontece por baixo na tela do jogo, a tela 1 mostra só o aviso. */
+    private fun busyScreen(c: Canvas) {
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = 0x88000000.toInt()
+        c.drawRect(0f, 0f, 400f, 240f, paint)
+        val box = RectF(110f, 96f, 290f, 144f)
+        plate(c, box, 8f, 0xfff8fbff.toInt(), 0xffdce6f3.toInt(), 0xff2c4f9e.toInt())
+        text(c, when (scriptKind) { 2 -> "Aplicando as opções…"; 4 -> "Usando o item…"; else -> "Salvando o jogo…" }, 200f, 113f, 10f)
+        text(c, "Não desligue o jogo", 200f, 131f, 7.5f, 0xff52627a.toInt())
+    }
+
+
+    /** Troca na batalha: o time na tela 1; o escolhido entra pela tela escondida do jogo. */
+    private fun battleParty(c: Canvas) {
+        val shift = edgeShift()
+        val right = 394f + shift
+        val left = right - 196f
+        val panel = RectF(left, 118f, right, 236f)
+        plate(c, panel, 7f, 0xeef1f8ec.toInt(), 0xeed2ecc6.toInt(), 0xff3f8a2e.toInt())
+        text(c, "Trocar por qual Pokémon?", left + 8f, 127f, 7.5f, INK, Paint.Align.LEFT)
+        bar(c, RectF(right - 46f, 121f, right - 4f, 133f), 0xff6d7580.toInt(), "VOLTAR", 6f, CLOSE_PAGE)
+        for (i in 0 until 6) {
+            val m = party.getOrNull(i)
+            val x = left + 4f + (i % 2) * 96f
+            val y = 137f + (i / 2) * 32f
+            val r = RectF(x, y, x + 92f, y + 29f)
+            val usable = m != null && i > 0 && m.hp > 0
+            if (usable) hits.add(r to (SWITCH_BASE + i))
+            plate(c, r, 14f, if (usable) -1 else 0xffe8e8e8.toInt(),
+                if (m == null) 0xffd0d0d0.toInt() else if (i == 0) 0xffbfe3ff.toInt() else if (m.hp == 0) 0xffd9c4c4.toInt() else 0xffd9ecd0.toInt(),
+                if (pressed(SWITCH_BASE + i)) 0xffe0302a.toInt() else 0xff8fbf7c.toInt())
+            if (m == null) continue
+            text(c, m.nickname.ifBlank { speciesName(m.species) }, x + 9f, y + 8f, 7f, INK, Paint.Align.LEFT)
+            text(c, if (i == 0) "EM CAMPO" else "Nv.${m.level}", x + 86f, y + 8f, 6f, 0xff47604c.toInt(), Paint.Align.RIGHT)
+            hpBar(c, x + 9f, y + 19f, 50f, m.hp, m.maxHp)
+            text(c, "${m.hp}/${m.maxHp}", x + 86f, y + 20f, 6f, INK, Paint.Align.RIGHT)
+        }
+    }
+
+    private fun busyChip(c: Canvas, label: String) {
+        val right = 394f + edgeShift()
+        val r = RectF(right - 120f, 214f, right, 234f)
+        plate(c, r, 8f, 0xfff8fbff.toInt(), 0xffdce6f3.toInt(), 0xff2c4f9e.toInt())
+        text(c, label, r.centerX(), r.centerY(), 7.5f)
+    }
+
+
+    /** Listas da Bolsa da batalha, na ordem dos bolsos (como o jogo mostra em cada categoria). */
+    private fun battleList(cat: Int): List<Pair<Int, Int>> = when (cat) {
+        0 -> save.bag[3].filter { it.first in HP_ITEMS }
+        1 -> save.bag[0].filter { it.first in 1..16 || it.first in 492..500 || it.first == 576 }
+        2 -> save.bag[3].filter { it.first in STATUS_ITEMS }
+        else -> save.bag[0].filter { it.first in 55..63 }
+    }
+
+    /** Bolsa da batalha na tela 1: quatro categorias e os itens; o uso acontece pela tela escondida do jogo. */
+    private fun battleBag(c: Canvas) {
+        val right = 394f + edgeShift()
+        val left = right - 196f
+        val panel = RectF(left, 92f, right, 236f)
+        plate(c, panel, 7f, 0xeefff8e6.toInt(), 0xeef3e0b4.toInt(), 0xffb07a20.toInt())
+        bar(c, RectF(right - 46f, 95f, right - 4f, 107f), 0xff6d7580.toInt(), "VOLTAR", 6f, CLOSE_PAGE)
+        text(c, "Bolsa", left + 8f, 101f, 8f, INK, Paint.Align.LEFT)
+        val cats = arrayOf("HP/PP", "BOLAS", "STATUS", "BATALHA")
+        val colors = intArrayOf(0xff3c8fe0.toInt(), 0xffd83a3a.toInt(), 0xff3c9a46.toInt(), 0xff9a4fc8.toInt())
+        for (i in 0..3) {
+            val x = left + 4f + i * 47.5f
+            bar(c, RectF(x, 111f, x + 45f, 125f), if (battleCat == i) colors[i] else blend(colors[i], -1, .55f), cats[i], 6f, BCAT_BASE + i)
+        }
+        val list = battleList(battleCat)
+        if (listTop >= list.size) listTop = maxOf(0, (list.size - 1) / 6 * 6)
+        if (list.isEmpty()) text(c, "Nada nesta categoria", panel.centerX(), 170f, 8f, 0xff7a6a40.toInt())
+        for (k in 0 until 6) {
+            val (id, n) = list.getOrNull(listTop + k) ?: break
+            val x = left + 4f + (k % 2) * 96f
+            val y = 129f + (k / 2) * 28f
+            bar(c, RectF(x, y, x + 92f, y + 24f), 0xffe8b923.toInt(), "", 0f, BITEM_BASE + k)
+            outlined(c, itemName(id), x + 46f, y + 9f, 6.8f)
+            outlined(c, "×$n", x + 46f, y + 18.5f, 6f)
+        }
+        if (listTop > 0) bar(c, RectF(left + 4f, 215f, left + 24f, 232f), 0xff3c78c8.toInt(), "◀", 7f, BPAGE_PREV)
+        if (listTop + 6 < list.size) bar(c, RectF(right - 24f, 215f, right - 4f, 232f), 0xff3c78c8.toInt(), "▶", 7f, BPAGE_NEXT)
+    }
+
+    /** Em qual Pokémon usar o item (mapa ou batalha). */
+    private fun targetPicker(c: Canvas, inBattle: Boolean) {
+        if (!inBattle) {
+            paint.shader = null
+            paint.style = Paint.Style.FILL
+            paint.color = 0x66000000
+            c.drawRect(0f, 0f, 400f, 240f, paint)
+        }
+        val right = if (inBattle) 394f + edgeShift() else 298f
+        val left = right - 196f
+        val panel = RectF(left, 118f, right, 236f)
+        plate(c, panel, 7f, 0xeef1f8ec.toInt(), 0xeed2ecc6.toInt(), 0xff3f8a2e.toInt())
+        text(c, "Usar em qual Pokémon?", left + 8f, 127f, 7.5f, INK, Paint.Align.LEFT)
+        bar(c, RectF(right - 46f, 121f, right - 4f, 133f), 0xff6d7580.toInt(), "VOLTAR", 6f, CLOSE_PAGE)
+        for (i in 0 until 6) {
+            val m = party.getOrNull(i) ?: continue
+            val x = left + 4f + (i % 2) * 96f
+            val y = 137f + (i / 2) * 32f
+            val r = RectF(x, y, x + 92f, y + 29f)
+            hits.add(r to (TARGET_BASE + i))
+            plate(c, r, 14f, -1, if (m.hp == 0) 0xffd9c4c4.toInt() else 0xffd9ecd0.toInt(),
+                if (pressed(TARGET_BASE + i)) 0xffe0302a.toInt() else 0xff8fbf7c.toInt())
+            text(c, m.nickname.ifBlank { speciesName(m.species) }, x + 9f, y + 8f, 7f, INK, Paint.Align.LEFT)
+            text(c, "Nv.${m.level}", x + 86f, y + 8f, 6f, 0xff47604c.toInt(), Paint.Align.RIGHT)
+            hpBar(c, x + 9f, y + 19f, 50f, m.hp, m.maxHp)
+            text(c, "${m.hp}/${m.maxHp}", x + 86f, y + 20f, 6f, INK, Paint.Align.RIGHT)
+        }
+    }
+
+
     /** Texto quebrado em linhas dentro de uma largura. */
     private fun wrap(c: Canvas, value: String, x: Float, y: Float, width: Float, size: Float, maxLines: Int) {
         paint.textSize = size
@@ -777,7 +976,7 @@ internal class XYOverlay(private val host: View) {
         val w = (right - left - 4f) / 3f
         val labels = arrayOf("BAG", "RUN", "POKÉMON")
         val colors = intArrayOf(0xffe8b923.toInt(), 0xff3c8fe0.toInt(), 0xff4fb548.toInt())
-        val actions = intArrayOf(6, 7, 8)
+        val actions = intArrayOf(if (save.known) OPEN_BBAG else 6, 7, OPEN_SWITCH)
         for (i in 0..2) {
             val x = left + i * (w + 2f)
             bar(c, RectF(x, 219f, x + w, 234f), colors[i], labels[i], if (i == 2) 5.6f else 7f, actions[i])
@@ -852,7 +1051,10 @@ internal class XYOverlay(private val host: View) {
                     menuCursor = hit.second - 100
                     menuActions.getOrNull(menuCursor)?.let {
                         when (it) {
-                            PAGE_BAG, PAGE_DEX, PAGE_CARD -> { page = it - PAGE_BAG + 1; listTop = 0; row = -1; pocket = 0 }
+                            PAGE_BAG, PAGE_DEX, PAGE_CARD, PAGE_SAVE, PAGE_OPTIONS -> {
+                                page = it - PAGE_BAG + 1; listTop = 0; row = -1; pocket = 0
+                                if (it == PAGE_OPTIONS) currentOptions().copyInto(wanted)
+                            }
                             else -> NativeLibrary.cashewXYAction(it, stamp)
                         }
                     }
@@ -868,7 +1070,8 @@ internal class XYOverlay(private val host: View) {
         // Prefere o botão por cima do painel; a Equipe nativa cobre a tela toda e não deixa toque vazar para o jogo.
         val hit = hits.lastOrNull { it.first.contains(x, y) && it.second >= 0 }
             ?: hits.firstOrNull { it.first.contains(x, y) }
-            ?: if (nativeParty() || (state[0] == 2 && page != 0)) RectF(0f, 0f, 400f, 240f) to -1 else return false
+            ?: if (nativeParty() || (state[0] == 2 && (page != 0 || state[2] and 4 != 0)) || (state[0] == 3 && page in 7..10))
+                RectF(0f, 0f, 400f, 240f) to -1 else return false
         down = hit
         stamp = state[1]
         finger = id
@@ -888,6 +1091,27 @@ internal class XYOverlay(private val host: View) {
         private const val PAGE_BAG = -11
         private const val PAGE_DEX = -10
         private const val PAGE_CARD = -9
+        private const val PAGE_SAVE = -7
+        private const val PAGE_OPTIONS = -6
+        private const val SAVE_YES = 207
+        private const val OPT_CONFIRM = 208
+        private const val OPEN_SWITCH = 209
+        private const val OPEN_BBAG = 213
+        private const val BPAGE_PREV = 214
+        private const val BPAGE_NEXT = 215
+        private const val FIELD_USE = 216
+        private const val BCAT_BASE = 260
+        private const val BITEM_BASE = 270
+        private const val TARGET_BASE = 280
+        // Remédios por categoria da Bolsa da batalha (números de item da geração 6).
+        private val STATUS_ITEMS = setOf(18, 19, 20, 21, 22, 27, 36, 42, 54)
+        private val HP_ITEMS = setOf(17, 23, 24, 25, 26, 28, 29, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 43, 134, 504)
+        private const val SWITCH_BASE = 250
+        private const val OPT_DEC = 230
+        private const val OPT_INC = 240
+        private val OPTION_VALUES = arrayOf(
+            arrayOf("Lenta", "Normal", "Rápida"), arrayOf("Ligados", "Desligados"), arrayOf("Trocar", "Fixo")
+        )
         private const val ROWS = 6
         private const val CLOSE_PAGE = 200
         private const val PREV_POCKET = 201

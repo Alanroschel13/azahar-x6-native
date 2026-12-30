@@ -13,6 +13,7 @@ constexpr std::uint32_t kMyItem = 0x00400, kMyItemSize = 0x00B88;
 constexpr std::uint32_t kMyStatus = 0x14000, kMyStatusSize = 0x00170;
 constexpr std::uint32_t kParty = 0x14200;
 constexpr std::uint32_t kZukan = 0x15000, kZukanSize = 0x006A0;
+constexpr std::uint32_t kConfig = 0x16200; // opções (ConfigSave6): u32 com velocidade do texto, efeitos, estilo...
 
 struct Item {
     std::uint16_t id{}, count{};

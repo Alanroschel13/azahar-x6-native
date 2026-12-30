@@ -1444,6 +1444,19 @@ jstring Java_org_citra_citra_1emu_NativeLibrary_cashewXYSave(JNIEnv* env, jobjec
     return ToJString(env, Core::CashewOneScreen::ReadSave());
 }
 
+jboolean Java_org_citra_citra_1emu_NativeLibrary_cashewXYScript(JNIEnv* env, jobject, jint kind, jintArray args) {
+    if (!Settings::values.cashew_one_screen.GetValue())
+        return JNI_FALSE;
+    std::vector<int> values;
+    if (args) {
+        const jsize n = std::min<jsize>(env->GetArrayLength(args), 8);
+        values.resize(static_cast<std::size_t>(n));
+        if (n > 0)
+            env->GetIntArrayRegion(args, 0, n, values.data());
+    }
+    return Core::CashewOneScreen::RunScript(kind, values) ? JNI_TRUE : JNI_FALSE;
+}
+
 jboolean Java_org_citra_citra_1emu_NativeLibrary_cashewXYAction(JNIEnv*, jobject, jint action, jint revision) {
     return Settings::values.cashew_one_screen.GetValue() &&
            Core::CashewOneScreen::RequestXY(action, revision);

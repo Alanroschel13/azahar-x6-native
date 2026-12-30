@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 #include "core/frontend/framebuffer_layout.h"
 #include <optional>
 #include "xy/pk6.h"
@@ -22,6 +23,7 @@ void Reset(u64 program_id);
 using Snapshot = std::array<int, 3 + 6 * 11>;
 struct XYInput {
     u32 buttons{}, x{}, y{}, frames{};
+    bool exclusive{}; // durante uma sequência automática, os botões físicos não chegam ao jogo
 };
 Snapshot ReadXY();
 void UpdateParty(const Cashew::XY::Party& party, u32 stamp);
@@ -32,8 +34,10 @@ void UpdateNativeParty(const std::array<std::optional<Cashew::XY::PartyMon>, 6>&
 std::string ReadNativeParty();
 // Bolsa, Pokédex e nome do jogador lidos do save na memória.
 void UpdateSave(const Cashew::XY::Bag& bag, const std::optional<std::array<std::uint8_t, 722>>& dex,
-                const std::string& trainer);
+                const std::string& trainer, std::optional<u32> config);
 std::string ReadSave();
+// Ações feitas por baixo na tela escondida do jogo: 1 Salvar, 2 Opções, 3 troca, 4 item no mapa, 5 item na batalha.
+bool RunScript(int kind, const std::vector<int>& args);
 XYInput PollXY(bool enabled);
 
 // Three samples per control, away from the labels. The last group covers Back.
