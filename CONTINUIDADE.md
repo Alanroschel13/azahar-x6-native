@@ -10,7 +10,7 @@
 | Componentes isolados de X/Y | Testados em ARM64 | [Execução 1](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52821215118) passou em Linux ARM64 e gerou a biblioteca para Android arm64-v8a. Apenas os testes de componentes foram executados. |
 | Port jogável sem emulador | **Pendente** | Ainda não há um aplicativo independente que carregue X/Y. O binário `xy_test` executa testes sintéticos. |
 | Menu X, comandos e golpes | Implementados em caráter experimental | [Integração 4870cfb](https://github.com/Alanroschel13/azahar-x6-native/commit/4870cfb). Falta testar no aparelho com X e Y, incluindo versões e idiomas diferentes. |
-| Build Android 27 | Não usar para validar X/B | [Acompanhar a execução](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52821215113). |
+| Build Android 28 | **Publicado** | [APK assinado](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-28/Cashew3DS.apk) · [Execução](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52822157790) · [Código bbc09c1](https://github.com/Alanroschel13/azahar-x6-native/commit/bbc09c1). Ainda sem teste no aparelho. |
 | Referência visual | Protótipo externo | O HTML da conversa usou quadros da gravação do usuário. Não comprova o funcionamento do APK. |
 
 ## Próxima sessão
@@ -49,11 +49,17 @@
 
 ## Histórico de trabalho
 
+### 30/12/2026 • Publicação confirmada
+
+- O [build 27](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52821215113) foi cancelado ao entrar a correção seguinte. Use o [build 28](https://github.com/Alanroschel13/azahar-x6-native/releases/tag/build-28), do commit `bbc09c1`.
+- Resultado do GitHub Actions às 19h36 UTC — compilação Android concluída, verificação de assinatura com apksigner aprovada, artefato enviado e release publicada. SHA-256 do arquivo Cashew3DS.apk no log da compilação: `141cc9c065e0c682e1b84b5fd3d313495620146481abce66c362e695b7f28ff3`.
+- A revisão das correções de X/B, Artic e toque desativado passou. A segunda compilação Kotlin isolada passou. O APK completo não foi executado no aparelho nesta sessão. Testar o menu do build 28 e registrar a primeira divergência por edição. A biblioteca nativa separada continua sendo apenas um conjunto de componentes.
+
 ### 30/12/2026 • Revisão da entrada e registro de continuidade
 
 - A revisão independente detectou que X e B virtuais podiam ficar pressionados após quatro leituras. Corrigimos a limpeza do comando em `PollXY`. Testamos que a quinta leitura zera os botões para os dois títulos e que B sai do menu original.
 - O caminho de entrada Artic agora consome os comandos pendentes, e a camada Android respeita o ajuste de toque desativado. Os testes locais de C++ com UBSan passaram. Ainda falta validar com controle Artic e com toques simultâneos no aparelho.
-- O registro passou a ser compartilhado por Codex e Claude, com instruções em AGENTS.md e CLAUDE.md. Atualizar o resultado da compilação Android ao final da execução.
+- O registro passou a ser compartilhado por Codex e Claude, com instruções em AGENTS.md e CLAUDE.md.
 - Em caso de regressão, desligar Tela única. Para comparar o comportamento anterior aos cartões, usar o build 26, preservando uma cópia dos saves. Não desinstalar o aplicativo sem backup.
 
 ### 30/12/2026 • X/Y
