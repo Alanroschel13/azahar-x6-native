@@ -86,6 +86,10 @@ public:
     void SetNZ64(XReg result);
 
     /// Lê uma palavra do .text na hora da tradução (literais), se o endereço estiver no código
+    /// Literais do .text viram constantes no código? Não: o LDR_RO do 3DS reescreve o .text ao ligar os módulos
+    /// CRO (e cheats ou patches podem fazer o mesmo), e uma constante copiada antes ficaria velha. Ler em tempo
+    /// de execução custa uma carga da memória e é sempre certo.
+    static constexpr bool kFoldLiterals = false;
     bool ReadCode32(std::uint32_t addr, std::uint32_t& value) const;
     bool ReadCode16(std::uint32_t addr, std::uint32_t& value) const;
     bool ReadCode8(std::uint32_t addr, std::uint32_t& value) const;

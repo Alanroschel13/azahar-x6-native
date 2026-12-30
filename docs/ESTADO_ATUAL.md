@@ -1,3 +1,13 @@
+## build-12: correção do erro fatal no Pokémon Y e log resumido
+
+- **Erro fatal (Pokémon Y, logo depois de carregar os módulos CRO):** o tradutor copiava os literais do .text
+  (constantes que o `LDR Rx, =valor` lê) para dentro do código ARM64. Ao ligar um módulo CRO, o LDR_RO do 3DS
+  reescreve esses literais com o endereço das funções do módulo; o código nativo ficava com o valor antigo e o jogo
+  saltava para 0xE5902000 (instrução indefinida, repetida 42 mil vezes no log). Agora os literais são lidos da
+  memória na hora (`Emitter::kFoldLiterals = false`). Versão do tradutor 3: imagens antigas são refeitas sozinhas.
+- **Compartilhar log:** vai um resumo (`log/cashew_log_resumido.txt`): começo, linhas do Cashew, erros e avisos
+  (cada mensagem uma vez), mensagens mais repetidas com a contagem e o fim do log. O log inteiro passava de 100 MB.
+
 ## build-11: recompilador, etapa 4 (o jogo rodando em código nativo ARM64)
 
 - Tradutor próprio ARM11 → ARM64 (`src/core/cashew_recomp/native/`): ARM, Thumb-1, VFPv2, multiplicações, mídia

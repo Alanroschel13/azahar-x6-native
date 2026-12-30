@@ -363,7 +363,7 @@ struct Vfp {
             const unsigned off = imm8 * 4;
             if (dbl && Dd() > 15) return Unsupported("vfp d16");
             const unsigned base_ext = dbl ? kExt + 8 * Dd() : kExt + 4 * Sd();
-            if (l && rn == 15) { // literal no .text
+            if (Emitter::kFoldLiterals && l && rn == 15) { // literal no .text
                 const std::uint32_t pcv = (e.pc + 8) & ~3u;
                 const std::uint32_t addr = u ? pcv + off : pcv - off;
                 std::uint32_t v0, v1 = 0;

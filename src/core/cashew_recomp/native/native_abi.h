@@ -92,6 +92,6 @@ inline constexpr std::size_t kWrite64 = offsetof(Ctx, write64);
 using EnterFn = void (*)(Ctx*, std::uint64_t host_offset);
 
 /// Versão do formato da imagem e do contrato; muda sempre que o código gerado muda de significado
-inline constexpr std::uint32_t kTranslatorVersion = 2;
+inline constexpr std::uint32_t kTranslatorVersion = 3;
 
 } // namespace CashewRecomp::Native

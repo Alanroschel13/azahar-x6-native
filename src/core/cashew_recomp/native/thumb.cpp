@@ -232,7 +232,7 @@ struct Thumb {
             const unsigned rd = Bits(op, 10, 8);
             const std::uint32_t addr = PcAligned() + Bits(op, 7, 0) * 4;
             std::uint32_t value;
-            if (e.ReadCode32(addr, value)) {
+            if (Emitter::kFoldLiterals && e.ReadCode32(addr, value)) {
                 code.MOV(G(rd), value);
                 return Step::Next;
             }

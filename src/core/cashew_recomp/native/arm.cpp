@@ -405,7 +405,7 @@ struct Arm {
         if (writeback && l && rd == rn) return Unsupported("arm ldr writeback Rt=Rn");
 
         // Literal: endereço constante dentro do .text -> o valor entra no código
-        if (!reg && rn == 15 && l && p && !w) {
+        if (Emitter::kFoldLiterals && !reg && rn == 15 && l && p && !w) {
             const std::uint32_t addr = u ? PcValue() + Bits(insn, 11, 0) : PcValue() - Bits(insn, 11, 0);
             std::uint32_t value;
             const bool ok = byte ? e.ReadCode8(addr, value) : e.ReadCode32(addr, value);
@@ -475,7 +475,7 @@ struct Arm {
 
         const std::uint32_t off_imm = (Bits(insn, 11, 8) << 4) | Bits(insn, 3, 0);
         // Literal
-        if (imm && rn == 15 && p && !w && (l || sh == 2)) {
+        if (Emitter::kFoldLiterals && imm && rn == 15 && p && !w && (l || sh == 2)) {
             const std::uint32_t addr = u ? PcValue() + off_imm : PcValue() - off_imm;
             std::uint32_t v0, v1;
             bool ok = false;

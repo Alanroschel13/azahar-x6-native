@@ -139,6 +139,8 @@ gerado em memória). Um pedaço que começa num SVC nunca é entrada (o nativo s
 - A imagem fica só na pasta privada do app (`filesDir/cashew_recomp/`), gravada num `.tmp` único e trocada com
   `rename`. Ao carregar, tudo é conferido antes do `mmap` (tamanho do arquivo, limites, deslocamentos de cada
   entrada, hash e endereço do código). Uma compilação de cada vez (botão e segundo plano).
+- Literais do .text (`LDR Rx, =valor`, `VLDR` com PC) são lidos da memória na hora, nunca copiados para o código:
+  o LDR_RO reescreve palavras do .text ao ligar os módulos CRO (erro fatal no Pokémon Y no build-11).
 - O gancho só vale sem modo vetor do VFP (LEN = STRIDE = 1), sem estado IT e em little-endian; um VMSR que liga o
   modo vetor sai do nativo na instrução seguinte.
 
