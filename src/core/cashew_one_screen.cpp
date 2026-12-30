@@ -43,8 +43,10 @@ constexpr Button kXYButtons[] = {
     {230, 180, 320, 240, true, 276, 226, 46, 50},   // POKÉMON
 };
 
+/// Jogos com a interface de batalha do X/Y (o Omega Ruby / Alpha Sapphire usam a mesma)
 bool IsXY(std::uint64_t id) {
-    return id == 0x0004000000055D00 || id == 0x0004000000055E00;
+    return id == 0x0004000000055D00 || id == 0x0004000000055E00 || // X, Y
+           id == 0x000400000011C400 || id == 0x000400000011C500;   // Omega Ruby, Alpha Sapphire
 }
 
 Common::Rectangle<float> Src(const Button& b) {
