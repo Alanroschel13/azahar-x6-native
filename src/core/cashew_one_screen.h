@@ -39,6 +39,11 @@ void UpdateSave(const Cashew::XY::Bag& bag, const std::optional<std::array<std::
 std::string ReadSave();
 // Ações feitas por baixo na tela escondida do jogo: 1 Salvar, 2 Opções, 3 troca, 4 item no mapa, 5 item na batalha.
 bool RunScript(int kind, const std::vector<int>& args);
+// Captura da tela de baixo (escondida), pedida por uma etapa da sequência: ícones da equipe e sprite do resumo.
+bool WantsCapture();
+void OnCapture(std::vector<u32>&& argb); // 320x240, ARGB
+// Copia a última captura: out[0] = número da captura, out[1] = etiqueta, depois 320x240 pixels.
+bool ReadCapture(std::vector<int>& out);
 XYInput PollXY(bool enabled);
 
 // Three samples per control, away from the labels. The last group covers Back.

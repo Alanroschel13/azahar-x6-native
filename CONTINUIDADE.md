@@ -49,6 +49,21 @@
 
 ## Histórico de trabalho
 
+### 30/12/2026 • Equipe e resumo no desenho do usuário, com sprites do próprio jogo (Claude)
+
+- **Pedido:** o usuário mandou dois desenhos, um da Equipe (cartões verdes do jogo) e outro do resumo (identificação com sprite, dados e atributos, natureza/encontro e golpes). Os sprites devem vir do próprio jogo.
+- **Feito:**
+  - `vk_rasterizer.cpp`: captura inteira da tela de baixo (escondida) para um buffer de download, lida só quando o envio terminou e convertida para 320x240 ARGB (`CashewOneScreen::OnCapture`). Nada é guardado em disco nem no APK.
+  - Sequências novas:
+    - 6: abre a Equipe do jogo, captura e volta (ícones dos cartões).
+    - 7: Equipe, Pokémon, SUMMARY (275,103), captura após 2,5 s e volta duas vezes (sprite do resumo).
+    - 8/9: MOVE (40,222) e ITEMS (110,222) com dois Pokémon. Essas duas ainda não foram vistas numa gravação.
+  - O fundo claro dos recortes é apagado por preenchimento a partir das bordas.
+  - PK6: ID, gênero, data, local e nível de encontro, Poké Bola.
+  - Tabelas públicas: tipos e crescimento por espécie, experiência por nível, descrição das habilidades, nomes de locais da geração 6.
+  - `XYOverlay.kt`: Equipe e resumo no layout dos desenhos.
+- **Verificado:** testes de `src/xy`, compilação Kotlin e Gradle completo passaram localmente. Sem teste no aparelho. Os recortes de ícone e sprite dependem das posições medidas e da escala da resolução interna.
+
 ### 30/12/2026 • Correções do teste do build 32 (Claude)
 
 - **Relato do usuário:**

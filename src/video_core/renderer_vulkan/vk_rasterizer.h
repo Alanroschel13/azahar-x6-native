@@ -144,6 +144,11 @@ private:
     u64 probe_tick{};
     u32 probe_version{};
     bool probe_bgr{};
+    // Cashew: captura inteira da tela de baixo (ícones e sprite da tela única).
+    std::unique_ptr<StreamBuffer> capture_buffer;
+    u8* capture_data{};
+    u64 capture_tick{};
+    u32 capture_w{}, capture_h{}, capture_bpp{};
 
     VertexLayout software_layout;
     std::array<u32, 16> binding_offsets{};

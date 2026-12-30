@@ -925,9 +925,76 @@ bool RasterizerVulkan::AccelerateDisplay(const Pica::FramebufferConfig& config,
         (float)src_rect.top / (float)scaled_height, (float)src_rect.right / (float)scaled_width);
 
     screen_info.image_view = src_surface.ImageView();
+    namespace Single = Core::CashewOneScreen;
+    // Cashew: captura da tela de baixo inteira, pedida pela tela única (ícones da equipe, sprite do resumo).
+    // Mesmo cuidado das amostras: só lê depois que o envio terminou, sem esperar o quadro.
+    if (&config == &pica.regs.framebuffer_config[1] && Settings::values.cashew_one_screen.GetValue()) {
+        if (capture_data) {
+            if (scheduler.IsFree(capture_tick)) {
+                const u32 size = capture_w * capture_h * capture_bpp;
+                capture_buffer->Commit(size + 12);
+                std::vector<u32> argb(320 * 240);
+                for (u32 y = 0; y < 240; ++y) {
+                    const u32 lx = capture_w - 1 - std::min(capture_w - 1, y * capture_w / 240);
+                    for (u32 x = 0; x < 320; ++x) {
+                        const u32 ly = std::min(capture_h - 1, x * capture_h / 320);
+                        const u8* px = capture_data + (static_cast<std::size_t>(ly) * capture_w + lx) * capture_bpp;
+                        const u32 r = capture_bpp == 3 ? px[2] : px[0];
+                        const u32 g = px[1];
+                        const u32 b = capture_bpp == 3 ? px[0] : px[2];
+                        argb[y * 320 + x] = 0xFF000000u | (r << 16) | (g << 8) | b;
+                    }
+                }
+                capture_data = nullptr;
+                Single::OnCapture(std::move(argb));
+            }
+        } else if (Single::WantsCapture() && src_surface.GetSampleCount() == 1) {
+            const auto format = instance.GetTraits(src_surface.pixel_format).native;
+            const u32 bpp = format == vk::Format::eR8G8B8A8Unorm ? 4 : format == vk::Format::eB8G8R8Unorm ? 3 : 0;
+            const u32 w = src_rect.GetWidth(), h = src_rect.GetHeight();
+            constexpr u32 capacity = 16u << 20;
+            if (bpp && w && h && w * h * bpp + 12 <= capacity / 2) {
+                if (!capture_buffer) {
+                    capture_buffer = std::make_unique<StreamBuffer>(instance, scheduler,
+                        vk::BufferUsageFlagBits::eTransferDst, capacity, BufferType::Download);
+                }
+                const u32 size = w * h * bpp;
+                const auto [data, offset, wrapped] = capture_buffer->Map(size + 12, 4);
+                const u32 base = offset + (12 - offset % 12) % 12;
+                capture_data = data + (base - offset);
+                capture_w = w;
+                capture_h = h;
+                capture_bpp = bpp;
+                renderpass_cache.EndRendering();
+                capture_tick = scheduler.CurrentTick();
+                scheduler.Record([image = src_surface.Image(), buffer = capture_buffer->Handle(), rect = src_rect,
+                                  base](vk::CommandBuffer cmd) {
+                    const vk::BufferImageCopy copy{
+                        .bufferOffset = base,
+                        .imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+                        .imageOffset = {static_cast<s32>(rect.left), static_cast<s32>(rect.bottom), 0},
+                        .imageExtent = {rect.GetWidth(), rect.GetHeight(), 1},
+                    };
+                    const vk::MemoryBarrier before{
+                        .srcAccessMask = vk::AccessFlagBits::eMemoryWrite,
+                        .dstAccessMask = vk::AccessFlagBits::eTransferRead,
+                    };
+                    const vk::MemoryBarrier after{
+                        .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
+                        .dstAccessMask = vk::AccessFlagBits::eHostRead,
+                    };
+                    cmd.pipelineBarrier(vk::PipelineStageFlagBits::eAllCommands,
+                                        vk::PipelineStageFlagBits::eTransfer, {}, before, {}, {});
+                    cmd.copyImageToBuffer(image, vk::ImageLayout::eGeneral, buffer, copy);
+                    cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
+                                        vk::PipelineStageFlagBits::eHost | vk::PipelineStageFlagBits::eAllCommands,
+                                        {}, after, {}, {});
+                });
+            }
+        }
+    }
     // Read a handful of pixels from the rotated lower framebuffer. Never wait for a
     // pending frame or invalidate a mapped range before its submission has finished.
-    namespace Single = Core::CashewOneScreen;
     if (&config == &pica.regs.framebuffer_config[1] && Settings::values.cashew_one_screen.GetValue() &&
         Single::NeedsSamples()) {
         constexpr u32 page = 4096;

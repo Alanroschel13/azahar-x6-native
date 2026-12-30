@@ -26,7 +26,12 @@ struct Step {
     bool end{};     // última etapa: o jogo volta ao campo (Salvar) ou ao menu (Opções)
     bool to_field{};
     bool to_wait{}; // batalha: volta a esperar o próximo turno
+    int capture{};  // etiqueta da captura da tela de baixo pedida nesta etapa (0 = nenhuma)
 };
+std::atomic<bool> capture_wanted{false};
+int capture_tag{}, captured_tag{};
+u32 capture_serial{};
+std::vector<u32> capture_pixels;
 std::deque<Step> script;
 u32 script_wait{};
 bool script_active{};
@@ -224,6 +229,8 @@ void Reset(u64 id) {
     script.clear();
     script_active = false;
     script_wait = 0;
+    capture_wanted = false;
+    capture_pixels.clear();
     const auto revision = session.revision;
     session = {};
     native_party = {};
@@ -354,6 +361,10 @@ XYInput PollXY(bool enabled) {
             script.pop_front();
             pending = step.input;
             script_wait = step.wait;
+            if (step.capture) {
+                capture_tag = step.capture;
+                capture_wanted = true;
+            }
             pending_version = version.load();
             if (step.end) {
                 script.clear();
@@ -413,6 +424,9 @@ std::string ReadNativeParty() {
         out += '\t' + std::to_string(m->item) + '\t' + std::to_string(m->ability) + '\t' + std::to_string(m->nature) +
                '\t' + std::to_string(m->exp);
         for (const auto v : m->stats) out += '\t' + std::to_string(v);
+        for (const auto v : {m->tid, m->gender, m->met_year, m->met_month, m->met_day, m->met_location, m->met_level,
+                             m->ball})
+            out += '\t' + std::to_string(v);
         out += '\n';
     }
     return out;
@@ -446,6 +460,43 @@ std::string ReadSave() {
     std::scoped_lock lock(mutex);
     return save_text;
 }
+
+bool WantsCapture() {
+    return capture_wanted.load();
+}
+
+void OnCapture(std::vector<u32>&& argb) {
+    std::scoped_lock lock(mutex);
+    if (!capture_wanted || argb.size() != 320 * 240)
+        return;
+    capture_wanted = false;
+    capture_pixels = std::move(argb);
+    captured_tag = capture_tag;
+    ++capture_serial;
+}
+
+bool ReadCapture(std::vector<int>& out) {
+    std::scoped_lock lock(mutex);
+    if (capture_pixels.size() != 320 * 240)
+        return false;
+    out.resize(2 + capture_pixels.size());
+    out[0] = static_cast<int>(capture_serial);
+    out[1] = captured_tag;
+    std::copy(capture_pixels.begin(), capture_pixels.end(), out.begin() + 2);
+    return true;
+}
+
+namespace {
+// Cartões da Equipe do jogo (gravação do usuário): duas colunas; a direita fica 10 pontos mais baixa.
+std::pair<u32, u32> PartyCard(unsigned slot) {
+    return {slot % 2 ? 240u : 78u, (slot % 2 ? 38u : 28u) + 65u * (slot / 2)};
+}
+Step Capture(int tag, u32 wait) {
+    Step s{{}, wait};
+    s.capture = tag;
+    return s;
+}
+} // namespace
 
 bool RunScript(int kind, const std::vector<int>& args) {
     std::scoped_lock lock(mutex);
@@ -492,7 +543,8 @@ bool RunScript(int kind, const std::vector<int>& args) {
         return true;
     }
     // Salvar, Opções e itens no mapa: só com o menu do X do jogo aberto atrás do menu nativo, no campo.
-    if (battle || !field || detail || view != View::Menu)
+    // Da Equipe própria (detail sem bag) só as sequências da Equipe (6 a 9); o menu do X do jogo está aberto atrás.
+    if (battle || !field || view != View::Menu || bag || (detail && kind < 6))
         return false;
     script.clear();
     if (kind == 1) {
@@ -512,6 +564,36 @@ bool RunScript(int kind, const std::vector<int>& args) {
         script.push_back(Tap(137, 226, kSecond));
         script.push_back(Tap(285, 76, 2 * kSecond));
         script.push_back({{}, kSecond / 2, true, false});
+    } else if (kind == 6) {
+        // Ícones da equipe: abre a Equipe do jogo por baixo, captura a tela e volta ao menu do X.
+        script.push_back(Tap(79, 60, kSecond * 3 / 2));
+        script.push_back(Capture(100, kSecond / 2));
+        script.push_back(Tap(295, 222, kSecond));
+        script.push_back({{}, kSecond / 4, true, false});
+    } else if (kind == 7) {
+        // Sprite do resumo: Equipe, o Pokémon, SUMMARY, espera o modelo aparecer, captura e volta duas vezes.
+        if (args.empty() || args[0] < 0 || args[0] > 5)
+            return false;
+        const auto [cx, cy] = PartyCard(static_cast<unsigned>(args[0]));
+        script.push_back(Tap(79, 60, kSecond * 3 / 2));
+        script.push_back(Tap(cx, cy, kSecond));
+        script.push_back(Tap(275, 103, kSecond * 5 / 2));
+        script.push_back(Capture(200 + args[0], kSecond / 2));
+        script.push_back(Tap(295, 222, kSecond * 3 / 2));
+        script.push_back(Tap(295, 222, kSecond));
+        script.push_back({{}, kSecond / 4, true, false});
+    } else if (kind == 8 || kind == 9) {
+        // MOVE (8) ou ITEMS (9) da Equipe do jogo: o botão, os dois Pokémon e volta ao menu do X.
+        if (args.size() < 2 || args[0] < 0 || args[0] > 5 || args[1] < 0 || args[1] > 5 || args[0] == args[1])
+            return false;
+        const auto [ax, ay] = PartyCard(static_cast<unsigned>(args[0]));
+        const auto [bx, by] = PartyCard(static_cast<unsigned>(args[1]));
+        script.push_back(Tap(79, 60, kSecond * 3 / 2));
+        script.push_back(Tap(kind == 8 ? 40 : 110, 222, kSecond * 2 / 3));
+        script.push_back(Tap(ax, ay, kSecond * 2 / 3));
+        script.push_back(Tap(bx, by, kSecond * 3 / 2));
+        script.push_back(Tap(295, 222, kSecond));
+        script.push_back({{}, kSecond / 4, true, false});
     } else if (kind == 4) {
         // Item no mapa: BAG, aba do bolso, item na lista, USE, o Pokémon, e volta ao menu do X.
         if (args.size() < 3 || args[0] < 0 || args[0] > 4 || args[1] < 0 || args[1] > 5 || args[2] < -1 || args[2] > 5)
