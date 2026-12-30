@@ -26,7 +26,11 @@ jobs:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_COMPILERCHECK: content
-      CCACHE_SLOPPINESS: time_macros
+      CCACHE_SLOPPINESS: time_macros,include_file_mtime,include_file_ctime,pch_defines
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: 'true'
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPRESS: 'true'
       KEYDIR: /home/runner/x6-key
     steps:
       - uses: actions/checkout@v6
@@ -85,6 +89,7 @@ jobs:
           GIT_TAG_NAME: cashew-build-${{ github.run_number }}
         run: |
           export NDK_CCACHE=$(which ccache)
+          ccache -z
           chmod +x ./gradlew
           JAVA_HOME=$JAVA_HOME_17_X64 ./gradlew --no-daemon assembleVanillaRelease
           ccache -s
