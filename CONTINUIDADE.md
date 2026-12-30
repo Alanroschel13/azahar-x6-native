@@ -60,6 +60,7 @@
 - **Ainda passam pelo jogo:** Pokédex, Bolsa, Salvar e Opções abrem a tela do jogo até ganharem versão nativa. Rascunhos dessas telas foram mostrados ao usuário, que ainda não os aprovou.
 - **FullDex (mamesj/fulldex):** o repositório só tem o lançador. A parte de 3DS (câmera widescreen, uso da área da câmera, batalha) fica num pacote fechado (`libpocketnative.so`). Pedimos o APK ao usuário para estudar os ajustes de câmera.
 - **Verificado:** testes de `src/xy` e compilação Kotlin passaram. Não houve teste no aparelho.
+- **Publicação:** [build 31](https://github.com/Alanroschel13/azahar-x6-native/releases/tag/build-31), commit `188aa15`. Com o ccache valendo, a etapa de compilação caiu de 14m27s (build 28) para 4m21s, e o run inteiro levou cerca de 6 minutos.
 
 ### 30/12/2026 • Build 29 publicado e build mais rápido (Claude)
 
