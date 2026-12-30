@@ -49,6 +49,12 @@
 
 ## Histórico de trabalho
 
+### 30/12/2026 • Build 29 publicado e build mais rápido (Claude)
+
+- **Publicação:** o [build 29](https://github.com/Alanroschel13/azahar-x6-native/releases/tag/build-29), do commit `c5e609a`, traz a Equipe e os golpes nativos no X/Y. O GitHub Actions concluiu com sucesso. Ainda não houve teste no aparelho.
+- **Build lento:** o log do build 28 mostrou o ccache com 0,0 GB. O `CMakeLists.txt` conferia `$ENV{NDK_CCACHE}`, mas usava `${NDK_CCACHE}`, uma variável do CMake sempre vazia. Corrigido no commit `bd298f7`. Na esteira entraram BASEDIR, compressão e limite de 2 GB.
+- **Expectativa:** o primeiro build depois da correção ainda compila tudo para encher o cache. Os seguintes devem reaproveitar a maior parte do C++. Conferir `ccache -s` no log.
+
 ### 30/12/2026 • Tela única nativa no X/Y (Claude)
 
 - **Objetivo:** o usuário pediu para esquecer a segunda tela. Tudo dela deve ser refeito na tela de cima, como o menu do Pokémon Emerald. Os golpes não podem ser recortes. Tocar em Pokémon deixava a tela toda verde.
