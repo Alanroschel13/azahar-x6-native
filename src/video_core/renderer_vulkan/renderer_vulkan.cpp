@@ -2,6 +2,7 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <cmath>
 #include "common/assert.h"
 #include "common/logging/log.h"
 #include "common/memory_detect.h"
@@ -1067,6 +1068,35 @@ void RendererVulkan::DrawScreens(Frame* frame, const Layout::FramebufferLayout& 
         DrawTopScreen(layout, top_screen);
     }
 
+    // Cashew 3DS: botões da batalha integrada (recortes da tela de baixo sobre a de cima)
+    if (layout.cashew_widget_count > 0) {
+        ApplySecondLayerOpacity(1.0f);
+        ScreenInfo& info = screen_infos[2];
+        const auto saved = info.texcoords;
+        for (u32 i = 0; i < layout.cashew_widget_count; i++) {
+            const auto& w = layout.cashew_widgets[i];
+            info.texcoords.left = saved.left + w.src.left * (saved.right - saved.left);
+            info.texcoords.right = saved.left + w.src.right * (saved.right - saved.left);
+            info.texcoords.bottom = saved.bottom + w.src.top * (saved.top - saved.bottom);
+            info.texcoords.top = saved.bottom + w.src.bottom * (saved.top - saved.bottom);
+            // Máscara do botão em coordenadas de textura (a textura é girada: u segue o y da tela, v o x)
+            if (w.mask_rx > 0.f) {
+                draw_info.cashew_mask = Common::Vec4f{
+                    saved.bottom + w.mask_cy * (saved.top - saved.bottom),
+                    saved.left + w.mask_cx * (saved.right - saved.left),
+                    std::abs(w.mask_ry * (saved.top - saved.bottom)),
+                    std::abs(w.mask_rx * (saved.right - saved.left))};
+            } else {
+                draw_info.cashew_mask = Common::Vec4f{};
+            }
+            DrawSingleScreen(2, static_cast<float>(w.dst.left), static_cast<float>(w.dst.top),
+                             static_cast<float>(w.dst.GetWidth()), static_cast<float>(w.dst.GetHeight()),
+                             Layout::DisplayOrientation::Landscape);
+        }
+        info.texcoords = saved;
+        draw_info.cashew_mask = Common::Vec4f{};
+    }
+
     if (layout.additional_screen_enabled) {
         const auto& additional_screen = layout.additional_screen;
         if (!layout.additional_screen_is_bottom) {
@@ -1162,6 +1192,7 @@ void RendererVulkan::SwapBuffers() {
 #endif
 
     // Cashew 3DS: a tela única mudou (batalha, painel escondido): o layout é refeito
+    Core::CashewOneScreen::Tick();
     if (const u32 v = Core::CashewOneScreen::Version(); v != cashew_layout_version) {
         cashew_layout_version = v;
         const auto& current = render_window.GetFramebufferLayout();

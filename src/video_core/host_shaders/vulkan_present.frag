@@ -16,6 +16,7 @@ layout (push_constant, std140) uniform DrawInfo {
     int screen_id_r;
     int layer;
     int reverse_interlaced;
+    vec4 cashew_mask; // Cashew 3DS: elipse (centro uv, raios uv) dos botões integrados; raio 0 = sem máscara
 };
 
 layout (set = 0, binding = 0) uniform sampler2D screen_textures[3];
@@ -36,5 +37,11 @@ vec4 GetScreen(int screen_id) {
 }
 
 void main() {
+    if (cashew_mask.z > 0.0) {
+        vec2 d = (frag_tex_coord - cashew_mask.xy) / cashew_mask.zw;
+        if (dot(d, d) > 1.0) {
+            discard;
+        }
+    }
     color = GetScreen(screen_id_l);
 }

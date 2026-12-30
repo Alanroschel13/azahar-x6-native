@@ -1,3 +1,15 @@
+## build-24: batalha integrada no canto (estilo Omega Ruby / Sun & Moon)
+
+- O usuário não quer a tela de baixo como janela no meio do jogo. Referência: vídeo do projeto PokeDaisy (Pokémon X
+  para telas únicas). Análise do vídeo: na batalha, FIGHT (oval) e BAG / RUN / POKÉMON (círculos) no canto inferior
+  direito, sem o fundo cinza; fora da batalha, a interface (barra do time, WILD/TOUCH/COMPANION, minimapa, janelas de
+  PARTY/BAG/STATES e lista de encontros) é desenho novo do romhack, que não existe no jogo original.
+- Agora, na batalha do X/Y, os quatro botões são recortes da tela de baixo (posições medidas num print do jogo) postos
+  no canto inferior direito da tela de cima, à esquerda dos botões A/B/X/Y, com máscara elíptica no shader de
+  apresentação (`cashew_mask` em `PresentUniformData`, 128 bytes) para tirar o fundo. Toque mapeado para cada botão.
+- FIGHT, BAG e POKÉMON abrem a tela de baixo compacta no canto (golpes, bolsa, time); 4 s sem toque e voltam os botões.
+- Fora da batalha a tela de baixo fica escondida; Menu do jogo > "Mostrar ou esconder o painel de toque" a põe no canto.
+
 ## build-23: tela única sempre deitada e também em pé
 
 - No build-22 a tela única não apareceu: o usuário viu o layout "tela grande" do Azahar deitado e as duas telas em pé

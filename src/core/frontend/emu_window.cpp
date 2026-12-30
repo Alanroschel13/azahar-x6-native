@@ -6,6 +6,7 @@
 #include <mutex>
 #include "common/settings.h"
 #include "core/3ds.h"
+#include <algorithm>
 #include "core/cashew_one_screen.h"
 #include "core/frontend/emu_window.h"
 #include "core/frontend/input.h"
@@ -133,6 +134,29 @@ void EmuWindow::CreateTouchState() {
 }
 
 bool EmuWindow::TouchPressed(unsigned framebuffer_x, unsigned framebuffer_y) {
+    // Cashew 3DS: botões da batalha integrada (recortes da tela de baixo sobre a de cima)
+    for (u32 i = 0; i < framebuffer_layout.cashew_widget_count; i++) {
+        const auto& w = framebuffer_layout.cashew_widgets[i];
+        const bool inside = framebuffer_x >= w.dst.left && framebuffer_x < w.dst.right &&
+                            framebuffer_y >= w.dst.top && framebuffer_y < w.dst.bottom;
+        const bool dragging = touch_state->touch_pressed && cashew_widget_touched == static_cast<int>(i);
+        if (!inside && !dragging) continue;
+        const float fx = std::clamp(static_cast<float>(static_cast<int>(framebuffer_x) - static_cast<int>(w.dst.left)) /
+                                        static_cast<float>(w.dst.GetWidth()), 0.f, 1.f);
+        const float fy = std::clamp(static_cast<float>(static_cast<int>(framebuffer_y) - static_cast<int>(w.dst.top)) /
+                                        static_cast<float>(w.dst.GetHeight()), 0.f, 1.f);
+        std::scoped_lock guard(touch_state->mutex);
+        touch_state->touch_x = w.src.left + fx * (w.src.right - w.src.left);
+        touch_state->touch_y = w.src.top + fy * (w.src.bottom - w.src.top);
+        if (!touch_state->touch_pressed) {
+            touch_state->press_count++;
+            cashew_widget_touched = static_cast<int>(i);
+            Core::CashewOneScreen::OnWidgetTap(i);
+        }
+        touch_state->touch_pressed = true;
+        return true;
+    }
+    if (framebuffer_layout.bottom_screen_enabled) Core::CashewOneScreen::OnPanelTouch();
     if (!framebuffer_layout.IsWithinTouchscreen(framebuffer_x, framebuffer_y))
         return false;
     Settings::StereoRenderOption render_3d_mode = get3DMode();
@@ -180,6 +204,7 @@ bool EmuWindow::TouchPressed(unsigned framebuffer_x, unsigned framebuffer_y) {
 }
 
 void EmuWindow::TouchReleased() {
+    cashew_widget_touched = -1;
     std::scoped_lock guard{touch_state->mutex};
     if (touch_state->touch_pressed) {
         touch_state->last_press_x = touch_state->touch_x;
@@ -193,6 +218,10 @@ void EmuWindow::TouchReleased() {
 void EmuWindow::TouchMoved(unsigned framebuffer_x, unsigned framebuffer_y) {
     if (!touch_state->touch_pressed)
         return;
+    if (cashew_widget_touched >= 0) {
+        TouchPressed(framebuffer_x, framebuffer_y); // segue preso ao botão em que começou
+        return;
+    }
 
     if (!framebuffer_layout.IsWithinTouchscreen(framebuffer_x, framebuffer_y))
         std::tie(framebuffer_x, framebuffer_y) = ClipToTouchScreen(framebuffer_x, framebuffer_y);

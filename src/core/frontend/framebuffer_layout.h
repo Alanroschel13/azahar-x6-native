@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <array>
+
 #include "common/math_util.h"
 #include "common/settings.h"
 
@@ -40,6 +42,15 @@ struct FramebufferLayout {
     float bottom_opacity = 1.0f;
     /// Cashew 3DS: parte da tela de baixo mostrada no painel (frações; o toque é mapeado de volta)
     Common::Rectangle<float> bottom_crop{0.0f, 0.0f, 1.0f, 1.0f};
+    /// Cashew 3DS: botões recortados da tela de baixo e postos sobre a de cima (batalha integrada).
+    /// dst: onde aparece; src: a parte da tela de baixo (frações). O toque num deles vai para src.
+    struct CashewWidget {
+        Common::Rectangle<u32> dst;
+        Common::Rectangle<float> src;
+        float mask_cx = 0, mask_cy = 0, mask_rx = 0, mask_ry = 0; ///< elipse do botão (frações da tela de baixo)
+    };
+    std::array<CashewWidget, 8> cashew_widgets{};
+    u32 cashew_widget_count = 0;
     bool additional_screen_is_bottom = false;
     Common::Rectangle<u32> additional_screen;
     CardboardSettings cardboard;

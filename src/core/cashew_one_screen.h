@@ -24,6 +24,15 @@ void OnModule(const std::string& name, bool loaded);
 /// Mostra ou esconde o painel (menu do jogo)
 void TogglePanel();
 
+/// Um botão integrado foi tocado (FIGHT, BAG e POKÉMON abrem a tela de baixo compacta no canto)
+void OnWidgetTap(unsigned index);
+
+/// Toque na tela de baixo compacta (adia a volta aos botões integrados)
+void OnPanelTouch();
+
+/// A cada quadro: depois de alguns segundos sem toque na tela compacta, voltam os botões integrados
+void Tick();
+
 /// Sobe quando o painel muda: o renderizador refaz o layout
 std::uint32_t Version();
 
