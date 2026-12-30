@@ -14,6 +14,7 @@ XYInput pending;
 u32 pending_version{};
 bool xy{}, field{}, detail{}, bag{};
 std::array<std::optional<XY::PartyMon>, 6> native_party{};
+std::string save_text;
 enum class View { Field, Waiting, Commands, Moves, Menu };
 std::mutex mutex;
 std::atomic<u32> version{1};
@@ -199,6 +200,7 @@ void Reset(u64 id) {
     const auto revision = session.revision;
     session = {};
     native_party = {};
+    save_text.clear();
     session.revision = revision + 1;
     supported = id == 0x0004000000055D00 || id == 0x0004000000055E00 ||
                 id == 0x000400000011C400 || id == 0x000400000011C500;
@@ -346,8 +348,39 @@ std::string ReadNativeParty() {
         std::string trainer;
         for (const char c : m->trainer)
             if (c != '\t' && c != '\n') trainer += c;
-        out += '\t' + name + '\t' + trainer + '\n';
+        out += '\t' + name + '\t' + trainer;
+        out += '\t' + std::to_string(m->item) + '\t' + std::to_string(m->ability) + '\t' + std::to_string(m->nature) +
+               '\t' + std::to_string(m->exp);
+        for (const auto v : m->stats) out += '\t' + std::to_string(v);
+        out += '\n';
     }
     return out;
+}
+
+void UpdateSave(const XY::Bag& bag, const std::optional<std::array<std::uint8_t, 722>>& dex, const std::string& trainer) {
+    std::string out = "name\t";
+    for (const char c : trainer)
+        if (c != '\t' && c != '\n') out += c;
+    out += '\n';
+    if (dex) {
+        unsigned seen = 0, caught = 0;
+        std::string flags;
+        for (unsigned s = 1; s <= 721; ++s) {
+            seen += (*dex)[s] != 0;
+            caught += (*dex)[s] == 2;
+            flags += static_cast<char>('0' + (*dex)[s]);
+        }
+        out += "dex\t" + std::to_string(seen) + '\t' + std::to_string(caught) + '\t' + flags + '\n';
+    }
+    for (std::size_t p = 0; p < bag.size(); ++p)
+        for (const auto& item : bag[p])
+            out += "bag\t" + std::to_string(p) + '\t' + std::to_string(item.id) + '\t' + std::to_string(item.count) + '\n';
+    std::scoped_lock lock(mutex);
+    save_text = std::move(out);
+}
+
+std::string ReadSave() {
+    std::scoped_lock lock(mutex);
+    return save_text;
 }
 } // namespace Core::CashewOneScreen

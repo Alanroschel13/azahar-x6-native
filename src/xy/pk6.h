@@ -10,6 +10,8 @@ namespace Cashew::XY {
 // Um Pokémon do time (formato PK6 do X/Y): 232 bytes criptografados + 22 bytes de status de time (nível, HP).
 struct PartyMon {
     unsigned species{}, item{}, level{}, hp{}, max_hp{}, status{};
+    unsigned ability{}, nature{}, exp{};
+    std::array<unsigned, 5> stats{}; // Ataque, Defesa, Velocidade, At. Esp., Def. Esp. (ordem do PK6)
     std::array<unsigned, 4> moves{}, pp{};
     std::string nickname; // UTF-8
     std::string trainer;  // nome do treinador original (OT), UTF-8

@@ -49,6 +49,19 @@
 
 ## Histórico de trabalho
 
+### 30/12/2026 • Batalha menor e telas próprias de Bolsa, Pokédex, cartão e resumo (Claude)
+
+- **Pedido:** o usuário testou o build 31. A equipe e os golpes vieram certos, mas os botões da batalha estavam grandes demais e deviam ficar menores e mais no canto, como no FullDex. Também pediu para fazer o restante e mandar o APK só quando estiver tudo pronto.
+- **Feito:**
+  - Batalha: FIGHT ocupa cerca de 28% da largura, com BAG, RUN e POKÉMON embaixo, rente ao canto. As medidas vêm das fotos do FullDex. Golpes em barras de 23 de altura, numa grade de 150 de largura.
+  - `src/xy/save6.{h,cpp}`: leitura da Bolsa (5 bolsos do PlayerBag6XY), da Pokédex (bits de capturado e visto do Zukan6) e do nome do jogador (MyStatus 0x48). Os deslocamentos do save seguem o PKHeX (SaveBlockAccessor6XY).
+  - `xy_bridge`: acha na memória a cópia do save pelo primeiro Pokémon do time, que aparece nela com os mesmos bytes cifrados, e confere pela Bolsa. Faz no máximo 3 varreduras de 6 MB por jogo. O log registra se achou ou não.
+  - PK6 ganhou natureza, habilidade, EXP e os 5 atributos da parte de equipe.
+  - `XYOverlay.kt`: telas próprias de Bolsa (bolsos, lista e descrição), Pokédex (vistos e capturados), cartão do treinador e resumo (INFO, STATUS com setas da natureza, GOLPES).
+  - Tabelas públicas novas: `assets/xy/items.txt` (nomes e descrições da geração 6) e `abilities.txt`.
+- **Ainda pelo jogo:** Salvar, Opções, usar item, e Bolsa e troca na batalha. Fazer essas ações sem a tela de baixo exige mapear os toques dessas telas.
+- **Verificado:** testes de `src/xy` (PK6, Bolsa, Pokédex, nome), também com ASan/UBSan. Compilação Kotlin e Gradle completo `assembleVanillaRelWithDebInfo` passaram localmente. Ainda sem commit enviado: aguardando a gravação do usuário para mapear Salvar, Opções, usar item e Bolsa/troca na batalha.
+
 ### 30/12/2026 • Menu do X no estilo pedido e batalha em barras (Claude)
 
 - **Objetivo:** o usuário mandou uma imagem de referência do menu: painel azul no canto direito, botões em pílula com ícone, seta e cantos vermelhos no item escolhido. Os botões redondos da batalha foram recusados; o pedido é o estilo das fotos de Omega Ruby e Sun & Moon (barras retangulares).

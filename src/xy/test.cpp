@@ -2,6 +2,7 @@
 #include "xy.h"
 #include "garc.h"
 #include "pk6.h"
+#include "save6.h"
 #include <algorithm>
 #include <cstdio>
 #include <vector>
@@ -60,7 +61,7 @@ int main() {
     for (std::uint32_t k = 0; k < 24; ++k) {
         PartyMon mon;
         mon.species = 650; mon.item = 1; mon.level = 11; mon.hp = 32; mon.max_hp = 33; mon.status = 0;
-        mon.moves = {33, 45, 22, 0}; mon.pp = {35, 40, 25, 0}; mon.nickname = "Chespin"; mon.trainer = "Alan";
+        mon.moves = {33, 45, 22, 0}; mon.pp = {35, 40, 25, 0}; mon.nickname = "Chespin"; mon.trainer = "Alan"; mon.ability = 65; mon.nature = 3; mon.stats = {21, 22, 16, 13, 15};
         const std::uint32_t ec = 0x1234567u + (k << 13);
         std::array<std::uint8_t, kBoxSize> box{};
         std::array<std::uint8_t, kStatsSize> stats{};
@@ -68,6 +69,7 @@ int main() {
         const auto back = DecodePK6(box, stats);
         CHECK(back && back->species == 650 && back->level == 11 && back->hp == 32 && back->max_hp == 33);
         CHECK(back->moves[1] == 45 && back->pp[2] == 25 && back->nickname == "Chespin" && back->trainer == "Alan");
+        CHECK(back->ability == 65 && back->nature == 3 && back->stats[0] == 21 && back->stats[4] == 15);
         auto bad = box; bad[100] ^= 1;
         CHECK(!DecodePK6(bad, stats));
     }
@@ -76,5 +78,31 @@ int main() {
         std::array<std::uint8_t, kStatsSize> st{};
         CHECK(!DecodePK6(empty, st));
     }
-    std::puts("XY native: scene, input, party, GARC and PK6 tests passed");
+    // Bolsa, Pokédex e nome no save
+    {
+        std::vector<std::uint8_t> item(kMyItemSize, 0);
+        CHECK(!ParseBag(item)); // vazia não conta como Bolsa
+        auto put = [&](std::size_t at, unsigned v) { item[at] = v & 255; item[at + 1] = v >> 8; };
+        put(0x000, 4); put(0x002, 10);   // 10 Poké Balls
+        put(0x968, 17); put(0x96A, 5);   // 5 Potions
+        auto bag = ParseBag(item);
+        CHECK(bag && (*bag)[0].size() == 1 && (*bag)[0][0].count == 10 && (*bag)[3][0].id == 17);
+        put(0x004, 900);                 // item que não existe
+        put(0x006, 1);
+        CHECK(!ParseBag(item));
+        put(0x004, 0); put(0x006, 3);    // espaço vazio com quantidade
+        CHECK(!ParseBag(item));
+        std::vector<std::uint8_t> dex(kZukanSize, 0);
+        CHECK(!ParseDex(dex));
+        dex[0x68] = 1;                   // Bulbasaur visto
+        dex[0x8 + 0] |= 2;               // Ivysaur capturado sem ter sido visto
+        CHECK(!ParseDex(dex));
+        dex[0x68] |= 2;
+        auto d = ParseDex(dex);
+        CHECK(d && (*d)[1] == 1 && (*d)[2] == 2 && (*d)[3] == 0);
+        std::vector<std::uint8_t> st(kMyStatusSize, 0);
+        st[0x48] = 'A'; st[0x4A] = 'l'; st[0x4C] = 0xE3; st[0x4E] = 'n';
+        CHECK(TrainerName(st) == "Al\xc3\xa3n");
+    }
+    std::puts("XY native: scene, input, party, GARC, PK6 and save tests passed");
 }

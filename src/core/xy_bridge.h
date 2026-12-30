@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "xy/xy.h"
 #include "xy/pk6.h"
+#include "xy/save6.h"
 
 namespace Core::XYBridge {
 using namespace Cashew::XY;

@@ -73,6 +73,9 @@ std::optional<PartyMon> DecodePK6(std::span<const std::uint8_t, kBoxSize> box,
 
     PartyMon m;
     m.species = U16(plain.data() + 0x08);
+    m.exp = U32(plain.data() + 0x10);
+    m.ability = plain[0x14];
+    m.nature = plain[0x1C];
     m.item = U16(plain.data() + 0x0A);
     for (unsigned i = 0; i < 4; ++i) {
         m.moves[i] = U16(plain.data() + 0x5A + 2 * i);
@@ -92,10 +95,12 @@ std::optional<PartyMon> DecodePK6(std::span<const std::uint8_t, kBoxSize> box,
     m.level = st[0xEC - 0xE8];
     m.hp = U16(st.data() + 0xF0 - 0xE8);
     m.max_hp = U16(st.data() + 0xF2 - 0xE8);
+    for (unsigned i = 0; i < 5; ++i)
+        m.stats[i] = U16(st.data() + 0xF4 - 0xE8 + 2 * i);
     if (m.species < 1 || m.species > 721) return {};
     for (unsigned mv : m.moves)
         if (mv > 621) return {};
-    if (m.level < 1 || m.level > 100 || m.max_hp == 0 || m.hp > m.max_hp) return {};
+    if (m.level < 1 || m.level > 100 || m.max_hp == 0 || m.hp > m.max_hp || m.nature > 24) return {};
     return m;
 }
 
@@ -108,6 +113,8 @@ void EncodePK6ForTest(const PartyMon& mon, std::uint32_t ec, std::array<std::uin
     plain[3] = static_cast<std::uint8_t>(ec >> 24);
     Put16(plain.data() + 0x08, mon.species);
     Put16(plain.data() + 0x0A, mon.item);
+    plain[0x14] = static_cast<std::uint8_t>(mon.ability);
+    plain[0x1C] = static_cast<std::uint8_t>(mon.nature);
     for (unsigned i = 0; i < 4; ++i) {
         Put16(plain.data() + 0x5A + 2 * i, mon.moves[i]);
         plain[0x62 + i] = static_cast<std::uint8_t>(mon.pp[i]);
@@ -126,6 +133,8 @@ void EncodePK6ForTest(const PartyMon& mon, std::uint32_t ec, std::array<std::uin
     stats[0xEC - 0xE8] = static_cast<std::uint8_t>(mon.level);
     Put16(stats.data() + 0xF0 - 0xE8, mon.hp);
     Put16(stats.data() + 0xF2 - 0xE8, mon.max_hp);
+    for (unsigned i = 0; i < 5; ++i)
+        Put16(stats.data() + 0xF4 - 0xE8 + 2 * i, mon.stats[i]);
     Crypt(stats.data(), kStatsSize, ec);
 }
 } // namespace Cashew::XY

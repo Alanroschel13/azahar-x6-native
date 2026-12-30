@@ -8,6 +8,7 @@
 #include "core/frontend/framebuffer_layout.h"
 #include <optional>
 #include "xy/pk6.h"
+#include "xy/save6.h"
 #include "xy/xy.h"
 
 namespace Core::CashewOneScreen {
@@ -29,6 +30,10 @@ bool RequestXY(int action, u32 stamp);
 bool WantsNativeParty();
 void UpdateNativeParty(const std::array<std::optional<Cashew::XY::PartyMon>, 6>& party);
 std::string ReadNativeParty();
+// Bolsa, Pokédex e nome do jogador lidos do save na memória.
+void UpdateSave(const Cashew::XY::Bag& bag, const std::optional<std::array<std::uint8_t, 722>>& dex,
+                const std::string& trainer);
+std::string ReadSave();
 XYInput PollXY(bool enabled);
 
 // Three samples per control, away from the labels. The last group covers Back.

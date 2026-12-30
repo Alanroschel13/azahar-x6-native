@@ -33,11 +33,28 @@ internal class XYOverlay(private val host: View) {
     private var party: List<Mon> = emptyList()
     private var partyRaw = ""
     private var partyTick = 0
+    private var saveRaw = ""
+    private var save = SaveData()
+
+    /** Tela própria aberta por cima do menu: 0 nenhuma, 1 Bolsa, 2 Pokédex, 3 cartão, 4 resumo. */
+    private var page = 0
+    private var pocket = 0
+    private var listTop = 0
+    private var row = -1
+    private var summaryTab = 0
+
+    /** Bolsa, Pokédex e nome lidos do save que o jogo mantém na memória. */
+    private class SaveData(
+        val name: String = "", val seen: Int = 0, val caught: Int = 0, val dex: String = "",
+        val bag: List<List<Pair<Int, Int>>> = List(5) { emptyList() }, val known: Boolean = false
+    )
 
     /** Um Pokémon do time, como o motor nativo o leu da memória e conferiu pela soma de verificação. */
     private class Mon(
         val species: Int, val level: Int, val hp: Int, val maxHp: Int, val status: Int,
-        val moves: IntArray, val pp: IntArray, val nickname: String, val trainer: String
+        val moves: IntArray, val pp: IntArray, val nickname: String, val trainer: String,
+        val item: Int = 0, val ability: Int = 0, val nature: Int = -1, val exp: Int = 0,
+        val stats: IntArray = IntArray(5)
     )
 
     private class MoveInfo(val name: String, val type: Int, val pp: Int)
@@ -58,12 +75,20 @@ internal class XYOverlay(private val host: View) {
                     party = parse(raw)
                     changed = true
                 }
+                val saved = NativeLibrary.cashewXYSave()
+                if (saved != saveRaw) {
+                    saveRaw = saved
+                    save = parseSave(saved)
+                    changed = true
+                }
             }
             if (!state.contentEquals(next)) {
                 val old = state[1]
                 next.copyInto(state)
                 if (state[1] != old) {
                     selected = -1
+                    page = 0
+                    row = -1
                     down = null
                     hits.clear()
                     partyTick = 0
@@ -99,10 +124,15 @@ internal class XYOverlay(private val host: View) {
         c.scale(scale, scale)
         when (state[0]) {
             1 -> chip(c, RectF(173f, 215f, 227f, 237f), 0, "X  Menu")
-            2 -> menu(c)
+            2 -> when (page) {
+                1 -> bagScreen(c)
+                2 -> dexScreen(c)
+                3 -> cardScreen(c)
+                else -> menu(c)
+            }
             3 -> commands(c)
             4 -> moves(c)
-            5 -> if (nativeParty()) partyScreen(c)
+            5 -> if (nativeParty()) { if (page == 4) summaryScreen(c) else partyScreen(c) }
         }
         c.restore()
     }
@@ -116,7 +146,10 @@ internal class XYOverlay(private val host: View) {
         val f = line.split('\t')
         if (f.size < 14) return@mapNotNull null
         val n = f.take(13).map { it.toIntOrNull() ?: return@mapNotNull null }
-        Mon(n[0], n[1], n[2], n[3], n[4], IntArray(4) { n[5 + it] }, IntArray(4) { n[9 + it] }, f[13], f.getOrElse(14) { "" })
+        val extra = f.drop(15).map { it.toIntOrNull() ?: 0 }
+        Mon(n[0], n[1], n[2], n[3], n[4], IntArray(4) { n[5 + it] }, IntArray(4) { n[9 + it] }, f[13], f.getOrElse(14) { "" },
+            extra.getOrElse(0) { 0 }, extra.getOrElse(1) { 0 }, if (extra.size > 2) extra[2] else -1, extra.getOrElse(3) { 0 },
+            IntArray(5) { extra.getOrElse(4 + it) { 0 } })
     }.toList()
 
     private fun speciesName(id: Int): String = tables(host.context).species.getOrNull(id) ?: "#$id"
@@ -236,17 +269,18 @@ internal class XYOverlay(private val host: View) {
             id == 0 && maxPp == 0 -> "—"
             else -> "Golpe ${index + 1}"
         }
-        outlined(c, name, r.centerX(), r.top + r.height() * .36f, 9.5f)
+        val k = r.height() / 34f
+        outlined(c, name, r.centerX(), r.top + r.height() * .36f, 9.5f * k)
         if (info != null) {
-            val tag = RectF(r.left + 4f, r.bottom - 12f, r.left + 40f, r.bottom - 4f)
+            val tag = RectF(r.left + 4f * k, r.bottom - 12f * k, r.left + 40f * k, r.bottom - 4f * k)
             paint.shader = null
             paint.style = Paint.Style.FILL
             paint.color = 0x66000000
             c.drawRoundRect(tag, 4f, 4f, paint)
-            outlined(c, TYPE_NAMES.getOrElse(info.type - 1) { "" }, tag.centerX(), tag.centerY(), 5.6f)
+            outlined(c, TYPE_NAMES.getOrElse(info.type - 1) { "" }, tag.centerX(), tag.centerY(), 5.6f * k)
         }
         if (maxPp > 0) {
-            text(c, "PP $pp/$maxPp", r.right - 5f, r.bottom - 8f, 7f,
+            text(c, "PP $pp/$maxPp", r.right - 5f * k, r.bottom - 8f * k, 7f * k,
                 if (pp == 0) 0xffffb3a8.toInt() else if (pp * 4 <= maxPp) 0xffffe082.toInt() else -1, Paint.Align.RIGHT)
         }
     }
@@ -293,7 +327,8 @@ internal class XYOverlay(private val host: View) {
             ?.takeIf { it.isNotBlank() } ?: "Treinador"
         // Ação de cada linha. Pokémon já é desenhado aqui; os outros ainda passam pelo jogo até ganharem versão nativa.
         val items = arrayOf(
-            Triple("Pokédex", 4, 0), Triple("Pokémon", 2, 1), Triple("Bolsa", 3, 2), Triple(trainer, 4, 3),
+            Triple("Pokédex", if (save.dex.isNotEmpty()) PAGE_DEX else 4, 0), Triple("Pokémon", 2, 1),
+            Triple("Bolsa", if (save.known) PAGE_BAG else 3, 2), Triple(save.name.ifBlank { trainer }, PAGE_CARD, 3),
             Triple("Salvar", 4, 4), Triple("Opções", 4, 5), Triple("Sair", 1, 6)
         )
         for ((i, item) in items.withIndex()) {
@@ -438,6 +473,7 @@ internal class XYOverlay(private val host: View) {
         if (pick == null) {
             text(c, "Toque em um Pokémon para ver os golpes", 200f, 160f, 8.5f, 0xff47604c.toInt())
         } else {
+            bar(c, RectF(270f, 130f, 336f, 143f), 0xff3c78c8.toInt(), "RESUMO", 7f, OPEN_SUMMARY)
             for (j in 0..3) {
                 val x = 64f + 70f * j
                 val id = pick.moves[j]
@@ -448,6 +484,258 @@ internal class XYOverlay(private val host: View) {
         val tab = RectF(64f, 194f, 336f, 216f)
         bar(c, tab, 0xff5aa845.toInt(), "EQUIPE", 9f, -2)
     }
+
+
+    // ---------- telas próprias (Bolsa, Pokédex, cartão, resumo) ----------
+
+    private fun parseSave(raw: String): SaveData {
+        if (raw.isBlank()) return SaveData()
+        var name = ""
+        var seen = 0
+        var caught = 0
+        var dex = ""
+        val bag = List(5) { ArrayList<Pair<Int, Int>>() }
+        for (line in raw.lineSequence()) {
+            val f = line.split('\t')
+            when (f.firstOrNull()) {
+                "name" -> name = f.getOrElse(1) { "" }
+                "dex" -> { seen = f.getOrNull(1)?.toIntOrNull() ?: 0; caught = f.getOrNull(2)?.toIntOrNull() ?: 0; dex = f.getOrElse(3) { "" } }
+                "bag" -> {
+                    val p = f.getOrNull(1)?.toIntOrNull() ?: continue
+                    val id = f.getOrNull(2)?.toIntOrNull() ?: continue
+                    val n = f.getOrNull(3)?.toIntOrNull() ?: continue
+                    if (p in 0..4) bag[p].add(id to n)
+                }
+            }
+        }
+        return SaveData(name, seen, caught, dex, bag, true)
+    }
+
+    /** Ações das telas próprias: nada vai para o jogo. */
+    private fun local(code: Int) {
+        when (code) {
+            CLOSE_PAGE -> { page = 0; row = -1 }
+            PREV_POCKET -> { pocket = (pocket + 4) % 5; listTop = 0; row = -1 }
+            NEXT_POCKET -> { pocket = (pocket + 1) % 5; listTop = 0; row = -1 }
+            LIST_UP -> { listTop = maxOf(0, listTop - ROWS); row = -1 }
+            LIST_DOWN -> { listTop += ROWS; row = -1 }
+            OPEN_SUMMARY -> { page = 4; summaryTab = 0 }
+            CLOSE_SUMMARY -> page = 0
+            in TAB_BASE until TAB_BASE + 3 -> summaryTab = code - TAB_BASE
+            in ROW_BASE until ROW_BASE + ROWS -> row = code - ROW_BASE
+        }
+    }
+
+    /** Janela de página no estilo do menu: vidro azul com faixa no alto e título. */
+    private fun window(c: Canvas, title: String): RectF {
+        val win = RectF(20f, 10f, 380f, 230f)
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = 0x66000000
+        c.drawRect(0f, 0f, 400f, 240f, paint)
+        paint.shader = LinearGradient(0f, win.top, 0f, win.bottom, 0xf2eef4fb.toInt(), 0xf2d3e0ef.toInt(), Shader.TileMode.CLAMP)
+        c.drawRoundRect(win, 6f, 6f, paint)
+        val band = RectF(win.left, win.top, win.right, win.top + 18f)
+        c.save()
+        c.clipRect(band)
+        paint.shader = LinearGradient(0f, band.top, 0f, band.bottom, 0xff3f63b8.toInt(), 0xff1d3a86.toInt(), Shader.TileMode.CLAMP)
+        c.drawRoundRect(win, 6f, 6f, paint)
+        c.restore()
+        paint.shader = null
+        paint.color = 0xffd85a5a.toInt()
+        c.drawRect(win.left + 4f, band.bottom + .8f, win.right - 4f, band.bottom + 1.6f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.2f
+        paint.color = 0xff8aa0b8.toInt()
+        c.drawRoundRect(win, 6f, 6f, paint)
+        outlined(c, title, win.left + 10f, band.centerY(), 9f, Paint.Align.LEFT)
+        bar(c, RectF(win.right - 50f, win.top + 3f, win.right - 5f, win.top + 15f), 0xffc8463c.toInt(), "FECHAR", 6.5f, CLOSE_PAGE)
+        return win
+    }
+
+    /** Linha em pílula de lista (Bolsa, Pokédex). */
+    private fun listRow(c: Canvas, r: RectF, code: Int, left: String, right: String, chosen: Boolean) {
+        hits.add(r to code)
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = 0xff2c4f9e.toInt()
+        c.drawRoundRect(r, r.height() / 2, r.height() / 2, paint)
+        val inner = RectF(r.left + 1.2f, r.top + 1.2f, r.right - 1.2f, r.bottom - 1.2f)
+        paint.shader = LinearGradient(0f, inner.top, 0f, inner.bottom,
+            if (chosen) 0xfffff4d6.toInt() else -1, if (chosen) 0xffffd98a.toInt() else 0xffd2deee.toInt(), Shader.TileMode.CLAMP)
+        c.drawRoundRect(inner, inner.height() / 2, inner.height() / 2, paint)
+        paint.shader = null
+        text(c, left, r.left + 10f, r.centerY(), 8f, 0xff1c2433.toInt(), Paint.Align.LEFT)
+        text(c, right, r.right - 10f, r.centerY(), 8f, 0xff1c2433.toInt(), Paint.Align.RIGHT)
+    }
+
+    private fun pager(c: Canvas, x: Float, top: Float, bottom: Float, more: Boolean) {
+        if (listTop > 0) bar(c, RectF(x, top, x + 18f, top + 14f), 0xff3c78c8.toInt(), "▲", 7f, LIST_UP)
+        if (more) bar(c, RectF(x, bottom - 14f, x + 18f, bottom), 0xff3c78c8.toInt(), "▼", 7f, LIST_DOWN)
+    }
+
+    private fun bagScreen(c: Canvas) {
+        val win = window(c, "BOLSA")
+        val names = arrayOf("ITENS", "CHAVE", "TM / HM", "REMÉDIOS", "BAGAS")
+        bar(c, RectF(30f, 34f, 46f, 48f), 0xff3c78c8.toInt(), "◀", 7f, PREV_POCKET)
+        bar(c, RectF(130f, 34f, 146f, 48f), 0xff3c78c8.toInt(), "▶", 7f, NEXT_POCKET)
+        text(c, names[pocket], 88f, 41f, 8.5f)
+        for (i in 0..4) {
+            paint.shader = null
+            paint.style = Paint.Style.FILL
+            paint.color = if (i == pocket) 0xff1d3a86.toInt() else 0xffb8c6da.toInt()
+            c.drawCircle(68f + i * 10f, 56f, 2.6f, paint)
+        }
+        drawBagArt(c, 88f, 104f)
+        val list = save.bag.getOrElse(pocket) { emptyList() }
+        if (listTop >= list.size) listTop = maxOf(0, (list.size - 1) / ROWS * ROWS)
+        val box = RectF(154f, 32f, win.right - 30f, 176f)
+        if (list.isEmpty()) text(c, "Bolso vazio", box.centerX(), box.centerY(), 9f, 0xff6a7890.toInt())
+        for (k in 0 until ROWS) {
+            val (id, count) = list.getOrNull(listTop + k) ?: break
+            val r = RectF(box.left, box.top + k * 24f, box.right, box.top + k * 24f + 20f)
+            listRow(c, r, ROW_BASE + k, itemName(id), if (pocket == 1 || pocket == 2) "" else "×$count", row == k)
+        }
+        pager(c, win.right - 26f, box.top, box.bottom - 4f, listTop + ROWS < list.size)
+        val desc = RectF(30f, 182f, win.right - 10f, 224f)
+        plate(c, desc, 5f, -1, 0xffe8eef7.toInt(), 0xff8aa0b8.toInt())
+        val pick = list.getOrNull(listTop + row)
+        val about = if (pick != null) itemInfo(pick.first) else "Toque em um item para ver o que ele faz."
+        wrap(c, about, desc.left + 8f, desc.top + 9f, desc.width() - 16f, 7.4f, 3)
+    }
+
+    private fun drawBagArt(c: Canvas, cx: Float, cy: Float) {
+        paint.shader = LinearGradient(0f, cy - 34f, 0f, cy + 34f, 0xffe08a48.toInt(), 0xffa8501e.toInt(), Shader.TileMode.CLAMP)
+        paint.style = Paint.Style.FILL
+        c.drawRoundRect(RectF(cx - 40f, cy - 24f, cx + 40f, cy + 40f), 12f, 12f, paint)
+        paint.shader = null
+        paint.color = 0xff7a3a14.toInt()
+        c.drawRoundRect(RectF(cx - 40f, cy - 24f, cx + 40f, cy - 8f), 8f, 8f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 3f
+        c.drawArc(RectF(cx - 22f, cy - 44f, cx + 22f, cy - 8f), 180f, 180f, false, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = 0xfff4d36a.toInt()
+        c.drawRoundRect(RectF(cx - 9f, cy - 12f, cx + 9f, cy - 2f), 2f, 2f, paint)
+    }
+
+    private fun dexScreen(c: Canvas) {
+        val win = window(c, "POKÉDEX")
+        text(c, "Vistos  ${save.seen}", 40f, 40f, 9f, INK, Paint.Align.LEFT)
+        text(c, "Capturados  ${save.caught}", 130f, 40f, 9f, INK, Paint.Align.LEFT)
+        val entries = save.dex.withIndex().filter { it.value != '0' }.map { (i, v) -> (i + 1) to (v == '2') }
+        if (listTop >= entries.size) listTop = maxOf(0, (entries.size - 1) / ROWS * ROWS)
+        val box = RectF(36f, 52f, win.right - 34f, 210f)
+        for (k in 0 until ROWS) {
+            val (num, got) = entries.getOrNull(listTop + k) ?: break
+            val r = RectF(box.left, box.top + k * 26f, box.right, box.top + k * 26f + 22f)
+            listRow(c, r, ROW_BASE + k, "No. %03d   %s".format(num, speciesName(num)), if (got) "CAPTURADO" else "VISTO", row == k)
+            if (got) menuIcon(c, 1, r.right - 70f, r.centerY(), 5f)
+        }
+        pager(c, win.right - 28f, box.top, box.bottom, listTop + ROWS < entries.size)
+    }
+
+    private fun cardScreen(c: Canvas) {
+        val win = window(c, "CARTÃO DO TREINADOR")
+        val card = RectF(50f, 44f, 350f, 200f)
+        plate(c, card, 10f, 0xfff7f0d8.toInt(), 0xffe2d3a4.toInt(), 0xffb09650.toInt())
+        val name = save.name.ifBlank { party.firstOrNull()?.trainer ?: "" }
+        text(c, name.ifBlank { "Treinador" }, 70f, 64f, 13f, INK, Paint.Align.LEFT)
+        val lines = listOf(
+            "Pokédex" to "${save.seen} vistos / ${save.caught} capturados",
+            "Equipe" to "${party.size} Pokémon",
+            "Bolsa" to "${save.bag.sumOf { it.size }} itens diferentes"
+        )
+        for ((i, l) in lines.withIndex()) {
+            val y = 96f + i * 30f
+            text(c, l.first, 70f, y, 9f, 0xff6b5a2c.toInt(), Paint.Align.LEFT)
+            text(c, l.second, 330f, y, 9f, INK, Paint.Align.RIGHT)
+        }
+    }
+
+    /** Resumo: INFO (natureza, habilidade, item, EXP), STATUS (atributos) e GOLPES. */
+    private fun summaryScreen(c: Canvas) {
+        val pick = party.getOrNull(selected - 20) ?: run { page = 0; return }
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = 0x66000000
+        c.drawRect(0f, 0f, 400f, 240f, paint)
+        val win = RectF(20f, 10f, 380f, 230f)
+        plate(c, win, 6f, 0xfff7f0d8.toInt(), 0xffeadcb4.toInt(), 0xffb09650.toInt())
+        val tabs = arrayOf("INFO", "STATUS", "GOLPES")
+        for (i in 0..2) bar(c, RectF(26f + i * 62f, 14f, 84f + i * 62f, 28f),
+            if (summaryTab == i) 0xff3c78c8.toInt() else 0xff8aa0b8.toInt(), tabs[i], 7f, TAB_BASE + i)
+        bar(c, RectF(win.right - 50f, 14f, win.right - 6f, 28f), 0xffc8463c.toInt(), "VOLTAR", 6.5f, CLOSE_SUMMARY)
+        val left = RectF(28f, 36f, 150f, 222f)
+        plate(c, left, 6f, -1, 0xfff4ecd4.toInt(), 0xffc0b088.toInt())
+        val species = speciesName(pick.species)
+        text(c, pick.nickname.ifBlank { species }, 36f, 48f, 10f, INK, Paint.Align.LEFT)
+        text(c, "Nv. ${pick.level}", 36f, 62f, 8.5f, INK, Paint.Align.LEFT)
+        text(c, "No. %03d  %s".format(pick.species, species), 36f, 76f, 7f, 0xff6b5a2c.toInt(), Paint.Align.LEFT)
+        menuIcon(c, 1, 89f, 130f, 26f)
+        hpBar(c, 40f, 184f, 100f, pick.hp, pick.maxHp)
+        text(c, "HP ${pick.hp}/${pick.maxHp}", 89f, 198f, 7.5f, INK)
+        val box = RectF(158f, 36f, 372f, 222f)
+        fun line(i: Int, k: String, v: String, color: Int = INK) {
+            val y = box.top + i * 20f
+            paint.shader = null
+            paint.style = Paint.Style.FILL
+            paint.color = if (i % 2 == 0) 0xfff8f0d8.toInt() else 0xffe0d4a8.toInt()
+            c.drawRoundRect(RectF(box.left, y, box.right, y + 17f), 3f, 3f, paint)
+            text(c, k, box.left + 7f, y + 8.5f, 8f, 0xff605030.toInt(), Paint.Align.LEFT)
+            text(c, v, box.right - 7f, y + 8.5f, 8f, color, Paint.Align.RIGHT)
+        }
+        when (summaryTab) {
+            0 -> {
+                line(0, "Natureza", NATURES.getOrElse(pick.nature) { "—" })
+                line(1, "Habilidade", abilityName(pick.ability))
+                line(2, "Item", if (pick.item == 0) "nenhum" else itemName(pick.item))
+                line(3, "Treinador original", pick.trainer.ifBlank { "—" })
+                line(4, "EXP", "${pick.exp}")
+                line(5, "Status", status(pick.status)?.first ?: "normal")
+            }
+            1 -> {
+                // Ordem do PK6: Ataque, Defesa, Velocidade, At. Esp., Def. Esp. A natureza sobe um e desce outro.
+                val up = if (pick.nature in 0..24) pick.nature / 5 else -1
+                val dn = if (pick.nature in 0..24) pick.nature % 5 else -1
+                line(0, "HP", "${pick.hp}/${pick.maxHp}")
+                val order = intArrayOf(0, 1, 3, 4, 2)
+                val labels = arrayOf("Ataque", "Defesa", "Velocidade", "At. Esp.", "Def. Esp.")
+                for ((row, idx) in order.withIndex()) {
+                    val mark = if (up != dn && idx == up) " ▲" else if (up != dn && idx == dn) " ▼" else ""
+                    val color = if (mark == " ▲") 0xffd04030.toInt() else if (mark == " ▼") 0xff3060c8.toInt() else INK
+                    line(row + 1, labels[idx], "${pick.stats[idx]}$mark", color)
+                }
+                line(6, "Natureza", NATURES.getOrElse(pick.nature) { "—" })
+            }
+            else -> for (j in 0..3) {
+                val id = pick.moves[j]
+                val max = if (id == 0) 0 else move(id)?.pp ?: pick.pp[j]
+                moveButton(c, RectF(box.left, box.top + j * 44f, box.right, box.top + j * 44f + 38f), -1, id, pick.pp[j], max, j)
+            }
+        }
+    }
+
+    /** Texto quebrado em linhas dentro de uma largura. */
+    private fun wrap(c: Canvas, value: String, x: Float, y: Float, width: Float, size: Float, maxLines: Int) {
+        paint.textSize = size
+        paint.typeface = Typeface.DEFAULT_BOLD
+        var line = ""
+        var n = 0
+        for (word in value.split(' ')) {
+            val trial = if (line.isEmpty()) word else "$line $word"
+            if (paint.measureText(trial) > width && line.isNotEmpty()) {
+                text(c, line, x, y + n * (size + 3f), size, 0xff1c2433.toInt(), Paint.Align.LEFT)
+                if (++n >= maxLines) return
+                line = word
+            } else line = trial
+        }
+        if (line.isNotEmpty()) text(c, line, x, y + n * (size + 3f), size, 0xff1c2433.toInt(), Paint.Align.LEFT)
+    }
+
+    private fun itemName(id: Int) = tables(host.context).items.getOrNull(id)?.first ?: "Item $id"
+    private fun itemInfo(id: Int) = tables(host.context).items.getOrNull(id)?.second?.ifBlank { null } ?: itemName(id)
+    private fun abilityName(id: Int) = tables(host.context).abilities.getOrNull(id) ?: "—"
 
 
     private fun status(code: Int): Pair<String, Int>? = when {
@@ -462,21 +750,22 @@ internal class XYOverlay(private val host: View) {
     /** Comandos no estilo das fotos (Omega Ruby / Sun & Moon): FIGHT grande, BAG / RUN / POKÉMON embaixo. */
     private fun commands(c: Canvas) {
         val shift = edgeShift()
-        val left = 270f + shift
-        val right = 396f + shift
+        // Tamanho e posição medidos nas fotos do FullDex (Omega Ruby / Sun & Moon): ~28% da largura, rente ao canto.
+        val right = 394f + shift
+        val left = right - 108f
         val mon = activeMon()
         prompt(c, left - 6f, mon?.let { "O que ${it.nickname.ifBlank { speciesName(it.species) }} vai fazer?" } ?: "O que você vai fazer?")
-        val fight = RectF(left, 182f, right, 207f)
-        bar(c, fight, 0xffd92f3a.toInt(), "FIGHT", 13f, 5)
+        val fight = RectF(left, 199f, right, 216f)
+        bar(c, fight, 0xffd92f3a.toInt(), "FIGHT", 10f, 5)
         // Selo da Poké Bola à esquerda, como o ícone do Pokémon no Omega Ruby.
-        val cx = fight.left + 12f
+        val cx = fight.left + 9f
         val cy = fight.centerY()
         paint.shader = null
         paint.style = Paint.Style.FILL
         paint.color = 0xfff04848.toInt()
-        c.drawArc(RectF(cx - 7f, cy - 7f, cx + 7f, cy + 7f), 180f, 180f, true, paint)
+        c.drawArc(RectF(cx - 5f, cy - 5f, cx + 5f, cy + 5f), 180f, 180f, true, paint)
         paint.color = -1
-        c.drawArc(RectF(cx - 7f, cy - 7f, cx + 7f, cy + 7f), 0f, 180f, true, paint)
+        c.drawArc(RectF(cx - 5f, cy - 5f, cx + 5f, cy + 5f), 0f, 180f, true, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.2f
         paint.color = 0xff222222.toInt()
@@ -485,20 +774,20 @@ internal class XYOverlay(private val host: View) {
         paint.style = Paint.Style.FILL
         paint.color = -1
         c.drawCircle(cx, cy, 2.2f, paint)
-        val w = (right - left - 6f) / 3f
+        val w = (right - left - 4f) / 3f
         val labels = arrayOf("BAG", "RUN", "POKÉMON")
         val colors = intArrayOf(0xffe8b923.toInt(), 0xff3c8fe0.toInt(), 0xff4fb548.toInt())
         val actions = intArrayOf(6, 7, 8)
         for (i in 0..2) {
-            val x = left + i * (w + 3f)
-            bar(c, RectF(x, 211f, x + w, 232f), colors[i], labels[i], if (i == 2) 7.5f else 9f, actions[i])
+            val x = left + i * (w + 2f)
+            bar(c, RectF(x, 219f, x + w, 234f), colors[i], labels[i], if (i == 2) 5.6f else 7f, actions[i])
         }
     }
 
     /** Faixa de mensagem à esquerda dos botões ("O que Chespin vai fazer?"). */
     private fun prompt(c: Canvas, right: Float, value: String) {
         // No alto, para não cobrir a barra de HP do seu Pokémon, que o jogo desenha embaixo à esquerda.
-        val r = RectF(4f, 4f, min(right, 236f), 26f)
+        val r = RectF(4f, 4f, min(right, 190f), 20f)
         paint.shader = LinearGradient(0f, r.top, 0f, r.bottom, 0xe6213a4f.toInt(), 0xe60f1d2a.toInt(), Shader.TileMode.CLAMP)
         paint.style = Paint.Style.FILL
         c.drawRoundRect(r, 5f, 5f, paint)
@@ -507,31 +796,31 @@ internal class XYOverlay(private val host: View) {
         paint.strokeWidth = 1f
         paint.color = 0xff7fb2d6.toInt()
         c.drawRoundRect(r, 5f, 5f, paint)
-        text(c, value, r.left + 9f, r.centerY(), 9.5f, -1, Paint.Align.LEFT)
+        text(c, value, r.left + 7f, r.centerY(), 7.6f, -1, Paint.Align.LEFT)
     }
 
     /** Golpes: quatro barras retangulares na cor do tipo, nome e PP da batalha em andamento. */
     private fun moves(c: Canvas) {
         val shift = edgeShift()
-        val left = 206f + shift
-        val right = 396f + shift
+        val right = 394f + shift
+        val left = right - 150f
         val mon = activeMon()
-        val w = (right - left - 4f) / 2f
+        val w = (right - left - 3f) / 2f
         for (i in 0..3) {
-            val x = left + (i % 2) * (w + 4f)
-            val y = 160f + 37f * (i / 2)
+            val x = left + (i % 2) * (w + 3f)
+            val y = 187f + 25f * (i / 2)
             val pp = state[6 + 2 * i]
             val max = state[7 + 2 * i]
             val id = mon?.moves?.getOrNull(i) ?: if (max == 0) 0 else -1
-            val r = RectF(x, y, x + w, y + 34f)
+            val r = RectF(x, y, x + w, y + 23f)
             if (max == 0 && id <= 0) {
-                bar(c, r, 0xff8a8f8c.toInt(), "—", 10f, -2)
+                bar(c, r, 0xff8a8f8c.toInt(), "—", 8f, -2)
                 continue
             }
             moveButton(c, r, 9 + i, id, pp, max, i)
         }
-        val back = RectF(right - 58f, 140f, right, 157f)
-        bar(c, back, 0xff6d7580.toInt(), "VOLTAR", 8f, 13)
+        val back = RectF(right - 42f, 172f, right, 184f)
+        bar(c, back, 0xff6d7580.toInt(), "VOLTAR", 6f, 13)
     }
 
 
@@ -557,9 +846,16 @@ internal class XYOverlay(private val host: View) {
             finger = -1
             down = null
             if (hit != null && stamp == state[1] && hit.first.contains((e.getX(index) - dx) / scale, (e.getY(index) - dy) / scale)) {
-                if (hit.second >= 100) {
+                if (hit.second >= 200) {
+                    local(hit.second)
+                } else if (hit.second >= 100) {
                     menuCursor = hit.second - 100
-                    menuActions.getOrNull(menuCursor)?.let { NativeLibrary.cashewXYAction(it, stamp) }
+                    menuActions.getOrNull(menuCursor)?.let {
+                        when (it) {
+                            PAGE_BAG, PAGE_DEX, PAGE_CARD -> { page = it - PAGE_BAG + 1; listTop = 0; row = -1; pocket = 0 }
+                            else -> NativeLibrary.cashewXYAction(it, stamp)
+                        }
+                    }
                 } else if (hit.second >= 20) selected = if (selected == hit.second) -1 else hit.second
                 else if (hit.second >= 0) NativeLibrary.cashewXYAction(hit.second, stamp)
             }
@@ -572,7 +868,7 @@ internal class XYOverlay(private val host: View) {
         // Prefere o botão por cima do painel; a Equipe nativa cobre a tela toda e não deixa toque vazar para o jogo.
         val hit = hits.lastOrNull { it.first.contains(x, y) && it.second >= 0 }
             ?: hits.firstOrNull { it.first.contains(x, y) }
-            ?: if (nativeParty()) RectF(0f, 0f, 400f, 240f) to -1 else return false
+            ?: if (nativeParty() || (state[0] == 2 && page != 0)) RectF(0f, 0f, 400f, 240f) to -1 else return false
         down = hit
         stamp = state[1]
         finger = id
@@ -582,10 +878,32 @@ internal class XYOverlay(private val host: View) {
 
     fun owns(id: Int) = finger == id
 
-    private class Tables(val moves: List<MoveInfo?>, val species: List<String?>)
+    private class Tables(
+        val moves: List<MoveInfo?>, val species: List<String?>,
+        val items: List<Pair<String, String>?>, val abilities: List<String?>
+    )
 
     companion object {
         private const val INK = 0xff183323.toInt()
+        private const val PAGE_BAG = -11
+        private const val PAGE_DEX = -10
+        private const val PAGE_CARD = -9
+        private const val ROWS = 6
+        private const val CLOSE_PAGE = 200
+        private const val PREV_POCKET = 201
+        private const val NEXT_POCKET = 202
+        private const val LIST_UP = 203
+        private const val LIST_DOWN = 204
+        private const val OPEN_SUMMARY = 205
+        private const val CLOSE_SUMMARY = 206
+        private const val TAB_BASE = 210
+        private const val ROW_BASE = 220
+
+        private val NATURES = arrayOf(
+            "Hardy", "Lonely", "Brave", "Adamant", "Naughty", "Bold", "Docile", "Relaxed", "Impish", "Lax",
+            "Timid", "Hasty", "Serious", "Jolly", "Naive", "Modest", "Mild", "Quiet", "Bashful", "Rash",
+            "Calm", "Gentle", "Sassy", "Careful", "Quirky"
+        )
         private const val NEUTRAL = 0xff7d8a80.toInt()
 
         /** Cores dos 18 tipos, na ordem dos IDs do banco público (Normal = 1 … Fada = 18). */
@@ -626,7 +944,17 @@ internal class XYOverlay(private val host: View) {
                 while (species.size <= id) species.add(null)
                 species[id] = f.getOrNull(1)
             }
-            return Tables(moves, species).also { cached = it }
+            val items = ArrayList<Pair<String, String>?>()
+            read("xy/items.txt") { f, id ->
+                while (items.size <= id) items.add(null)
+                items[id] = f.getOrElse(1) { "" } to f.getOrElse(2) { "" }
+            }
+            val abilities = ArrayList<String?>()
+            read("xy/abilities.txt") { f, id ->
+                while (abilities.size <= id) abilities.add(null)
+                abilities[id] = f.getOrNull(1)
+            }
+            return Tables(moves, species, items, abilities).also { cached = it }
         }
 
         private fun blend(a: Int, b: Int, t: Float): Int {
