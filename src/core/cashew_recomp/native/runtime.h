@@ -13,6 +13,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -144,6 +145,8 @@ private:
     std::uint64_t modules_epoch = 0;
     std::vector<std::pair<std::uint32_t, std::uint32_t>> pending_invalidations;
     void PruneModuleFiles();
+    static void BackgroundThread();
+    std::chrono::steady_clock::time_point last_compile_start{};
     /// A imagem (principal ou de um módulo) que tem esta entrada
     LoadedImage* ImageFor(std::uint32_t key, std::shared_ptr<LoadedImage>& hold);
     void SwapModules();

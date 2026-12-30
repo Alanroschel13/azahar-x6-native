@@ -238,7 +238,8 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
     // Cashew 3DS: 30 fps constantes. A tela só recebe imagem a cada duas atualizações do 3DS (60 Hz), sempre no
     // mesmo ritmo; a imagem mais nova do jogo vai na próxima vez. A velocidade da emulação não muda.
     const bool last_window = (secondaryWindowEnabled && isSecondaryWindow) || !secondaryWindowEnabled;
-    const bool lock30 = Settings::values.cashew_lock_30fps.GetValue();
+    // O modo 60 fps (jogo com o limitador destravado) desliga a trava
+    const bool lock30 = Settings::values.cashew_lock_30fps.GetValue() && !Settings::values.cashew_60fps.GetValue();
     const bool lock30_skip = lock30 && (cashew_vblank & 1) != 0;
     if (last_window) {
         cashew_vblank++;

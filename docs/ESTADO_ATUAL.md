@@ -1,3 +1,14 @@
+## build-20: menos travadas e modo 60 fps
+
+- Log do build-19: `DllBattle` nativo (traduzido em 0,4 s), médias de 28-30 fps, mas travadas de 150-220 ms. Causas:
+  a imagem salva do módulo (~10 MB) era lida na thread da emulação a cada troca mapa/batalha, e o aprendizado refazia a
+  imagem principal a cada 32 destinos (dezenas de vezes por sessão), com ~2 s de CPU forte cada.
+- Agora a leitura e a tradução de módulos vão para outra thread; as threads de compilação rodam nos núcleos pequenos
+  com prioridade baixa; a imagem principal é refeita no máximo a cada 2 min.
+- **Modo 60 fps** (Ajustes > Depuração > ajustes do X6, desligado): em Pokémon X, Y e Ultra Sun escreve a cada quadro o
+  byte do limitador de 30 fps do jogo (códigos de Reshiban, só os de endereço igual em todas as versões; Omega Ruby
+  fica de fora porque muda entre 1.0 e 1.4). Desliga a trava de 30 fps. Nesses jogos a jogabilidade também acelera.
+
 ## build-19: a batalha traduzida de verdade e sem limpeza total do cache
 
 - Log do build-18: `DllField` nativo (100 %), mas `DllBattle` e `DllTitle` falharam com "erro interno do tradutor:

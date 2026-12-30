@@ -362,6 +362,7 @@ void Config::ReadValues() {
         GetSettingFromKey<bool>("Debugging", Settings::Keys::record_frame_times, false);
     ReadSetting("Debugging", Settings::values.cashew_fast_cores);
     ReadSetting("Debugging", Settings::values.cashew_lock_30fps);
+    ReadSetting("Debugging", Settings::values.cashew_60fps);
     ReadSetting("Debugging", Settings::values.cashew_pace_log);
     ReadSetting("Debugging", Settings::values.cashew_recomp_analyze);
     ReadSetting("Debugging", Settings::values.cashew_recomp_precompile);

@@ -1157,6 +1157,8 @@
     <string name="cashew_home_settings">Tune</string>
     <string name="cashew_home_tuned">Tuned for the POCO X6 Pro · Mali</string>
     <string name="cashew_x6_header">Cashew 3DS · X6</string>
+    <string name="cashew_60fps">60 fps mode</string>
+    <string name="cashew_60fps_description">Pokémon X, Y and Ultra Sun: unlocks the game\'s own 30 fps limiter (community 60 fps code). In these games the gameplay also runs faster. Replaces the steady 30 fps.</string>
     <string name="cashew_lock_30fps">Steady 30 fps</string>
     <string name="cashew_lock_30fps_description">Shows a new image every two screen refreshes, always at the same pace. Scenes the game draws at 60 fps are shown at 30, without changing the game speed.</string>
     <string name="cashew_fast_cores">Emulation on the fast cores</string>

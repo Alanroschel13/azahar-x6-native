@@ -26,6 +26,8 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <sched.h>
+#include <sys/resource.h>
 #include <unistd.h>
 #define CASHEW_NATIVE_EXEC 1
 #else
@@ -456,6 +458,7 @@ void Runtime::StartBackgroundCompile() {
     const std::uint64_t id = game_id, hash = game_hash, my_session = session;
     learned_since_compile = 0;
     std::thread([this, copy, keys, id, hash, my_session]() {
+        BackgroundThread();
         const CompileResult r = CompileCode(*copy, keys, nullptr);
         std::shared_ptr<LoadedImage> img = r.ok ? LoadFile(id, hash, copy->code_addr, copy->code_size) : nullptr;
         if (!r.ok) LOG_WARNING(Core, "[cashew] nativo: a compilação falhou: {}", r.error);
@@ -537,11 +540,42 @@ LoadedImage* Runtime::ImageFor(std::uint32_t key, std::shared_ptr<LoadedImage>& 
 }
 
 namespace {
+/// Threads de compilação e leitura: nos núcleos pequenos e com prioridade baixa, para não disputar com a emulação
+void BackgroundThreadImpl() {
+#if CASHEW_NATIVE_EXEC
+    std::vector<std::pair<int, long>> caps;
+    long best = 0;
+    for (int cpu = 0; cpu < 16; cpu++) {
+        RawFile f(fmt::format("/sys/devices/system/cpu/cpu{}/cpu_capacity", cpu), "r");
+        if (!f.f) continue;
+        long cap = 0;
+        if (std::fscanf(f.f, "%ld", &cap) != 1) continue;
+        caps.emplace_back(cpu, cap);
+        best = std::max(best, cap);
+    }
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    int n = 0;
+    for (const auto& [cpu, cap] : caps) {
+        if (best > 0 && cap * 10 < best * 6) {
+            CPU_SET(cpu, &set);
+            n++;
+        }
+    }
+    if (n > 0) sched_setaffinity(0, sizeof(set), &set);
+    setpriority(PRIO_PROCESS, 0, 10);
+#endif
+}
+
 /// Identificador de um módulo: o hash do código com o bit 63 ligado (title ids nunca o têm)
 std::uint64_t ModuleId(const std::vector<std::uint8_t>& code) {
     return Common::ComputeHash64(code.data(), code.size()) | (1ull << 63);
 }
 } // namespace
+
+void Runtime::BackgroundThread() {
+    BackgroundThreadImpl();
+}
 
 void Runtime::OnModuleLoaded(const std::string& name, std::uint32_t begin, std::vector<std::uint8_t> code) {
     if (!CASHEW_NATIVE_EXEC || !Settings::values.cashew_recomp_native.GetValue() || !active || code.empty()) return;
@@ -559,25 +593,26 @@ void Runtime::OnModuleLoaded(const std::string& name, std::uint32_t begin, std::
     m.size = lc.code_size;
     m.id = lc.program_id;
     m.serial = ++module_serial;
-    m.img = LoadFile(m.id, hash, begin, m.size);
-    if (m.img) {
-        LOG_INFO(Core, "[cashew] nativo: módulo {} em 0x{:08X} ({} KB de código) carregado da imagem salva: {} entradas",
-                 name, begin, m.size / 1024, m.img->entries.size());
-        modules.push_back(std::move(m));
-        modules_epoch++; // o LoadCRO já invalidou a faixa do módulo: o dynarmic refaz os blocos com o gancho
-        return;
-    }
-    LOG_INFO(Core, "[cashew] nativo: módulo {} em 0x{:08X} ({} KB de código): traduzindo em segundo plano", name, begin,
-             m.size / 1024);
+    // Nada de disco na thread da emulação: a imagem salva (vários MB) é lida, ou o módulo é traduzido, em outra
+    // thread, nos núcleos pequenos; o jogo segue no dynarmic por um instante e o nativo entra quando ficar pronto
     const std::uint64_t serial = m.serial, my_session = session;
     modules.push_back(std::move(m));
     modules_epoch++;
-    PruneModuleFiles();
     auto copy = std::make_shared<LoadedCode>(std::move(lc));
     std::thread([this, copy, hash, serial, my_session, name]() {
-        const CompileResult r = CompileCode(*copy, {}, nullptr);
-        auto img = r.ok ? LoadFile(copy->program_id, hash, copy->code_addr, copy->code_size) : nullptr;
-        if (!r.ok) LOG_WARNING(Core, "[cashew] nativo: a tradução do módulo {} falhou: {}", name, r.error);
+        BackgroundThread();
+        auto img = LoadFile(copy->program_id, hash, copy->code_addr, copy->code_size);
+        if (img) {
+            LOG_INFO(Core, "[cashew] nativo: módulo {} em 0x{:08X} ({} KB de código) carregado da imagem salva: {} entradas",
+                     name, copy->code_addr, copy->code_size / 1024, img->entries.size());
+        } else {
+            LOG_INFO(Core, "[cashew] nativo: módulo {} em 0x{:08X} ({} KB de código): traduzindo em segundo plano", name,
+                     copy->code_addr, copy->code_size / 1024);
+            PruneModuleFiles();
+            const CompileResult r = CompileCode(*copy, {}, nullptr);
+            img = r.ok ? LoadFile(copy->program_id, hash, copy->code_addr, copy->code_size) : nullptr;
+            if (!r.ok) LOG_WARNING(Core, "[cashew] nativo: a tradução do módulo {} falhou: {}", name, r.error);
+        }
         std::scoped_lock lock(mutex);
         if (img && session == my_session) {
             Module done;
@@ -658,7 +693,10 @@ void Runtime::Learn(std::uint32_t key) {
     learned_since_compile++;
     // Gravado em lotes (a cada 8 destinos), numa thread à parte
     if ((learned.size() & 7) == 0) SaveLearned();
-    if (learned_since_compile >= 32 && !compiling.load()) {
+    // Recompilar custa ~2 s de CPU e grava dezenas de MB: no máximo uma vez a cada 2 min, juntando os destinos
+    const auto now = std::chrono::steady_clock::now();
+    if (learned_since_compile >= 32 && !compiling.load() && now - last_compile_start >= std::chrono::minutes(2)) {
+        last_compile_start = now;
         std::scoped_lock lock(mutex);
         StartBackgroundCompile();
     }

@@ -46,6 +46,7 @@ object SettingKeys {
     external fun use_vsync(): String
     external fun cashew_fast_cores(): String
     external fun cashew_lock_30fps(): String
+    external fun cashew_60fps(): String
     external fun cashew_pace_log(): String
     external fun cashew_recomp_analyze(): String
     external fun cashew_recomp_precompile(): String
