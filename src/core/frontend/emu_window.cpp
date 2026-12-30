@@ -6,6 +6,7 @@
 #include <mutex>
 #include "common/settings.h"
 #include "core/3ds.h"
+#include "core/cashew_one_screen.h"
 #include "core/frontend/emu_window.h"
 #include "core/frontend/input.h"
 
@@ -166,6 +167,11 @@ bool EmuWindow::TouchPressed(unsigned framebuffer_x, unsigned framebuffer_y) {
         touch_state->touch_x = 1.f - touch_state->touch_x;
     }
 
+    // Cashew 3DS: o painel mostra só uma parte da tela de baixo; o toque volta para a posição certa nela
+    const auto& crop = framebuffer_layout.bottom_crop;
+    touch_state->touch_x = crop.left + touch_state->touch_x * (crop.right - crop.left);
+    touch_state->touch_y = crop.top + touch_state->touch_y * (crop.bottom - crop.top);
+
     if (!touch_state->touch_pressed) {
         touch_state->press_count++;
     }
@@ -232,6 +238,9 @@ void EmuWindow::UpdateCurrentFramebufferLayout(u32 width, u32 height, bool is_po
                                                     Settings::values.upright_screen.GetValue());
             break;
         }
+    } else if (Settings::values.cashew_one_screen.GetValue() && !is_secondary) {
+        // Cashew 3DS: tela única (a tela de baixo vira um painel de toque)
+        layout = Core::CashewOneScreen::MakeLayout(width, height);
     } else {
         switch (layout_option) {
         case Settings::LayoutOption::CustomLayout:

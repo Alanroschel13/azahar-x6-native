@@ -38,6 +38,8 @@ struct FramebufferLayout {
     // top_opacity is currently not used but could be used in the future
     float top_opacity = 1.0f;
     float bottom_opacity = 1.0f;
+    /// Cashew 3DS: parte da tela de baixo mostrada no painel (frações; o toque é mapeado de volta)
+    Common::Rectangle<float> bottom_crop{0.0f, 0.0f, 1.0f, 1.0f};
     bool additional_screen_is_bottom = false;
     Common::Rectangle<u32> additional_screen;
     CardboardSettings cardboard;

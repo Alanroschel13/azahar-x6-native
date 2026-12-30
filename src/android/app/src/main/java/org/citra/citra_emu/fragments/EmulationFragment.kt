@@ -596,6 +596,7 @@ class EmulationFragment :
             }
         }
         add(null)
+        add(item(R.drawable.pi_copies, R.string.cashew_panel_toggle) { NativeLibrary.cashewTogglePanel() })
         add(item(R.drawable.pi_swap_on, R.string.emulation_swap_screens) { screenAdjustmentUtil.swapScreen() })
         add(
             item(R.drawable.pi_screen_rotate, R.string.emulation_rotate_upright) {

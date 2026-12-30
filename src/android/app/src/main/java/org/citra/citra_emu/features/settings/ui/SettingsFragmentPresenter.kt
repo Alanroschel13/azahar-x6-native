@@ -1964,6 +1964,16 @@ class SettingsFragmentPresenter(
             add(
                 SwitchSetting(
                     editingSettings,
+                    BooleanSetting.CASHEW_ONE_SCREEN,
+                    R.string.cashew_one_screen,
+                    R.string.cashew_one_screen_description,
+                    BooleanSetting.CASHEW_ONE_SCREEN.key,
+                    BooleanSetting.CASHEW_ONE_SCREEN.defaultValue
+                )
+            )
+            add(
+                SwitchSetting(
+                    editingSettings,
                     BooleanSetting.CASHEW_60FPS,
                     R.string.cashew_60fps,
                     R.string.cashew_60fps_description,

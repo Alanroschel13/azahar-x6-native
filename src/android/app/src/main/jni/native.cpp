@@ -40,6 +40,7 @@
 #include "common/string_util.h"
 #include "common/thread.h"
 #include "core/cashew_pace.h"
+#include "core/cashew_one_screen.h"
 #include "core/cashew_scene.h"
 #include "core/cashew_recomp/native/runtime.h"
 #include "core/core.h"
@@ -1418,6 +1419,11 @@ jstring Java_org_citra_citra_1emu_NativeLibrary_cashewCompile(JNIEnv* env, [[may
                            r.file_bytes, r.ms, r.uncovered)
              : "erro\t" + r.error;
     return ToJString(env, out);
+}
+
+void Java_org_citra_citra_1emu_NativeLibrary_cashewTogglePanel([[maybe_unused]] JNIEnv* env,
+                                                               [[maybe_unused]] jobject obj) {
+    Core::CashewOneScreen::TogglePanel();
 }
 
 void Java_org_citra_citra_1emu_NativeLibrary_cashewSetPrivateDir(JNIEnv* env, [[maybe_unused]] jobject obj,

@@ -218,6 +218,8 @@ object NativeLibrary {
     external fun cashewCompile(path: String): String
     /** Pasta privada do app para as imagens ARM64 (nunca a pasta compartilhada do usuário) */
     external fun cashewSetPrivateDir(path: String)
+    /** Tela única: mostra ou esconde o painel da tela de baixo */
+    external fun cashewTogglePanel()
     external fun cashewCompileProgress(): Float
     external fun cashewCompileStep(): String
     /** "" se não há; senão "traduzidas\ttotal\tentradas\taprendidos\tbytes\tcriado\tversão atual(1/0)" */

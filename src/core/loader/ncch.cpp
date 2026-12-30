@@ -25,6 +25,7 @@
 #include "core/hle/service/fs/archive.h"
 #include "core/hle/service/fs/fs_user.h"
 #include "core/hw/unique_data.h"
+#include "core/cashew_one_screen.h"
 #include "core/loader/ncch.h"
 #include "core/loader/smdh.h"
 #include "core/cashew_recomp/recomp.h"
@@ -178,6 +179,7 @@ ResultStatus AppLoader_NCCH::LoadExec(std::shared_ptr<Kernel::Process>& process)
         // trocar a imagem do jogo. Sempre chamado para um jogo, mesmo com os ajustes desligados, para que nada
         // da sessão anterior continue valendo.
         if (const u32 high = static_cast<u32>(program_id >> 32); high == 0x00040000 || high == 0x00040002) {
+            Core::CashewOneScreen::Reset(program_id);
             CashewRecomp::LoadedCode loaded;
             loaded.program_id = program_id;
             loaded.entry = codeset->entrypoint;

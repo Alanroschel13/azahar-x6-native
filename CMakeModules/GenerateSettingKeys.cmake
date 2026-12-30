@@ -12,6 +12,7 @@ foreach(KEY IN ITEMS
     "cashew_fast_cores"
     "cashew_lock_30fps"
     "cashew_60fps"
+    "cashew_one_screen"
     "cashew_pace_log"
     "cashew_recomp_analyze"
     "cashew_recomp_precompile"

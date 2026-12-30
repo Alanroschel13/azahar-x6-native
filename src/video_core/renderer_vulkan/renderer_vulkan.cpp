@@ -7,6 +7,7 @@
 #include "common/memory_detect.h"
 #include "common/microprofile.h"
 #include "common/settings.h"
+#include "core/cashew_one_screen.h"
 #include "core/core.h"
 #include "core/frontend/emu_window.h"
 #include "video_core/gpu.h"
@@ -960,6 +961,22 @@ void RendererVulkan::DrawBottomScreen(const Layout::FramebufferLayout& layout,
         return;
     }
 
+    // Cashew 3DS: recorte do painel da tela única (as coordenadas de textura da tela de baixo são giradas)
+    ScreenInfo& bottom_info = screen_infos[2];
+    const auto saved_texcoords = bottom_info.texcoords;
+    const auto& crop = layout.bottom_crop;
+    if (crop.left != 0.f || crop.top != 0.f || crop.right != 1.f || crop.bottom != 1.f) {
+        const auto t = saved_texcoords;
+        bottom_info.texcoords.left = t.left + crop.left * (t.right - t.left);
+        bottom_info.texcoords.right = t.left + crop.right * (t.right - t.left);
+        bottom_info.texcoords.bottom = t.bottom + crop.top * (t.top - t.bottom);
+        bottom_info.texcoords.top = t.bottom + crop.bottom * (t.top - t.bottom);
+    }
+    struct Restore {
+        ScreenInfo& info;
+        decltype(saved_texcoords) tex;
+        ~Restore() { info.texcoords = tex; }
+    } restore{bottom_info, saved_texcoords};
     const float bottom_screen_left = static_cast<float>(bottom_screen.left);
     const float bottom_screen_top = static_cast<float>(bottom_screen.top);
     const float bottom_screen_width = static_cast<float>(bottom_screen.GetWidth());
@@ -1144,6 +1161,14 @@ void RendererVulkan::SwapBuffers() {
     }
 #endif
 
+    // Cashew 3DS: a tela única mudou (batalha, painel escondido): o layout é refeito
+    if (const u32 v = Core::CashewOneScreen::Version(); v != cashew_layout_version) {
+        cashew_layout_version = v;
+        const auto& current = render_window.GetFramebufferLayout();
+        if (Settings::values.cashew_one_screen.GetValue() && current.width > current.height) {
+            render_window.UpdateCurrentFramebufferLayout(current.width, current.height, false);
+        }
+    }
     const Layout::FramebufferLayout& layout = render_window.GetFramebufferLayout();
     PrepareRendertarget();
     RenderScreenshot();

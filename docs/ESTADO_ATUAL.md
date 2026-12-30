@@ -1,3 +1,14 @@
+## build-22: tela única com painel de toque
+
+- **Tela única** (Ajustes > Depuração > ajustes do X6, ligada; `core/cashew_one_screen.cpp`): deitado, a tela de cima
+  ocupa a altura do celular (5:3, no centro) e a tela de baixo vira um painel de toque embaixo, no centro, entre o
+  direcional e os botões da tela. Fora da batalha: 30 % da altura, 72 % de opacidade. Na batalha (módulo `DllBattle`
+  carregado, avisado pelo LDR_RO): 46 % da altura e opaco. O toque no painel vai para a tela de baixo.
+- Recorte por jogo (`bottom_crop` no `FramebufferLayout`, aplicado nas coordenadas de textura e no toque): a tabela
+  dos Pokémon começa com a tela inteira; os recortes finos entram com capturas da tela de baixo de cada jogo.
+- Menu do jogo > Tela: "Mostrar ou esconder o painel de toque".
+- Vem junto do build-21 (medição `pace tempo` e diagnóstico do 60 fps).
+
 ## build-21: medição de onde vai o tempo do quadro e diagnóstico do 60 fps
 
 - Log do build-20: médias de 29-30 fps, travadas só na troca para a batalha (100-200 ms); o quadro em que o jogo
