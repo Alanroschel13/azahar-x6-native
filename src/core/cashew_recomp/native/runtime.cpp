@@ -480,10 +480,20 @@ void Runtime::MaybeSwap() {
     }
     // A imagem nova contém todas as entradas da anterior (mesmo código, mais destinos): o que o dynarmic já
     // ligou ao nativo continua valendo
-    active = std::move(pending);
+    // Só as entradas que a imagem nova ganhou precisam do gancho no dynarmic: refazer o cache inteiro a cada
+    // recompilação travava o jogo por um instante
+    if (active) {
+        for (const auto& [k, off] : pending->entries) {
+            if (!active->entries.count(k)) pending_invalidations.emplace_back(k & ~1u, 4u);
+        }
+        active = std::move(pending);
+    } else {
+        active = std::move(pending);
+        generation.fetch_add(1);
+    }
     pending.reset();
     has_pending.store(false);
-    generation.fetch_add(1);
+    modules_epoch++;
     for (std::uint32_t k : learned)
         if (!active->entries.count(k)) unenterable.insert(k);
     LOG_INFO(Core, "[cashew] nativo: imagem nova em uso: {} entradas, {:.1f} % das instruções em ARM64",

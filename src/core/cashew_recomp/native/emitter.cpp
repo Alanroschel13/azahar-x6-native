@@ -459,6 +459,7 @@ bool Emitter::EmitPiece(const BlockRange& b, Label& check, bool& ok) {
     at_piece_start = true;
     self_exit = false;
     std::uint32_t total_ticks = 0;
+    const std::ptrdiff_t piece_begin = code.offset();
     bool ended = false, stop = false;
     std::size_t count = 0;
     while (pc < b.end) {
@@ -499,7 +500,18 @@ bool Emitter::EmitPiece(const BlockRange& b, Label& check, bool& ok) {
             break;
         }
         split_after = false;
-        if (count >= 4096) break; // pedaços enormes: o resto vira outro pedaço
+        // Pedaços enormes: o resto vira outro pedaço. Os desvios para o caminho lento da memória (TBNZ, alcance de
+        // 32 KB) vão para depois do pedaço: o código dele mais o dos caminhos lentos tem de caber nesse alcance.
+        if (count >= 4096 || (code.offset() - piece_begin) + static_cast<std::ptrdiff_t>(cold.size()) * 96 > 20 * 1024) {
+            if (pc < b.end) {
+                const std::uint32_t next_key = pc | (thumb ? 1u : 0u);
+                if (!block_index.count(next_key) && !piece_labels.count(next_key)) {
+                    extra_checks.emplace_back();
+                    piece_labels.emplace(next_key, &extra_checks.back());
+                }
+            }
+            break;
+        }
     }
     if (!ended) JumpTo(pc | (thumb ? 1u : 0u));
     // Um pedaço cuja primeira instrução não é coberta não pode ser entrada: o dynarmic chamaria o nativo,

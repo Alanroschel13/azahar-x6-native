@@ -1,3 +1,12 @@
+## build-19: a batalha traduzida de verdade e sem limpeza total do cache
+
+- Log do build-18: `DllField` nativo (100 %), mas `DllBattle` e `DllTitle` falharam com "erro interno do tradutor:
+  out of range". Um pedaço grande punha o caminho lento da memória a mais de 32 KB do TBNZ que desvia para ele
+  (exceção do oaknut). Reproduzido com `tests/big_block.s` (3000 acessos seguidos). Agora o pedaço é cortado antes
+  disso (código do pedaço + caminhos lentos <= 20 KB) e o resto continua num pedaço novo, já com rótulo.
+- A imagem principal refeita pelo aprendizado entrava limpando o cache inteiro do dynarmic (travada a cada troca);
+  agora só as entradas novas são refeitas.
+
 ## build-18: nativo encadeado, módulos CRO, ícones nítidos e cena do jogo
 
 - **Nativo segue sozinho** (`Runtime::Run`): um salto para outro módulo (principal <-> DllBattle/DllField) continua no
