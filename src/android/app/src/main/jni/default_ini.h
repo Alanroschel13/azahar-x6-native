@@ -627,6 +627,10 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0: Off, 1 (default): On
 )") DECLARE_KEY(cashew_fast_cores) BOOST_HANA_STRING(R"(
 
+# Cashew 3DS: show the game at a steady 30 fps (one new image every two screen refreshes)
+# 0: Off, 1 (default): On
+)") DECLARE_KEY(cashew_lock_30fps) BOOST_HANA_STRING(R"(
+
 # Cashew 3DS: "[cashew] pace" lines in the log every 10 s (fps, frame times, threads, clocks, temperature)
 # 0: Off, 1 (default): On
 )") DECLARE_KEY(cashew_pace_log) BOOST_HANA_STRING(R"(

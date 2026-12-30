@@ -1,3 +1,13 @@
+## build-15: 30 fps constantes
+
+- Log do build-14 (Pokémon Y): de 13,6 para ~30 fps do jogo; trabalho da emulação p50 6-9 ms, p90 14-17 ms.
+  A oscilação vinha de: o jogo alterna 30 e 60 fps (menus e cenas), a thread da emulação pulava entre os núcleos
+  4-7 e caía num que o Android deixou a 500 MHz, e picos de shader (692 e 886 ms).
+- **30 fps constantes** (Ajustes > Depuração > ajustes do X6, ligado): a tela recebe imagem a cada duas
+  atualizações do 3DS, sempre no mesmo ritmo (`RendererVulkan::RenderToWindow`). A velocidade do jogo não muda.
+- A thread da emulação fica só no núcleo mais forte (maior cpu_capacity e clock; no MT6897, o de 3,35 GHz); as
+  threads do Vulkan ficam nos outros núcleos fortes.
+
 ## build-14: app mais leve
 
 - Sai do APK a camada de validação do Vulkan (23 MB, ferramenta para depurar a GPU, baixada a cada build): o APK

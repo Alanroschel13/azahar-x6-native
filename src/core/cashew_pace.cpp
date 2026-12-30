@@ -93,6 +93,34 @@ std::vector<int> FastCores() {
     return fast;
 }
 
+/// O núcleo mais forte (maior cpu_capacity; empate: maior clock máximo). No MT6897, o A715 de 3,35 GHz.
+/// A thread da emulação fica só nele: trocando de núcleo, ela caía num que o Android tinha deixado a 500 MHz.
+int BestCore(const std::vector<int>& fast) {
+    int best = -1;
+    long best_cap = -1, best_freq = -1;
+    for (int cpu : fast) {
+        const long cap = std::atol(ReadLine(fmt::format("/sys/devices/system/cpu/cpu{}/cpu_capacity", cpu)).c_str());
+        const long freq =
+            std::atol(ReadLine(fmt::format("/sys/devices/system/cpu/cpu{}/cpufreq/cpuinfo_max_freq", cpu)).c_str());
+        if (cap > best_cap || (cap == best_cap && freq >= best_freq)) {
+            best = cpu;
+            best_cap = cap;
+            best_freq = freq;
+        }
+    }
+    return best;
+}
+
+/// Os outros núcleos fortes (para as threads do Vulkan, longe da emulação)
+std::vector<int> OtherFastCores(const std::vector<int>& fast) {
+    const int best = BestCore(fast);
+    std::vector<int> out;
+    for (int c : fast) {
+        if (c != best) out.push_back(c);
+    }
+    return out.empty() ? fast : out;
+}
+
 bool Pin(int tid, const std::vector<int>& cores) {
     if (cores.empty()) {
         return false;
@@ -156,7 +184,7 @@ void LogThreadsAndPin(bool log) {
 
     // Threads da emulação que nascem depois (Vulkan) também vão para os núcleos fortes
     if (Settings::values.cashew_fast_cores.GetValue()) {
-        static const std::vector<int> fast = FastCores();
+        static const std::vector<int> fast = OtherFastCores(FastCores());
         for (const auto& [tid, t] : threads) {
             if ((t.name == "VulkanWorker" || t.name == "VulkanPresent" || t.name == "GLPresent") &&
                 !pinned.contains(tid) && Pin(tid, fast)) {
@@ -288,12 +316,15 @@ void PinCurrentThreadToFastCores() {
         LOG_INFO(Core, "[cashew] núcleos fortes: desligado nas configurações");
         return;
     }
-    const auto fast = FastCores();
+    const auto all_fast = FastCores();
+    const int best = BestCore(all_fast);
+    const std::vector<int> fast = best >= 0 ? std::vector<int>{best} : all_fast;
     const int tid = static_cast<int>(syscall(SYS_gettid));
     std::string list;
-    for (int c : fast) {
+    for (int c : all_fast) {
         list += fmt::format("{}{}", list.empty() ? "" : ",", c);
     }
+    if (best >= 0) list += fmt::format("; emulação só no {}", best);
     const bool ok = Pin(tid, fast);
     {
         std::scoped_lock lock{proc_mutex};

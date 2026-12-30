@@ -157,6 +157,7 @@ private:
     bool secondaryWindowEnabled;
     bool screenRendered;
     u64 previous_game_frame_tick{};
+    u64 cashew_vblank = 0; ///< Cashew 3DS: contador para os 30 fps constantes
 };
 
 } // namespace Vulkan

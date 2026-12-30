@@ -1964,6 +1964,16 @@ class SettingsFragmentPresenter(
             add(
                 SwitchSetting(
                     editingSettings,
+                    BooleanSetting.CASHEW_LOCK_30FPS,
+                    R.string.cashew_lock_30fps,
+                    R.string.cashew_lock_30fps_description,
+                    BooleanSetting.CASHEW_LOCK_30FPS.key,
+                    BooleanSetting.CASHEW_LOCK_30FPS.defaultValue
+                )
+            )
+            add(
+                SwitchSetting(
+                    editingSettings,
                     BooleanSetting.CASHEW_FAST_CORES,
                     R.string.cashew_fast_cores,
                     R.string.cashew_fast_cores_description,

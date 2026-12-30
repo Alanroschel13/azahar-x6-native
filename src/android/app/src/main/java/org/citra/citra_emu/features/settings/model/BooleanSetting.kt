@@ -116,6 +116,7 @@ enum class BooleanSetting(
     SHADER_JIT(SettingKeys.use_shader_jit(), CitraSettings.SECTION_RENDERER, true),
     VSYNC(SettingKeys.use_vsync(), CitraSettings.SECTION_RENDERER, false),
     CASHEW_FAST_CORES(SettingKeys.cashew_fast_cores(), CitraSettings.SECTION_DEBUG, true),
+    CASHEW_LOCK_30FPS(SettingKeys.cashew_lock_30fps(), CitraSettings.SECTION_DEBUG, true),
     CASHEW_PACE_LOG(SettingKeys.cashew_pace_log(), CitraSettings.SECTION_DEBUG, true),
     CASHEW_RECOMP_ANALYZE(SettingKeys.cashew_recomp_analyze(), CitraSettings.SECTION_DEBUG, true),
     CASHEW_RECOMP_PRECOMPILE(SettingKeys.cashew_recomp_precompile(), CitraSettings.SECTION_DEBUG, true),
