@@ -1,3 +1,12 @@
+## build-23: tela única sempre deitada e também em pé
+
+- No build-22 a tela única não apareceu: o usuário viu o layout "tela grande" do Azahar deitado e as duas telas em pé
+  (a tela única só valia deitado, e a orientação travada em pé deixava o app no layout de retrato).
+- Com a tela única ligada, o jogo abre sempre deitado (`SCREEN_ORIENTATION_SENSOR_LANDSCAPE`). Em pé, a tela única
+  também vale: tela de cima na largura inteira, painel sobre o canto inferior direito dela.
+- Log: `[cashew] ajustes` mostra se a tela única está ligada; `[cashew] tela única: deitado/em pé WxH, batalha...`
+  aparece a cada mudança de modo.
+
 ## build-22: tela única com painel de toque
 
 - **Tela única** (Ajustes > Depuração > ajustes do X6, ligada; `core/cashew_one_screen.cpp`): deitado, a tela de cima

@@ -221,7 +221,10 @@ void EmuWindow::UpdateCurrentFramebufferLayout(u32 width, u32 height, bool is_po
     if (render_full_stereo) {
         width = width / 2;
     }
-    if (is_portrait_mode) {
+    if (Settings::values.cashew_one_screen.GetValue() && !is_secondary) {
+        // Cashew 3DS: tela única, deitado ou em pé (a tela de baixo vira um painel de toque)
+        layout = Core::CashewOneScreen::MakeLayout(width, height, is_portrait_mode);
+    } else if (is_portrait_mode) {
         switch (portrait_layout_option) {
         case Settings::PortraitLayoutOption::PortraitTopFullWidth:
             layout = Layout::PortraitTopFullFrameLayout(width, height,
@@ -238,9 +241,6 @@ void EmuWindow::UpdateCurrentFramebufferLayout(u32 width, u32 height, bool is_po
                                                     Settings::values.upright_screen.GetValue());
             break;
         }
-    } else if (Settings::values.cashew_one_screen.GetValue() && !is_secondary) {
-        // Cashew 3DS: tela única (a tela de baixo vira um painel de toque)
-        layout = Core::CashewOneScreen::MakeLayout(width, height);
     } else {
         switch (layout_option) {
         case Settings::LayoutOption::CustomLayout:

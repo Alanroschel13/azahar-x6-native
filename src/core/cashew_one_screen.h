@@ -16,7 +16,7 @@
 namespace Core::CashewOneScreen {
 
 /// O layout da tela única para uma janela deitada de width x height
-Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height);
+Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portrait);
 
 /// Um módulo CRO entrou ou saiu (o de batalha muda o painel)
 void OnModule(const std::string& name, bool loaded);

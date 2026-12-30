@@ -398,7 +398,12 @@ class EmulationActivity : AppCompatActivity() {
     }
 
     fun applyOrientationSettings() {
-        requestedOrientation = CitraSettings.activeSettings.get(IntSetting.ORIENTATION_OPTION)
+        // Cashew 3DS: tela única é sempre deitada (vira de um lado para o outro pelo sensor)
+        requestedOrientation = if (CitraSettings.activeSettings.get(BooleanSetting.CASHEW_ONE_SCREEN)) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            CitraSettings.activeSettings.get(IntSetting.ORIENTATION_OPTION)
+        }
     }
 
     // Gets button presses

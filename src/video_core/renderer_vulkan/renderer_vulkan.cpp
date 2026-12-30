@@ -1165,8 +1165,9 @@ void RendererVulkan::SwapBuffers() {
     if (const u32 v = Core::CashewOneScreen::Version(); v != cashew_layout_version) {
         cashew_layout_version = v;
         const auto& current = render_window.GetFramebufferLayout();
-        if (Settings::values.cashew_one_screen.GetValue() && current.width > current.height) {
-            render_window.UpdateCurrentFramebufferLayout(current.width, current.height, false);
+        if (Settings::values.cashew_one_screen.GetValue()) {
+            render_window.UpdateCurrentFramebufferLayout(current.width, current.height,
+                                                         current.width < current.height);
         }
     }
     const Layout::FramebufferLayout& layout = render_window.GetFramebufferLayout();

@@ -407,7 +407,8 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
     // Cashew 3DS: medição pace zerada e a thread da emulação nos núcleos fortes
     Core::CashewPace::Reset();
     Core::CashewScene::Reset();
-    LOG_INFO(Frontend, "[cashew] ajustes: código nativo {}, 30 fps constantes {}, modo 60 fps {}, núcleos fortes {}",
+    LOG_INFO(Frontend, "[cashew] ajustes: tela única {}, código nativo {}, 30 fps constantes {}, modo 60 fps {}, núcleos fortes {}",
+             Settings::values.cashew_one_screen.GetValue() ? "sim" : "não",
              Settings::values.cashew_recomp_native.GetValue() ? "sim" : "não",
              Settings::values.cashew_lock_30fps.GetValue() ? "sim" : "não",
              Settings::values.cashew_60fps.GetValue() ? "sim" : "não",
