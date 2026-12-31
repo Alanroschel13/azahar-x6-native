@@ -67,6 +67,7 @@
   - toque em BOLSA/POKÉMON perdido pelo jogo: cerca de 1 s só de comandos fecha o lado a lado.
 - **Verificado:** teste da máquina de estados com ASan/UBSan (recortes, máscaras, fallback, espera, toque perdido), `xy_test` e gradle com BUILD SUCCESSFUL. Não testado no aparelho.
 - **Conferir no aparelho:** a linha "batalha: cena …" do log, para ver se a espera é reconhecida e se nada pisca.
+- **Publicação:** o [build 51](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-51/Cashew3DS.apk), do commit `0c8d1c7`, foi aprovado no Build APK. Para voltar, use o build 50.
 
 ### 31/12/2026 • Do FullDex para o Cashew: golpes recortados do jogo, histerese, nitidez e widescreen experimental (Claude + agentes)
 
