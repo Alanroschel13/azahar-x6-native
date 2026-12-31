@@ -32,6 +32,12 @@ std::array<int, 6> logged_order{-2, -2, -2, -2, -2, -2};
 std::array<unsigned, 6> logged_species{};
 u32 logged_copy{};
 
+// Sonda do widescreen: busca única, aos poucos, do float 400/240 (0x3FD55555) no heap do jogo.
+u32 aspect_cursor = 0x08000000u;
+bool aspect_done{};
+std::vector<u32> aspect_hits;
+std::vector<std::uint8_t> aspect_buf; // reaproveitado a cada pedaço de 1 MB
+
 u32 LoadU32(const std::uint8_t* p) {
     return p[0] | p[1] << 8 | p[2] << 16 | static_cast<u32>(p[3]) << 24;
 }
@@ -233,6 +239,9 @@ void Update() {
                 save_base.reset();
                 have_lead = logged_save = logged_party = false;
                 party_ec = {};
+                aspect_cursor = 0x08000000u;
+                aspect_done = false;
+                aspect_hits.clear();
                 scan_wait = save_misses = scans = 0;
                 scan_cursor = 0;
                 scan_region = 0;
@@ -275,6 +284,32 @@ void Update() {
         const auto proc = sys.Kernel().GetCurrentProcess();
         if (++tick % 4 == 0 && proc && proc->codeset && Supported(proc->codeset->program_id) && !save_base)
             ScanStep(*proc, sys.Memory());
+    }
+    if (Settings::values.cashew_widescreen.GetValue() && !aspect_done) {
+        // Widescreen (diagnóstico): onde o jogo guarda a proporção 400/240 da tela de cima. 1 MB a cada 4 quadros,
+        // uma vez por jogo; registra até 32 endereços.
+        static unsigned tick3{};
+        auto& sys = System::GetInstance();
+        const auto proc = sys.Kernel().GetCurrentProcess();
+        if (++tick3 % 4 == 1 && proc && proc->codeset && Supported(proc->codeset->program_id)) {
+            constexpr u32 chunk = 1u << 20, end = 0x10000000u;
+            auto& buf = aspect_buf;
+            if (ReadRange(*proc, sys.Memory(), aspect_cursor, buf, chunk)) {
+                for (std::size_t i = 0; i + 4 <= buf.size() && aspect_hits.size() < 32; i += 4)
+                    if (LoadU32(buf.data() + i) == 0x3FD55555u)
+                        aspect_hits.push_back(aspect_cursor + static_cast<u32>(i));
+            }
+            aspect_cursor += chunk;
+            if (aspect_cursor >= end || aspect_hits.size() >= 32) {
+                aspect_done = true;
+                aspect_buf = {};
+                std::string list;
+                for (const u32 at : aspect_hits)
+                    list += fmt::format(" {:#010x}", at);
+                LOG_INFO(Core, "[cashew] widescreen: float 400/240 (0x3FD55555) no heap: {} endereço(s){}",
+                         aspect_hits.size(), list);
+            }
+        }
     }
     if (!CashewOneScreen::NeedsSamples())
         return;

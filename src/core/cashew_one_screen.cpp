@@ -7,6 +7,7 @@
 #include <deque>
 #include <mutex>
 #include <set>
+#include "common/settings.h"
 #include "core/cashew_one_screen.h"
 
 namespace Core::CashewOneScreen {
@@ -80,6 +81,11 @@ std::mutex mutex;
 std::atomic<u32> version{1};
 std::atomic<bool> sampling{false};
 bool supported{}, battle{}, manual{}, entered_submenu{};
+// Histerese das cenas da batalha (FullDex): a View só muda depois de amostras consecutivas iguais.
+View sample_view = View::Field;
+unsigned sample_count{};
+std::atomic<bool> xy_title{false}, wide_active{false};
+bool moves_tapped{}; // um golpe já foi tocado nesta cena de golpes
 // Batalha: equipe ou Bolsa do próprio jogo lado a lado (script 23), até o jogo voltar a pedir comando.
 bool battle_screens{};
 std::array<int, 6> battle_order{-1, -1, -1, -1, -1, -1};
@@ -89,6 +95,8 @@ void Show(View next) {
     if (view != next) {
         view = next;
         ++version;
+        sample_count = 0; // a histerese recomeça a cada troca de cena
+        moves_tapped = false;
     }
 }
 
@@ -179,8 +187,12 @@ void StartLiveClose() {
 
 Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portrait) {
     std::scoped_lock lock(mutex);
-    const unsigned w = std::min(width, height * 5 / 3);
-    const unsigned h = std::min(height, (width * 3 + 2) / 5);
+    // Widescreen experimental (X/Y): a tela de cima em 16:9 no modo normal; a projeção 3D é alargada na GPU
+    // (video_core/pica/cashew_widescreen.h). O modo lado a lado abaixo não muda.
+    const bool wide = xy && Settings::values.cashew_widescreen.GetValue();
+    const unsigned w = wide ? std::min(width, height * 16 / 9) : std::min(width, height * 5 / 3);
+    const unsigned h = wide ? std::min(height, (width * 9 + 8) / 16) : std::min(height, (width * 3 + 2) / 5);
+    wide_active = wide && !(game_summary || menu_mode || battle_screens);
     const unsigned x = (width - w) / 2;
     const unsigned y = portrait ? 0 : (height - h) / 2;
     Layout::FramebufferLayout res{width, height, true, false, {x, y, x+w, y+h}, {}, true, false};
@@ -201,6 +213,43 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
         return res;
     }
 
+    if (xy && battle && view == View::Moves) {
+        // Golpes da batalha como no FullDex: os 4 botões de golpe e o voltar recortados da tela de baixo do jogo e
+        // postos no canto inferior direito da tela de cima, no lugar das barras nativas (400x240 da tela de cima,
+        // retângulos do XYOverlay). O toque num deles vai para (mask_cx, mask_cy) na tela de baixo (emu_window).
+        // Recortes medidos (Mauro, 320x240, +-2 px): botões em cápsula (raio = metade da altura); os de fora são
+        // cortados pela borda da tela. O voltar é um quarto de círculo no canto: recorte inteiro, toque em (298,220).
+        auto put = [&](float l, float t, float r, float b, float sx, float sy, float ex, float ey, float tx, float ty,
+                       bool capsule) {
+            auto& item = res.cashew_widgets[res.cashew_widget_count++];
+            // Widescreen: o overlay centraliza 400x240 numa área de 426,7x240; os botões rentes à direita andam a folga
+            // inteira (2 x (426,7 - 400) / 2) para continuar rentes à borda, como o edgeShift do XYOverlay.
+            const float units = wide ? 240.f * 16.f / 9.f : 400.f, shift = units - 400.f;
+            item.dst = {x + static_cast<unsigned>((l + shift) * w / units), y + static_cast<unsigned>(t * h / 240),
+                        x + static_cast<unsigned>((r + shift) * w / units), y + static_cast<unsigned>(b * h / 240)};
+            item.src = {sx / 320, sy / 240, ex / 320, ey / 240};
+            item.mask_cx = tx / 320; // destino do toque
+            item.mask_cy = ty / 240;
+            // Cápsula desenhada (máscara) e área de toque em cápsula nos golpes; o voltar fica sem máscara.
+            item.mask_rx = capsule ? (ex - sx) / 640 : 0;
+            item.mask_ry = capsule ? (ey - sy) / 480 : 0;
+            item.capsule = capsule;
+        };
+        struct Button {
+            float l, t, r, b, sx, sy, ex, ey;
+        };
+        constexpr std::array<Button, 4> moves{{
+            // Altura 26,5 = 73,5 * 57 / 158: a mesma proporção do recorte (sem esticar).
+            {244.f, 180.f, 317.5f, 206.5f, 0.f, 41.f, 158.f, 98.f},
+            {320.5f, 180.f, 394.f, 206.5f, 161.f, 41.f, 320.f, 98.f},
+            {244.f, 209.f, 317.5f, 235.5f, 0.f, 101.f, 158.f, 159.f},
+            {320.5f, 209.f, 394.f, 235.5f, 161.f, 101.f, 320.f, 159.f},
+        }};
+        for (const auto& m : moves)
+            put(m.l, m.t, m.r, m.b, m.sx, m.sy, m.ex, m.ey, (m.sx + m.ex) / 2, (m.sy + m.ey) / 2, true);
+        put(352.f, 165.f, 394.f, 177.f, 255.f, 196.f, 320.f, 240.f, 298.f, 220.f, false);
+        return res;
+    }
     // X/Y: a tela de baixo nunca aparece. Equipe e golpes são redesenhados pela interface nativa.
     // Só a Bolsa e a troca na batalha ainda usam a tela do jogo, até ganharem a versão nativa.
     if (xy && (view != View::Menu || !bag))
@@ -350,6 +399,7 @@ void OnModule(const std::string& name, bool loaded) {
     MenuOff();
     battle_screens = false;
     battle_order.fill(-1);
+    sample_count = 0;
     live_restore = false;
     detail = bag = false;
     sampling = supported && battle;
@@ -420,7 +470,18 @@ void Observe(const Samples& pixels, u32 stamp) {
     std::scoped_lock lock(mutex);
     if (!sampling || stamp != version || manual)
         return;
-    const View next = Detect(pixels);
+    const View raw = Detect(pixels);
+    // Histerese (FullDex): 4 amostras iguais seguidas para trocar de cena; 2 quando o jogo volta a pedir comando
+    // com as telas do jogo lado a lado (script 23), para os comandos nativos voltarem logo.
+    if (raw != sample_view) {
+        sample_view = raw;
+        sample_count = 0;
+    }
+    ++sample_count;
+    const unsigned need = raw == View::Commands && battle_screens ? 2 : 4;
+    if (sample_count < need)
+        return;
+    const View next = raw;
     if (view == View::Menu) {
         // Ignore the last command frames while Bag/Party is opening.
         if (next != View::Commands)
@@ -437,9 +498,31 @@ u32 Version() {
     return version.load();
 }
 
+bool IsXY() {
+    return xy_title.load();
+}
+
+bool WideActive() {
+    return wide_active.load();
+}
+
+bool AcceptWidgetTouch(u32 layout_version) {
+    std::scoped_lock lock(mutex);
+    if (!xy || !battle || view != View::Moves || layout_version != version)
+        return true;
+    if (moves_tapped)
+        return false;
+    moves_tapped = true;
+    return true;
+}
+
 void Reset(u64 id) {
     std::scoped_lock lock(mutex);
     xy = XY::Supported(id);
+    xy_title = xy;
+    wide_active = false;
+    sample_count = 0;
+    moves_tapped = false;
     field = detail = bag = false;
     over_field.clear();
     pending = {};
@@ -511,19 +594,17 @@ Snapshot ReadXY() {
              ((field && over_field.empty()) << 4); // pode sair para o mapa (menu do X na frente)
     if (battle_screens)
         out[2] |= 8;
-    out[kSnapActive] = battle ? battle_order[0] : -1;
+    // Quem está em campo não é conhecido: a cópia PK6 da batalha não é reordenada na troca (log do aparelho), então
+    // k e a ordem ficam -1 e o bloco do ativo (out[3..13]) vai zerado na batalha. Os golpes da batalha são os botões
+    // do próprio jogo recortados da tela de baixo (MakeLayout, view Moves). battle_order fica só no log.
+    out[kSnapActive] = -1;
     for (unsigned p = 0; p < 6; ++p)
-        out[kSnapOrder + p] = battle ? battle_order[p] : -1;
-    // Os blocos seguem a ordem da batalha: o bloco 0 (out[3..13]) é a struct k de quem está em campo (structs de
-    // 580 ficam na ordem original da equipe). Sem a ordem, fica a ordem original.
-    const bool ordered = battle && battle_order[0] >= 0;
+        out[kSnapOrder + p] = -1;
     for (unsigned i = 0; i < session.party.size(); ++i) {
-        if (ordered && battle_order[i] < 0)
-            break;
         const unsigned at = 3 + i * 11;
-        if (battle && !ordered && i == 0)
-            continue; // quem está em campo é desconhecido: o bloco do ativo fica zerado (nada de PP de outro Pokémon)
-        const auto& m = session.party[ordered ? static_cast<unsigned>(battle_order[i]) : i];
+        if (battle && i == 0)
+            continue;
+        const auto& m = session.party[i];
         out[at] = m.level;
         out[at + 1] = m.hp;
         out[at + 2] = m.max_hp;

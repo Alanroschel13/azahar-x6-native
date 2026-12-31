@@ -2,6 +2,7 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <chrono>
 #include "core/cashew_pace.h"
 #include "common/arch.h"
 #include "common/archives.h"
@@ -11,6 +12,8 @@
 #include "core/core.h"
 #include "core/memory.h"
 #include "video_core/debug_utils/debug_utils.h"
+#include "core/cashew_one_screen.h"
+#include "video_core/pica/cashew_widescreen.h"
 #include "video_core/pica/pica_core.h"
 #include "video_core/pica/vertex_loader.h"
 #include "video_core/rasterizer_interface.h"
@@ -67,6 +70,52 @@ union CommandHeader {
     BitField<31, 1, u32> group_commands;
 };
 static_assert(sizeof(CommandHeader) == sizeof(u32), "CommandHeader has incorrect size!");
+
+namespace {
+// Cashew 3DS: widescreen experimental do X/Y. Depois de cada escrita de uniforms float do vertex shader, alarga a
+// projeção das matrizes de perspectiva (ver cashew_widescreen.h). Com o setting desligado ou fora do X/Y não faz nada.
+Pica::CashewWidescreen::Patcher cashew_patcher;
+std::chrono::steady_clock::time_point cashew_probe_at{};
+u32 cashew_writes{};
+
+void CashewWidescreenPatch(Pica::ShaderSetup& setup, u32 first, u32 count) {
+    // Só com o layout 16:9 da tela única na tela. A escrita não diz para qual framebuffer (cima ou baixo) a matriz
+    // vai, então não dá para filtrar a tela de cima com segurança aqui: uma perspectiva da tela de baixo também é
+    // alargada enquanto o layout 16:9 está ativo (nos modos lado a lado, que mostram a tela de baixo, não).
+    if (!Core::CashewOneScreen::WideActive()) [[likely]]
+        return;
+    using Pica::CashewWidescreen::Row;
+    auto& f = setup.uniforms.f;
+    const auto get = [&](unsigned i) {
+        return Row{f[i].x.ToFloat32(), f[i].y.ToFloat32(), f[i].z.ToFloat32(), f[i].w.ToFloat32()};
+    };
+    const auto set = [&](unsigned i, const Row& r) {
+        f[i] = Common::MakeVec(f24::FromFloat32(r[0]), f24::FromFloat32(r[1]), f24::FromFloat32(r[2]),
+                               f24::FromFloat32(r[3]));
+    };
+    if (cashew_patcher.OnWrite(first, count, get, set))
+        setup.uniforms_dirty = true;
+    // Sonda de diagnóstico: quando aparece uma faixa nova, ou no máximo uma vez por minuto (o relógio só é lido a cada
+    // 4096 escritas), as faixas achadas e os valores.
+    if (!cashew_patcher.fresh && ++cashew_writes % 4096 != 0)
+        return;
+    const auto now = std::chrono::steady_clock::now();
+    if (!cashew_patcher.fresh && now - cashew_probe_at < std::chrono::minutes(1))
+        return;
+    for (unsigned i = 0; i + 3 < Pica::CashewWidescreen::kRegs; ++i) {
+        if (!cashew_patcher.detected[i])
+            continue;
+        const Row r0 = get(i), r1 = get(i + 1), r2 = get(i + 2), r3 = get(i + 3);
+        LOG_INFO(HW_GPU,
+                 "[cashew] widescreen: perspectiva em c{}..c{}: [{:.4f} {:.4f} {:.4f} {:.4f}] "
+                 "[{:.4f} {:.4f} {:.4f} {:.4f}] (escalada) [{:.4f} {:.4f} {:.4f} {:.4f}] [{:.4f} {:.4f} {:.4f} {:.4f}]",
+                 i, i + 3, r0[0], r0[1], r0[2], r0[3], r1[0], r1[1], r1[2], r1[3], r2[0], r2[1], r2[2], r2[3],
+                 r3[0], r3[1], r3[2], r3[3]);
+    }
+    cashew_patcher.fresh = false;
+    cashew_probe_at = now;
+}
+} // namespace
 
 PicaCore::PicaCore(Memory::MemorySystem& memory_, std::shared_ptr<DebugContext> debug_context_)
     : memory{memory_}, debug_context{std::move(debug_context_)},
@@ -434,6 +483,8 @@ void PicaCore::HandleSpecialRegBatch(u32 id, const u32* values, u32 count) {
     case PICA_REG_INDEX(vs.uniform_setup.set_value[6]):
     case PICA_REG_INDEX(vs.uniform_setup.set_value[7]): {
         const auto range = vs_setup.WriteUniformFloatRegRange(regs.internal.vs, values, count);
+        if (range)
+            CashewWidescreenPatch(vs_setup, range->first_index, range->count);
         if (range && !regs.internal.pipeline.gs_unit_exclusive_configuration &&
             regs.internal.pipeline.use_gs == PipelineRegs::UseGS::No) {
             for (u32 i = 0; i < range->count; ++i) {
@@ -727,6 +778,8 @@ void PicaCore::HandleSpecialReg(u32 id, u32 value, bool& stop_requested) {
     case PICA_REG_INDEX(vs.uniform_setup.set_value[6]):
     case PICA_REG_INDEX(vs.uniform_setup.set_value[7]): {
         const auto index = vs_setup.WriteUniformFloatReg(regs.internal.vs, value);
+        if (index)
+            CashewWidescreenPatch(vs_setup, index.value(), 1);
         if (!regs.internal.pipeline.gs_unit_exclusive_configuration &&
             regs.internal.pipeline.use_gs == PipelineRegs::UseGS::No && index) {
             gs_setup.uniforms.f[index.value()] = vs_setup.uniforms.f[index.value()];

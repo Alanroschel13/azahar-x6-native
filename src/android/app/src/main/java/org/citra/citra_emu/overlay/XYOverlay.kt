@@ -218,10 +218,8 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
                 polling = false
                 return
             }
-            // Campos novos (k e ordem da batalha) começam como -1: um núcleo que não os envia não vira "slot 0".
-            next.fill(-1, ACTIVE_INDEX, STATE_SIZE)
             val active = NativeLibrary.cashewXYState(next)
-            if (!active) { next.fill(0); next.fill(-1, ACTIVE_INDEX, STATE_SIZE) }
+            if (!active) next.fill(0)
             var changed = false
             if (active && next[0] in 2..5 && partyTick++ % 8 == 0) {
                 loadFont()
@@ -303,9 +301,12 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             return
         }
         if (state[0] == 0 || host.width == 0 || host.height == 0) return
-        val width = if (summaryOpen()) WIDE else 400f
+        // Widescreen 16:9: a tela de cima do núcleo passa a ser w = min(W, H*16/9). O desenho continua em
+        // 400 x 240 centralizado; o que fica rente às bordas (menu, comandos, faixa) anda "side" para fora.
+        side = if (!summaryOpen() && widescreen()) (WIDE - 400f) / 2f else 0f
+        val width = if (summaryOpen()) WIDE else 400f + 2f * side
         scale = min(host.width / width, host.height / 240f)
-        dx = (host.width - width * scale) / 2
+        dx = (host.width - width * scale) / 2 + side * scale
         dy = if (host.width < host.height) 0f else (host.height - 240 * scale) / 2
         c.save()
         c.translate(dx, dy)
@@ -322,7 +323,8 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
                 state[2] and 4 != 0 -> busyChip(c, busyLabel)
                 else -> commands(c)
             }
-            4 -> moves(c)
+            // Golpes (cena 4): os botões são recortes dos botões do próprio jogo, desenhados e tocados pelo
+            // emulador (CashewWidgets). A tela única fica passiva aqui: não desenha nem consome toque/botão.
         }
         drawFocus(c)
         c.restore()
@@ -349,16 +351,6 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     private fun speciesName(id: Int): String = tables(host.context).species.getOrNull(id) ?: "#$id"
     private fun move(id: Int): MoveInfo? = tables(host.context).moves.getOrNull(id)
 
-    /**
-     * Pokémon em campo na batalha, como o FullDex: o núcleo informa k, o índice original na equipe do save
-     * (state[ACTIVE_INDEX]); o nível, o HP e os PP de state[3..10] já são da struct k. Sem k válido não há
-     * palpite: os comandos aparecem sem nome e os golpes sem nome (só o PP do jogo).
-     */
-    private fun activeMon(): Mon? {
-        val k = state[ACTIVE_INDEX]
-        if (k !in 0..5) return null
-        return party.getOrNull(k)
-    }
 
     // ---------- desenho básico ----------
 
@@ -460,32 +452,6 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         c.drawText(value, x, base, paint)
     }
 
-    /** Golpe: barra na cor do tipo, nome em cima, tipo e PP embaixo. */
-    private fun moveButton(c: Canvas, r: RectF, action: Int, id: Int, pp: Int, maxPp: Int, index: Int) {
-        val info = if (id > 0) move(id) else null
-        val color = if (info != null) TYPE_COLORS.getOrElse(info.type - 1) { NEUTRAL } else NEUTRAL
-        bar(c, r, color, "", 0f, action)
-        val name = when {
-            info != null -> info.name
-            id == 0 && maxPp == 0 -> "—"
-            else -> "Golpe ${index + 1}"
-        }
-        val k = r.height() / 34f
-        outlined(c, name, r.centerX(), r.top + r.height() * .36f, 9.5f * k)
-        if (info != null) {
-            val tag = RectF(r.left + 4f * k, r.bottom - 12f * k, r.left + 40f * k, r.bottom - 4f * k)
-            paint.shader = null
-            paint.style = Paint.Style.FILL
-            paint.color = 0x66000000
-            c.drawRoundRect(tag, 4f, 4f, paint)
-            outlined(c, TYPE_NAMES.getOrElse(info.type - 1) { "" }, tag.centerX(), tag.centerY(), 5.6f * k)
-        }
-        if (maxPp > 0) {
-            text(c, "PP $pp/$maxPp", r.right - 5f * k, r.bottom - 8f * k, 7f * k,
-                if (pp == 0) 0xffffb3a8.toInt() else if (pp * 4 <= maxPp) 0xffffe082.toInt() else -1, Paint.Align.RIGHT)
-        }
-    }
-
 
     // ---------- telas ----------
 
@@ -497,7 +463,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
      * botões em pílula um embaixo do outro, ícone redondo colorido, seta vermelha e cantos vermelhos no escolhido.
      */
     private fun menu(c: Canvas) {
-        val panel = RectF(283f, 16f, 392f, 180f)
+        val panel = RectF(283f + side, 16f, 392f + side, 180f) // rente à direita, também no 16:9
         // Painel: vidro azul-claro, faixas azuis em cima e embaixo, linha vermelha fina por dentro.
         paint.shader = null
         paint.style = Paint.Style.FILL
@@ -535,7 +501,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         )
         for ((i, item) in items.withIndex()) {
             val (label, action, icon) = item
-            val r = RectF(295f, 30f + 18.6f * i, 386f, 43.5f + 18.6f * i)
+            val r = RectF(295f + side, 30f + 18.6f * i, 386f + side, 43.5f + 18.6f * i)
             val chosen = menuCursor == i || down?.first?.let { it == r } == true
             hits.add(r to (100 + i))
             // Pílula: borda azul escura, miolo branco-azulado com brilho em cima.
@@ -1270,7 +1236,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         paint.shader = null
         paint.style = Paint.Style.FILL
         paint.color = 0x88000000.toInt()
-        c.drawRect(0f, 0f, 400f, 240f, paint)
+        c.drawRect(-side, 0f, 400f + side, 240f, paint)
         val box = RectF(110f, 96f, 290f, 144f)
         plate(c, box, 8f, 0xfff8fbff.toInt(), 0xffdce6f3.toInt(), 0xff2c4f9e.toInt())
         text(c, when (scriptKind) {
@@ -1357,7 +1323,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     /** As telas próprias estão na frente (e o jogo não deve receber estes botões)? */
     private fun ownsPad(): Boolean = if (gameSummary()) false else when (state[0]) {
         2 -> true // menu nativo do X (o B com a página fechada ainda vai ao jogo, ver back())
-        3, 4 -> true // batalha nativa (comandos e golpes)
+        3 -> true // comandos nativos da batalha (os golpes, cena 4, são recortes do jogo tratados pelo emulador)
         else -> false
     }
 
@@ -1453,7 +1419,6 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         state[0] == 2 && page == 0 -> false
         state[0] == 2 -> { local(CLOSE_PAGE); true }
         state[0] == 5 -> { NativeLibrary.cashewXYAction(13, state[1]); true }
-        state[0] == 4 -> { NativeLibrary.cashewXYAction(13, state[1]); true }
         state[0] == 3 && page != 0 -> { local(CLOSE_PAGE); true }
         else -> true
     }
@@ -1542,8 +1507,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         // Tamanho e posição medidos nas fotos do FullDex (Omega Ruby / Sun & Moon): ~28% da largura, rente ao canto.
         val right = 394f + shift
         val left = right - 108f
-        val mon = activeMon()
-        prompt(c, left - 6f, mon?.let { "O que ${it.nickname.ifBlank { speciesName(it.species) }} vai fazer?" } ?: "O que você vai fazer?")
+        prompt(c, left - 6f, "O que fazer?")
         val fight = RectF(left, 199f, right, 216f)
         bar(c, fight, 0xffd92f3a.toInt(), "FIGHT", 10f, 5)
         // Selo da Poké Bola à esquerda, como o ícone do Pokémon no Omega Ruby.
@@ -1576,7 +1540,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     /** Faixa de mensagem à esquerda dos botões ("O que Chespin vai fazer?"). */
     private fun prompt(c: Canvas, right: Float, value: String) {
         // No alto, para não cobrir a barra de HP do seu Pokémon, que o jogo desenha embaixo à esquerda.
-        val r = RectF(4f, 4f, min(right, 190f), 20f)
+        val r = RectF(4f - side, 4f, min(right, 190f - side), 20f) // rente à esquerda
         paint.shader = LinearGradient(0f, r.top, 0f, r.bottom, 0xe6213a4f.toInt(), 0xe60f1d2a.toInt(), Shader.TileMode.CLAMP)
         paint.style = Paint.Style.FILL
         c.drawRoundRect(r, 5f, 5f, paint)
@@ -1588,33 +1552,17 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         text(c, value, r.left + 7f, r.centerY(), 7.6f, -1, Paint.Align.LEFT)
     }
 
-    /** Golpes: quatro barras retangulares na cor do tipo, nome e PP da batalha em andamento. */
-    private fun moves(c: Canvas) {
-        val shift = edgeShift()
-        val right = 394f + shift
-        val left = right - 150f
-        val mon = activeMon()
-        val w = (right - left - 3f) / 2f
-        for (i in 0..3) {
-            val x = left + (i % 2) * (w + 3f)
-            val y = 187f + 25f * (i / 2)
-            val pp = state[6 + 2 * i]
-            val max = state[7 + 2 * i]
-            val id = mon?.moves?.getOrNull(i) ?: if (max == 0) 0 else -1
-            val r = RectF(x, y, x + w, y + 23f)
-            if (max == 0 && id <= 0) {
-                bar(c, r, 0xff8a8f8c.toInt(), "—", 8f, -2)
-                continue
-            }
-            moveButton(c, r, 9 + i, id, pp, max, i)
-        }
-        val back = RectF(right - 42f, 172f, right, 184f)
-        bar(c, back, 0xff6d7580.toInt(), "VOLTAR", 6f, 13)
-    }
-
 
     /** Os botões da batalha ficam rentes à borda direita da imagem do jogo, como no FullDex. */
-    private fun edgeShift(): Float = 0f
+    private fun edgeShift(): Float = side
+
+    /** Folga de cada lado do quadro 400 x 240 quando o widescreen 16:9 está ligado (0 em 5:3). */
+    private var side = 0f
+
+    private fun widescreen(): Boolean = runCatching {
+        org.citra.citra_emu.features.settings.model.CitraSettings.activeSettings
+            .get(org.citra.citra_emu.features.settings.model.BooleanSetting.CASHEW_WIDESCREEN)
+    }.getOrDefault(false)
 
     // ---------- toque ----------
 
@@ -1650,7 +1598,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         val hit = action
             ?: hits.firstOrNull { it.first.contains(x, y) }
             ?: if (state[0] == 2 && (page != 0 || state[2] and 4 != 0))
-                RectF(0f, 0f, 400f, 240f) to -1 else return false
+                RectF(-side, 0f, 400f + side, 240f) to -1 else return false
         down = hit
         stamp = state[1]
         finger = id
@@ -1682,9 +1630,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         private const val OPT_CONFIRM = 208
         private const val BATTLE_PARTY = 209
         private const val BATTLE_BAG = 213
-        /** Tamanho do estado: 69 do ReadXY antigo + k (índice original de quem está em campo) + battle_order[6]. */
-        private const val ACTIVE_INDEX = 69
-        private const val ORDER_INDEX = 70
+        /** Tamanho do estado: nunca menor que o Snapshot do núcleo (hoje 76), senão o cashewXYState devolve false. */
         private const val STATE_SIZE = 76
         private const val PAGE_PARTY = -5
         private const val PARTY_MOVE = 217

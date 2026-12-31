@@ -1158,6 +1158,10 @@
     <string name="cashew_home_tuned">Tuned for the POCO X6 Pro · Mali</string>
     <string name="cashew_x6_header">Cashew 3DS · X6</string>
     <string name="cashew_one_screen">One screen</string>
+    <string name="cashew_resolution_3d">3D resolution</string>
+    <string name="cashew_resolution_3d_description">Higher is sharper, but the phone works harder and gets warmer.</string>
+    <string name="cashew_widescreen">Widescreen 16:9 (experimental)</string>
+    <string name="cashew_widescreen_description">Shows more of the scenery at the sides. Text gets a little wider and objects may appear late at the edges.</string>
     <string name="cashew_one_screen_description">In Pokémon X/Y and Omega Ruby/Alpha Sapphire with Vulkan, press X to show the touch menu and B to hide it. Battle controls appear over the game.</string>
     <string name="cashew_panel_toggle">Show or hide touch menu</string>
     <string name="cashew_60fps">60 fps mode</string>

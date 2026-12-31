@@ -23,6 +23,13 @@ void OnTouch(u32 x, u32 y, bool pressed);
 bool ExitMenuMode();
 void OnWidgetTap(unsigned index, u32 layout_version);
 u32 Version();
+// Pokémon X/Y em execução (widescreen experimental na GPU).
+bool IsXY();
+// Layout 16:9 da tela única ativo (X/Y, widescreen ligado, fora dos modos lado a lado): só então a GPU alarga a
+// projeção. Atualizado a cada MakeLayout (todo estado que muda o layout muda a versão e refaz o layout).
+bool WideActive();
+// Toque num widget (botão recortado) ao encostar: false para ignorar (golpes: só o primeiro até a cena mudar).
+bool AcceptWidgetTouch(u32 layout_version);
 void Reset(u64 program_id);
 // Snapshot: [0] cena, [1] revisão, [2] bits, depois 6 x 11 da equipe na batalha (structs de 580, ordem original
 // da equipe), [kSnapActive] índice original de quem está em campo (-1 = desconhecido) e

@@ -431,6 +431,18 @@
         <item>@string/internal_resolution_setting_17x</item>
         <item>@string/internal_resolution_setting_18x</item>
     </string-array>
+    <!-- Cashew 3DS: escolhas curtas de resolução 3D na seção do X6 (mesmo setting resolution_factor). -->
+    <string-array name="cashewResolutionNames">
+        <item>@string/internal_resolution_setting_3x</item>
+        <item>@string/internal_resolution_setting_4x</item>
+        <item>@string/internal_resolution_setting_5x</item>
+    </string-array>
+    <integer-array name="cashewResolutionValues">
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+    </integer-array>
+
     <integer-array name="resolutionFactorValues">
         <item>0</item>
         <item>1</item>

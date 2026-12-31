@@ -51,6 +51,37 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Do FullDex para o Cashew: golpes recortados do jogo, histerese, nitidez e widescreen experimental (Claude + agentes)
+
+- **Falha no aparelho (build 49):** os golpes continuaram do Chespin. O log mostrou "cópia PK6 em 0x08804a70 … em campo = índice 0" só no começo da batalha, sem mudar depois da troca: a cópia não é reordenada, e a hipótese caiu.
+- **Estudo completo do FullDex:** [docs/fulldex](docs/fulldex/COMPARATIVO.md), com três relatórios, a câmera e o comparativo.
+  - No FullDex, os botões da batalha são recortes da tela do próprio jogo.
+  - O 3DS deles roda no omega-nx (fechado). A tela de cima é mais larga (428 em 16:9), com resolução maior e quadros intermediários.
+- **O que entrou:**
+  - **Golpes recortados da tela do jogo** (CashewWidgets, renderer_vulkan + emu_window):
+    - recortes medidos pelo Mauro: 0..158×41..98, 161..320×41..98, 0..158×101..159, 161..320×101..159, voltar 255..320×196..240;
+    - destino no canto da tela de cima, com a proporção preservada e máscara de cápsula;
+    - só o primeiro toque é aceito até a cena mudar.
+    - Nome, tipo e PP saem sempre do próprio jogo. Na batalha, o Snapshot não manda mais dado deduzido (out[69..75] = -1, out[3..13] = 0), e os comandos não usam nome.
+  - **Histerese de cena** no Observe: 4 amostras iguais (2 para Commands depois do lado a lado).
+  - **"Resolução 3D"** (3x/4x/5x) nas configurações do Cashew, usando o `resolution_factor`.
+  - **"Widescreen 16:9 (experimental)"** (`cashew_widescreen`, padrão desligado):
+    - `MakeLayout` em 16:9 na tela de cima;
+    - `cashew_widescreen.h`, chamado em `pica_core.cpp`, escala por 0,9375 a linha horizontal das matrizes de perspectiva do VS, só com o layout 16:9 ativo (`WideActive`);
+    - o overlay centraliza em 426,7×240;
+    - sondas no log: "widescreen: perspectiva em c…" e a busca de 0x3FD55555 na RAM.
+- **Agentes:**
+  - Mauro fez as medições e os estudos.
+  - Juninho fez o núcleo.
+  - Rogério fez o Kotlin e as configurações.
+  - O android-auditor deu PASS duas vezes, com WARNs aplicados: projeção só no layout 16:9, desempenho do gancho e toque duplo.
+- **Verificado:** teste da máquina de estados com ASan/UBSan (widgets, proporção, histerese, perspectiva sintética, WideActive, toque único), `xy_test` e gradle com BUILD SUCCESSFUL. Não testado no aparelho.
+- **Riscos do widescreen:**
+  - HUD esticado cerca de 7%;
+  - objetos que o jogo corta podem aparecer tarde nas bordas;
+  - se o X/Y mandar a matriz já multiplicada (MVP), não há detecção e a imagem só estica — a sonda mostra.
+- **Fica para depois:** 60 fps com quadros intermediários.
+
 ### 31/12/2026 • Batalha: Pokémon em campo pela memória e equipe/Bolsa do próprio jogo, como o FullDex (Claude + agentes)
 
 - **Falha no aparelho (build 48):** depois de trocar Chespin por Pikachu, os golpes e o "EM CAMPO" ficaram do Chespin, e a troca seguinte escolhia o Pokémon errado.

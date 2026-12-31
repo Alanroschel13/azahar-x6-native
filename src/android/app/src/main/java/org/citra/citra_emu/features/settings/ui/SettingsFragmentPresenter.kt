@@ -1962,6 +1962,28 @@ class SettingsFragmentPresenter(
             // Cashew 3DS: ajustes do X6
             add(HeaderSetting(R.string.cashew_x6_header))
             add(
+                SingleChoiceSetting(
+                    editingSettings,
+                    IntSetting.RESOLUTION_FACTOR,
+                    R.string.cashew_resolution_3d,
+                    R.string.cashew_resolution_3d_description,
+                    R.array.cashewResolutionNames,
+                    R.array.cashewResolutionValues,
+                    IntSetting.RESOLUTION_FACTOR.key,
+                    IntSetting.RESOLUTION_FACTOR.defaultValue
+                )
+            )
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.CASHEW_WIDESCREEN,
+                    R.string.cashew_widescreen,
+                    R.string.cashew_widescreen_description,
+                    BooleanSetting.CASHEW_WIDESCREEN.key,
+                    BooleanSetting.CASHEW_WIDESCREEN.defaultValue
+                )
+            )
+            add(
                 SwitchSetting(
                     editingSettings,
                     BooleanSetting.CASHEW_ONE_SCREEN,

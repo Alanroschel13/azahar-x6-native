@@ -119,6 +119,7 @@ enum class BooleanSetting(
     CASHEW_LOCK_30FPS(SettingKeys.cashew_lock_30fps(), CitraSettings.SECTION_DEBUG, true),
     CASHEW_60FPS(SettingKeys.cashew_60fps(), CitraSettings.SECTION_DEBUG, false),
     CASHEW_ONE_SCREEN(SettingKeys.cashew_one_screen(), CitraSettings.SECTION_DEBUG, true),
+    CASHEW_WIDESCREEN(SettingKeys.cashew_widescreen(), CitraSettings.SECTION_DEBUG, false),
     CASHEW_PACE_LOG(SettingKeys.cashew_pace_log(), CitraSettings.SECTION_DEBUG, true),
     CASHEW_RECOMP_ANALYZE(SettingKeys.cashew_recomp_analyze(), CitraSettings.SECTION_DEBUG, true),
     CASHEW_RECOMP_PRECOMPILE(SettingKeys.cashew_recomp_precompile(), CitraSettings.SECTION_DEBUG, true),
@@ -201,6 +202,7 @@ enum class BooleanSetting(
             VSYNC,
             CASHEW_FAST_CORES,
             CASHEW_RECOMP_NATIVE,
+            CASHEW_WIDESCREEN, // a projeção e a tela única mudam juntas: vale ao abrir o jogo
             DEBUG_RENDERER,
             CPU_JIT,
             USE_FASTINTERP,

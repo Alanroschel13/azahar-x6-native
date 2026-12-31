@@ -140,6 +140,9 @@ bool EmuWindow::TouchPressed(unsigned framebuffer_x, unsigned framebuffer_y) {
             continue;
         std::scoped_lock guard(touch_state->mutex);
         if (!touch_state->touch_pressed) {
+            // Cashew 3DS: nos golpes recortados só o primeiro toque vale até a cena mudar (sem toque duplo).
+            if (!Core::CashewOneScreen::AcceptWidgetTouch(framebuffer_layout.cashew_version))
+                return true;
             ++touch_state->press_count;
             cashew_widget_touched = static_cast<int>(i);
             cashew_touch_version = framebuffer_layout.cashew_version;

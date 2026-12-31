@@ -567,6 +567,8 @@ struct Values {
     Setting<bool> cashew_lock_30fps{true, Keys::cashew_lock_30fps};
     Setting<bool> cashew_60fps{false, Keys::cashew_60fps};
     Setting<bool> cashew_one_screen{true, Keys::cashew_one_screen};
+    // Cashew 3DS: widescreen 16:9 experimental no X/Y (tela de cima 16:9 e projeção 3D mais larga)
+    Setting<bool> cashew_widescreen{false, Keys::cashew_widescreen};
     Setting<bool> cashew_pace_log{true, Keys::cashew_pace_log};
     // Cashew 3DS: recompilador, etapa 1: analisa o código do jogo ao abrir (funções e blocos) e grava o mapa
     Setting<bool> cashew_recomp_analyze{true, Keys::cashew_recomp_analyze};
