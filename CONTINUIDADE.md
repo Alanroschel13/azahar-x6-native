@@ -81,6 +81,7 @@
   - gradle terminou com BUILD SUCCESSFUL.
   - Não testado no aparelho.
 - **Próxima ação:** no log do aparelho, procurar "cópia PK6 em ..." antes e depois de uma troca.
+- **Publicação:** o [build 49](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-49/Cashew3DS.apk), do commit `7a5cbd7`, foi aprovado no Build APK. Para voltar, use o build 48.
 
 ### 31/12/2026 • Menu X nativo de volta; as opções abrem as telas do jogo lado a lado na hora (Claude + agentes)
 
