@@ -1,6 +1,7 @@
 // Copyright Cashew 3DS Project. GPL-2.0-or-later.
 #include "core/xy_icons.h"
 
+#include <array>
 #include <atomic>
 #include <cstring>
 #include <memory>
@@ -288,6 +289,36 @@ Raw DecodeRaw(std::span<const u8> f, int mode) {
     return r;
 }
 
+// Ícones de Pokémon do X/Y (a/0/9/3): apesar do rodapé dizer RGBA5551, os dados são uma paleta de 16 cores
+// (RGB5551, a cor 0 é o fundo transparente) e índices de 4 bits em blocos 8x8 na ordem Z, nibble alto primeiro,
+// numa textura de 64x32. Conferido com os bytes de dois ícones do jogo do usuário.
+Raw DecodePaletted(std::span<const u8> f) {
+    Raw r;
+    const auto clim = ReadClim(f);
+    constexpr u32 w = 64, h = 32;
+    if (!clim || f.size() < 32 + w * h / 2)
+        return r;
+    std::array<u32, 16> pal{};
+    for (unsigned i = 0; i < 16; ++i) {
+        const u16 v = static_cast<u16>(f[i * 2] | f[i * 2 + 1] << 8);
+        const u32 cr = (v >> 11) & 31, cg = (v >> 6) & 31, cb = (v >> 1) & 31;
+        pal[i] = i == 0 ? 0u
+                        : 0xFF000000u | ((cr << 3) | (cr >> 2)) << 16 | ((cg << 3) | (cg >> 2)) << 8 |
+                              ((cb << 3) | (cb >> 2));
+    }
+    const u8* idx = f.data() + 32;
+    r.w = w;
+    r.h = h;
+    r.px.resize(w * h);
+    for (u32 y = 0; y < h; ++y)
+        for (u32 x = 0; x < w; ++x) {
+            const u32 i = ((y / 8) * (w / 8) + x / 8) * 64 + Morton8(x, y);
+            const u8 byte = idx[i / 2];
+            r.px[y * w + x] = pal[i % 2 == 0 ? byte >> 4 : byte & 15];
+        }
+    return r;
+}
+
 // Recorta ao contorno (pixels com alfa): {largura, altura, pixels...}.
 std::vector<int> Crop(const Raw& r) {
     int x0 = r.w, y0 = r.h, x1 = -1, y1 = -1;
@@ -338,27 +369,10 @@ void Load(std::shared_ptr<FileSys::RomFSReader> romfs, unsigned gen) {
         if (hits < 3)
             continue;
         std::unordered_map<unsigned, std::vector<int>> found;
-        // Escolhe a organização dos pixels pela soma de vários ícones (um ícone só pode enganar).
-        std::vector<std::vector<u8>> sample;
-        for (unsigned species = 1; species <= 60 && species < count; ++species)
-            sample.push_back(Entry(garc, species));
-        long best = -(1L << 60);
-        int mode = 0;
-        for (int m = 0; m < 8; ++m) {
-            long total = 0;
-            for (const auto& f : sample) {
-                const auto r = DecodeRaw(f, m);
-                if (!r.px.empty())
-                    total += Coherence(r.px, r.w, r.h) + (m & 1);
-            }
-            if (total > best) {
-                best = total;
-                mode = m;
-            }
-        }
+        const int mode = 100; // paleta + índices de 4 bits (ver DecodePaletted)
         chosen_mode = mode;
         for (unsigned species = 1; species <= 721 && species < count; ++species) {
-            auto icon = Crop(DecodeRaw(Entry(garc, species), mode));
+            auto icon = Crop(DecodePaletted(Entry(garc, species)));
             if (!icon.empty())
                 found.emplace(species, std::move(icon));
         }
@@ -367,19 +381,19 @@ void Load(std::shared_ptr<FileSys::RomFSReader> romfs, unsigned gen) {
             if (const auto c = ReadClim(f))
                 LOG_INFO(Core, "[cashew] tela única: ícone 1 = {}x{}, formato {}, {} bytes de imagem", c->width, c->height,
                          c->format, c->data);
-            // Diagnóstico pedido pelo usuário: os bytes de dois ícones (Bulbasaur e Chespin), já descomprimidos,
-            // para conferir o formato fora do aparelho.
-            for (const unsigned species : {1u, 650u}) {
-                const auto icon = Entry(garc, species);
-                // Em linhas curtas: o log resumido corta linhas longas.
-                for (std::size_t at = 0; at < icon.size(); at += 128) {
+            LOG_INFO(Core, "[cashew] tela única: modo dos ícones {}", mode);
+            // Diagnóstico: o arquivo do ícone 1 como está no jogo (comprimido) e se o 650 vem comprimido.
+            if (const auto raw = Cashew::XY::File(garc, 1)) {
+                for (std::size_t at = 0; at < raw->size() && at < 1024; at += 128) {
                     std::string hex;
-                    for (std::size_t i = at; i < std::min(icon.size(), at + 128); ++i)
-                        hex += fmt::format("{:02x}", icon[i]);
-                    LOG_INFO(Core, "[cashew] ícone {} @{:04x}: {}", species, at, hex);
+                    for (std::size_t i = at; i < std::min(raw->size(), at + 128); ++i)
+                        hex += fmt::format("{:02x}", (*raw)[i]);
+                    LOG_INFO(Core, "[cashew] ícone 1 bruto @{:04x}: {}", at, hex);
                 }
             }
-            LOG_INFO(Core, "[cashew] tela única: modo dos ícones {}", mode);
+            if (const auto raw = Cashew::XY::File(garc, 650))
+                LOG_INFO(Core, "[cashew] ícone 650 bruto: {} bytes, primeiro byte {:02x}", raw->size(),
+                         raw->empty() ? 0 : (*raw)[0]);
         }
         LOG_INFO(Core, "[cashew] tela única: {} ícones lidos do jogo ({})", found.size(), file.path);
         std::scoped_lock lock(mutex);

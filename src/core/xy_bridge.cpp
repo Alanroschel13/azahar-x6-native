@@ -35,8 +35,9 @@ bool ReadRange(Kernel::Process& process, Memory::MemorySystem& memory, u32 at, s
 
 bool LooksLikeSave(Kernel::Process& process, Memory::MemorySystem& memory, u32 base) {
     std::vector<std::uint8_t> box, item;
-    if (!ReadRange(process, memory, base + kParty, box, kBoxSize) ||
-        !std::equal(box.begin(), box.end(), lead_box.begin()))
+    // Só os 8 primeiros bytes (constante de criptografia, controle e soma): eles não são cifrados, e na cópia
+    // do save o Pokémon pode estar decifrado. A Bolsa logo antes confirma.
+    if (!ReadRange(process, memory, base + kParty, box, 8) || !std::equal(box.begin(), box.end(), lead_box.begin()))
         return false;
     return ReadRange(process, memory, base + kMyItem, item, kMyItemSize) && ParseBag(item).has_value();
 }
