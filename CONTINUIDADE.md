@@ -81,6 +81,7 @@
   - o jogo fechar o menu sozinho depois de Salvar (nesse caso, use o "✕ Mapa");
   - Pokédex, Opções, PSS e Holo Caster;
   - a área do X de fechar.
+- **Publicação:** o [build 47](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-47/Cashew3DS.apk), do commit `7e40676`, foi aprovado no Build APK. Para voltar, use o build 46.
 
 ### 31/12/2026 • Resumo = a tela do próprio jogo, remontada lado a lado (Claude + agentes)
 
