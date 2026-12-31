@@ -1,5 +1,6 @@
 // Copyright Cashew 3DS Project. GPL-2.0-or-later.
 #include "core/xy_bridge.h"
+#include "core/xy_icons.h"
 #include "core/cashew_one_screen.h"
 #include "core/core.h"
 #include "core/hle/kernel/process.h"
@@ -153,10 +154,12 @@ void Update() {
         if (proc && proc->codeset && Supported(proc->codeset->program_id)) {
             if (title != proc->codeset->program_id) {
                 title = proc->codeset->program_id;
+                XYIcons::Reset();
                 save_base.reset();
                 have_lead = logged_save = logged_party = false;
                 scan_wait = save_misses = scans = 0;
             }
+            XYIcons::Start(); // uma vez por jogo; lê os ícones numa thread própria
             ReadNativeParty(*proc, sys.Memory());
         }
     }

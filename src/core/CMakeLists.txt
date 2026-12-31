@@ -490,6 +490,8 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
     cashew_pace.h
     cashew_fps.cpp
     xy_bridge.cpp
+    xy_icons.cpp
+    xy_icons.h
     xy_bridge.h
     cashew_one_screen.cpp
     cashew_one_screen.h

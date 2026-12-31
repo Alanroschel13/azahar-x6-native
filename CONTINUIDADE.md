@@ -49,6 +49,22 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Ícones lidos dos arquivos do jogo; captura abandonada na Equipe (Claude)
+
+- **Relato (vídeo do build 34):**
+  - lento;
+  - a primeira tentativa ficou no verde;
+  - as imagens copiadas vieram da tela do PSS ("Acquaintances"), não da Equipe.
+- **Causas:**
+  1. Abrir a Equipe do jogo descarrega o DllField, e o `OnModule` cancelava a sequência no meio. Isso também afetava itens no mapa e MOVER/ITENS.
+  2. A sequência partia do pressuposto de que o jogo estava no menu do X, e não estava.
+- **Feito:**
+  - `src/core/xy_icons.{h,cpp}`: lê o RomFS do cartucho, acha o GARC de ícones pelo formato (CLIM 40x30, com LZ11 se precisar) e decodifica com `Pica::Texture::LookupTexture`. Tudo numa thread própria, uma vez por jogo; nada é gravado. JNI `cashewXYIcon(espécie)`.
+  - A Equipe abre na hora, sem sequência. O resumo usa o ícone ampliado em escala inteira.
+  - A troca de DllField durante uma sequência não a cancela mais.
+  - As sequências 6 e 7 (captura) ficaram sem uso. A captura do Vulkan continua no código.
+- **Verificado:** Gradle completo passou; teste rápido do LZ11 com ASan/UBSan. O log deve mostrar "N ícones lidos do jogo (a/…)" ou "arquivo de ícones não encontrado".
+
 ### 30/12/2026 • Equipe e resumo no desenho do usuário, com sprites do próprio jogo (Claude)
 
 - **Pedido:** o usuário mandou dois desenhos, um da Equipe (cartões verdes do jogo) e outro do resumo (identificação com sprite, dados e atributos, natureza/encontro e golpes). Os sprites devem vir do próprio jogo.

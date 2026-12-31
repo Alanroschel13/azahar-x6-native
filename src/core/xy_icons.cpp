@@ -1,0 +1,301 @@
+// Copyright Cashew 3DS Project. GPL-2.0-or-later.
+#include "core/xy_icons.h"
+
+#include <atomic>
+#include <cstring>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include "common/logging/log.h"
+#include "core/core.h"
+#include "core/file_sys/romfs_reader.h"
+#include "core/loader/loader.h"
+#include "video_core/texture/texture_decode.h"
+#include "xy/garc.h"
+
+namespace Core::XYIcons {
+namespace {
+std::mutex mutex;
+std::unordered_map<unsigned, std::vector<int>> icons;
+std::atomic<bool> started{false};
+std::atomic<unsigned> generation{0};
+
+u32 R32(const std::vector<u8>& b, std::size_t at) {
+    if (at + 4 > b.size())
+        return 0xFFFFFFFF;
+    u32 v;
+    std::memcpy(&v, b.data() + at, 4);
+    return v;
+}
+u16 R16(std::span<const u8> b, std::size_t at) {
+    return at + 2 <= b.size() ? static_cast<u16>(b[at] | b[at + 1] << 8) : 0;
+}
+
+struct RomFile {
+    std::string path;
+    u64 offset, size;
+};
+
+// Lista os arquivos do RomFS (nível 3) cujo caminho começa com "a/".
+std::vector<RomFile> ListFiles(FileSys::RomFSReader& romfs) {
+    std::vector<RomFile> out;
+    std::vector<u8> head(0x28);
+    if (romfs.ReadFile(0, head.size(), head.data()) != head.size())
+        return out;
+    const u32 dir_off = R32(head, 0x0C), dir_len = R32(head, 0x10);
+    const u32 file_off = R32(head, 0x1C), file_len = R32(head, 0x20), data_off = R32(head, 0x24);
+    if (dir_len > (8u << 20) || file_len > (32u << 20))
+        return out;
+    std::vector<u8> dirs(dir_len), files(file_len);
+    if (romfs.ReadFile(dir_off, dir_len, dirs.data()) != dir_len ||
+        romfs.ReadFile(file_off, file_len, files.data()) != file_len)
+        return out;
+    auto name = [](const std::vector<u8>& table, std::size_t at, u32 len) {
+        std::string s;
+        for (u32 i = 0; i + 1 < len && at + i + 1 < table.size(); i += 2)
+            s += static_cast<char>(table[at + i]); // os nomes do RomFS do jogo são ASCII
+        return s;
+    };
+    // Percorre a árvore a partir da raiz (entrada 0), com limite de profundidade e de itens.
+    std::vector<std::pair<u32, std::string>> stack{{0u, std::string{}}};
+    unsigned guard = 0;
+    while (!stack.empty() && ++guard < 100000) {
+        const auto [d, prefix] = stack.back();
+        stack.pop_back();
+        if (d + 0x18 > dirs.size())
+            continue;
+        const u32 child = R32(dirs, d + 8), file = R32(dirs, d + 12);
+        for (u32 f = file; f != 0xFFFFFFFF && f + 0x20 <= files.size() && ++guard < 100000;
+             f = R32(files, f + 4)) {
+            u64 off, size;
+            std::memcpy(&off, files.data() + f + 8, 8);
+            std::memcpy(&size, files.data() + f + 16, 8);
+            const std::string path = prefix + name(files, f + 0x20, R32(files, f + 0x1C));
+            if (path.rfind("a/", 0) == 0)
+                out.push_back({path, data_off + off, size});
+        }
+        for (u32 c = child; c != 0xFFFFFFFF && c + 0x18 <= dirs.size() && ++guard < 100000;
+             c = R32(dirs, c + 4)) {
+            const std::string sub = prefix + name(dirs, c + 0x18, R32(dirs, c + 0x14)) + "/";
+            if (prefix.empty() || prefix.rfind("a/", 0) == 0 || sub == "a/")
+                stack.push_back({c, sub});
+        }
+    }
+    return out;
+}
+
+// Descompressão LZ11 (formato comum dos arquivos do 3DS). Vazio se os dados não forem LZ11 válidos.
+std::vector<u8> Lz11(std::span<const u8> in) {
+    if (in.size() < 4 || in[0] != 0x11)
+        return {};
+    std::size_t size = in[1] | in[2] << 8 | in[3] << 16, pos = 4;
+    if (size == 0) {
+        if (in.size() < 8)
+            return {};
+        size = in[4] | in[5] << 8 | in[6] << 16 | static_cast<std::size_t>(in[7]) << 24;
+        pos = 8;
+    }
+    if (size > (4u << 20))
+        return {};
+    std::vector<u8> out;
+    out.reserve(size);
+    while (out.size() < size && pos < in.size()) {
+        const u8 flags = in[pos++];
+        for (int bit = 7; bit >= 0 && out.size() < size; --bit) {
+            if (!(flags >> bit & 1)) {
+                if (pos >= in.size())
+                    return {};
+                out.push_back(in[pos++]);
+                continue;
+            }
+            if (pos + 1 >= in.size())
+                return {};
+            std::size_t len, disp;
+            const u8 b0 = in[pos];
+            switch (b0 >> 4) {
+            case 0:
+                if (pos + 2 >= in.size())
+                    return {};
+                len = (((b0 & 0xF) << 4) | (in[pos + 1] >> 4)) + 0x11;
+                disp = (((in[pos + 1] & 0xF) << 8) | in[pos + 2]) + 1;
+                pos += 3;
+                break;
+            case 1:
+                if (pos + 3 >= in.size())
+                    return {};
+                len = (((b0 & 0xF) << 12) | (in[pos + 1] << 4) | (in[pos + 2] >> 4)) + 0x111;
+                disp = (((in[pos + 2] & 0xF) << 8) | in[pos + 3]) + 1;
+                pos += 4;
+                break;
+            default:
+                len = (b0 >> 4) + 1;
+                disp = (((b0 & 0xF) << 8) | in[pos + 1]) + 1;
+                pos += 2;
+                break;
+            }
+            if (disp > out.size())
+                return {};
+            for (std::size_t i = 0; i < len && out.size() < size; ++i)
+                out.push_back(out[out.size() - disp]);
+        }
+    }
+    return out.size() == size ? out : std::vector<u8>{};
+}
+
+// Um arquivo do GARC, já descomprimido se vier em LZ11.
+std::vector<u8> Entry(std::span<const u8> garc, unsigned index) {
+    const auto f = Cashew::XY::File(garc, index);
+    if (!f)
+        return {};
+    if (!f->empty() && (*f)[0] == 0x11) {
+        auto plain = Lz11(*f);
+        if (!plain.empty())
+            return plain;
+    }
+    return {f->begin(), f->end()};
+}
+
+// Rodapé de uma textura CLIM: largura, altura e formato (ordem do formato do arquivo, não da GPU).
+struct Clim {
+    u32 width, height, format, data;
+};
+std::optional<Clim> ReadClim(std::span<const u8> f) {
+    if (f.size() < 0x28)
+        return {};
+    const auto foot = f.subspan(f.size() - 0x28);
+    if (std::memcmp(foot.data(), "CLIM", 4) != 0 || std::memcmp(foot.data() + 0x14, "imag", 4) != 0)
+        return {};
+    return Clim{R16(foot, 0x1C), R16(foot, 0x1E), foot[0x20], static_cast<u32>(f.size() - 0x28)};
+}
+
+std::optional<Pica::TexturingRegs::TextureFormat> GpuFormat(u32 clim) {
+    using F = Pica::TexturingRegs::TextureFormat;
+    static constexpr F map[] = {F::I8, F::A8, F::IA4, F::IA8, F::RG8, F::RGB565, F::RGB8,
+                                F::RGB5A1, F::RGBA4, F::RGBA8, F::ETC1, F::ETC1A4, F::I4, F::A4};
+    if (clim >= std::size(map))
+        return {};
+    return map[clim];
+}
+
+u32 Pow2(u32 v) {
+    u32 p = 8;
+    while (p < v)
+        p <<= 1;
+    return p;
+}
+
+// Decodifica e recorta ao contorno (pixels com alfa).
+std::vector<int> Decode(std::span<const u8> f) {
+    const auto clim = ReadClim(f);
+    if (!clim || !clim->width || !clim->height || clim->width > 256 || clim->height > 256)
+        return {};
+    const auto format = GpuFormat(clim->format);
+    if (!format)
+        return {};
+    Pica::Texture::TextureInfo info{};
+    info.width = Pow2(clim->width);
+    info.height = Pow2(clim->height);
+    info.format = *format;
+    info.SetDefaultStride();
+    const std::size_t need = static_cast<std::size_t>(info.stride) * (info.height / 8);
+    if (need > clim->data)
+        return {};
+    // Decodifica a textura inteira (potência de 2) e recorta pelo alfa: não importa onde a imagem fica dentro dela.
+    // LookupTexture já conta y de cima para baixo (o rasterizador por software inverte t antes de chamá-la).
+    const u32 tw = info.width, th = info.height;
+    std::vector<u32> px(tw * th);
+    int x0 = tw, y0 = th, x1 = -1, y1 = -1;
+    for (u32 y = 0; y < th; ++y) {
+        for (u32 x = 0; x < tw; ++x) {
+            const auto c = Pica::Texture::LookupTexture(f.data(), x, y, info);
+            px[y * tw + x] = static_cast<u32>(c.a()) << 24 | c.r() << 16 | c.g() << 8 | c.b();
+            if (c.a() > 16) {
+                x0 = std::min<int>(x0, x);
+                y0 = std::min<int>(y0, y);
+                x1 = std::max<int>(x1, x);
+                y1 = std::max<int>(y1, y);
+            }
+        }
+    }
+    if (x1 < 0)
+        return {};
+    std::vector<int> out{x1 - x0 + 1, y1 - y0 + 1};
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x)
+            out.push_back(static_cast<int>(px[y * tw + x]));
+    return out;
+}
+
+void Load(std::shared_ptr<FileSys::RomFSReader> romfs, unsigned gen) {
+    const auto files = ListFiles(*romfs);
+    for (const auto& file : files) {
+        if (gen != generation)
+            return;
+        if (file.size < 0x40 || file.size > (24u << 20))
+            continue;
+        std::vector<u8> head(0x40);
+        if (romfs->ReadFile(file.offset, head.size(), head.data()) != head.size() ||
+            std::memcmp(head.data(), "CRAG", 4) != 0)
+            continue;
+        const u32 fato = R32(head, 4);
+        if (fato + 12 > head.size())
+            continue;
+        const u16 count = static_cast<u16>(head[fato + 8] | head[fato + 9] << 8);
+        if (count < 700 || count > 1400)
+            continue;
+        std::vector<u8> garc(file.size);
+        if (romfs->ReadFile(file.offset, garc.size(), garc.data()) != garc.size())
+            continue;
+        // O GARC de ícones: as primeiras espécies são texturas CLIM de 40x30.
+        unsigned hits = 0;
+        for (unsigned i = 1; i <= 4; ++i) {
+            const auto f = Entry(garc, i);
+            const auto c = ReadClim(f);
+            hits += c && c->width == 40 && c->height == 30;
+        }
+        if (hits < 3)
+            continue;
+        std::unordered_map<unsigned, std::vector<int>> found;
+        for (unsigned species = 1; species <= 721 && species < count; ++species) {
+            const auto f = Entry(garc, species);
+            auto icon = Decode(f);
+            if (!icon.empty())
+                found.emplace(species, std::move(icon));
+        }
+        LOG_INFO(Core, "[cashew] tela única: {} ícones lidos do jogo ({})", found.size(), file.path);
+        std::scoped_lock lock(mutex);
+        if (gen == generation)
+            icons = std::move(found);
+        return;
+    }
+    LOG_INFO(Core, "[cashew] tela única: arquivo de ícones não encontrado no jogo");
+}
+} // namespace
+
+void Start() {
+    if (started.exchange(true))
+        return;
+    std::shared_ptr<FileSys::RomFSReader> romfs;
+    auto& system = System::GetInstance();
+    if (system.GetAppLoader().ReadRomFS(romfs) != Loader::ResultStatus::Success || !romfs) {
+        LOG_INFO(Core, "[cashew] tela única: RomFS indisponível para os ícones");
+        return;
+    }
+    std::thread(Load, std::move(romfs), generation.load()).detach();
+}
+
+void Reset() {
+    ++generation;
+    started = false;
+    std::scoped_lock lock(mutex);
+    icons.clear();
+}
+
+std::vector<int> Icon(unsigned species) {
+    std::scoped_lock lock(mutex);
+    const auto it = icons.find(species);
+    return it == icons.end() ? std::vector<int>{} : it->second;
+}
+} // namespace Core::XYIcons

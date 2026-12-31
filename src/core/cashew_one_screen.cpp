@@ -130,12 +130,15 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
 void OnModule(const std::string& name, bool loaded) {
     if (name == "DllField") {
         std::scoped_lock lock(mutex);
+        if (xy && script_active) {
+            // Abrir a Equipe ou a Bolsa do jogo descarrega o campo por um instante: faz parte da sequência.
+            field = loaded;
+            return;
+        }
         if (xy && field != loaded) {
             field = loaded;
             detail = bag = false;
             pending = {};
-            script.clear(); // o jogo trocou de módulo: o resto da sequência cairia em outra tela
-            script_active = false;
             if (!battle) Show(View::Field);
             ++version;
         }

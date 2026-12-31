@@ -128,6 +128,8 @@ internal class XYOverlay(private val host: View) {
                 }
                 changed = true
             }
+            // Os ícones chegam do motor nativo alguns instantes depois de abrir o jogo: redesenha até chegarem.
+            if (active && next[0] == 5 && partyTick % 8 == 1 && party.any { iconCache[it.species] == null }) changed = true
             if (changed) host.invalidate()
             host.postDelayed(this, if (active) 32L else 120L)
         }
@@ -529,7 +531,6 @@ internal class XYOverlay(private val host: View) {
                 val cur = (selected - 20).coerceIn(0, n - 1)
                 val nxt = (cur + if (code == SUMMARY_NEXT) 1 else n - 1) % n
                 selected = 20 + nxt
-                ensureSprite(nxt)
             }
             in TAB_BASE until TAB_BASE + 3 -> summaryTab = code - TAB_BASE
             in ROW_BASE until ROW_BASE + ROWS -> row = code - ROW_BASE
@@ -750,11 +751,7 @@ internal class XYOverlay(private val host: View) {
         paint.color = 0xff2f7d24.toInt()
         c.drawRoundRect(lv, 6f, 6f, paint)
         outlined(c, "Lv. ${m.level}", lv.centerX(), lv.centerY(), 7.5f)
-        icons.getOrNull(slot)?.let { bmp ->
-            val dst = RectF(r.left + 7f, r.top + 8f, r.left + 41f, r.top + 42f)
-            val p = Paint().apply { isFilterBitmap = false }
-            c.drawBitmap(bmp, null, dst, p)
-        }
+        iconFor(m.species)?.let { bmp -> drawFit(c, bmp, RectF(r.left + 5f, r.top + 6f, r.left + 43f, r.top + 44f)) }
         text(c, m.nickname.ifBlank { speciesName(m.species) }, r.left + 44f, r.top + 19f, 10.5f, 0xff222222.toInt(), Paint.Align.LEFT)
         when (m.gender) {
             0 -> text(c, "♂", r.right - 14f, r.top + 19f, 11f, 0xff2f80e0.toInt())
@@ -845,19 +842,10 @@ internal class XYOverlay(private val host: View) {
         paint.color = 0xffd9d0c4.toInt()
         c.drawRect(idCard.left + 1f, idCard.top + 18f, idCard.right - 1f, idCard.top + 30f, paint)
         text(c, "Nv.  ${m.level}", idCard.left + 10f, idCard.top + 24f, 8.5f, 0xff3a3a3a.toInt(), Paint.Align.LEFT)
-        val key = monKey(m)
-        val sprite = sprites[key]
-        val art = RectF(idCard.left + 14f, idCard.top + 36f, idCard.right - 6f, idCard.top + 146f)
-        if (sprite != null) {
-            val scale = min(art.width() / sprite.width, art.height() / sprite.height)
-            val w = sprite.width * scale
-            val hgt = sprite.height * scale
-            c.drawBitmap(sprite, null, RectF(art.centerX() - w / 2, art.bottom - hgt, art.centerX() + w / 2, art.bottom),
-                Paint().apply { isFilterBitmap = true })
-        } else {
-            icons.getOrNull(selected - 20)?.let { c.drawBitmap(it, null, RectF(art.centerX() - 32f, art.centerY() - 32f, art.centerX() + 32f, art.centerY() + 32f), Paint()) }
-            text(c, if (spriteBusy) "Buscando o sprite…" else "", art.centerX(), art.bottom - 4f, 6.5f, 0xff7a6a5a.toInt())
-        }
+        val art = RectF(idCard.left + 14f, idCard.top + 40f, idCard.right - 6f, idCard.top + 140f)
+        paint.color = 0x14000000
+        c.drawOval(RectF(art.left + 10f, art.bottom - 14f, art.right - 10f, art.bottom), paint)
+        iconFor(m.species)?.let { drawFit(c, it, art) }
         paint.color = 0xff5a4a3e.toInt()
         c.drawRect(idCard.left + 1f, idCard.bottom - 30f, idCard.right - 1f, idCard.bottom - 18f, paint)
         text(c, "Item:", idCard.left + 7f, idCard.bottom - 24f, 7f, -1, Paint.Align.LEFT)
@@ -1145,6 +1133,33 @@ internal class XYOverlay(private val host: View) {
     }
 
 
+    private val iconCache = HashMap<Int, android.graphics.Bitmap>()
+
+    /** Ícone do próprio jogo para a espécie (lido dos arquivos do cartucho pelo motor nativo). */
+    private fun iconFor(species: Int): android.graphics.Bitmap? {
+        iconCache[species]?.let { return it }
+        val data = NativeLibrary.cashewXYIcon(species) ?: return null
+        val w = data[0]
+        val h = data[1]
+        if (w <= 0 || h <= 0 || data.size < 2 + w * h) return null
+        val bmp = android.graphics.Bitmap.createBitmap(data.copyOfRange(2, 2 + w * h), w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        iconCache[species] = bmp
+        return bmp
+    }
+
+    /** Desenha em escala inteira (pixel nítido), centralizado e apoiado na base do espaço. */
+    private fun drawFit(c: Canvas, bmp: android.graphics.Bitmap, box: RectF) {
+        val unit = 1f / scale // um pixel da tela em unidades do desenho
+        var k = min(box.width() / bmp.width, box.height() / bmp.height)
+        val px = k / unit
+        if (px >= 1f) k = kotlin.math.floor(px) * unit
+        val w = bmp.width * k
+        val h = bmp.height * k
+        c.drawBitmap(bmp, null, RectF(box.centerX() - w / 2, box.bottom - h, box.centerX() + w / 2, box.bottom),
+            Paint().apply { isFilterBitmap = false })
+    }
+
+
     // ---------- equipe: ícones e sprites do próprio jogo ----------
 
     private fun partyKey() = party.joinToString(";") { "${it.species}/${it.level}/${it.nickname}" }
@@ -1154,14 +1169,8 @@ internal class XYOverlay(private val host: View) {
     private fun openParty() {
         partyMode = 0
         firstPick = -1
-        if (iconsKey == partyKey() && icons[0] != null) {
-            NativeLibrary.cashewXYAction(2, state[1])
-            return
-        }
-        if (NativeLibrary.cashewXYScript(6, IntArray(0))) {
-            scriptKind = 6
-            afterScript = { NativeLibrary.cashewXYAction(2, state[1]) }
-        } else NativeLibrary.cashewXYAction(2, state[1])
+        // Abre na hora: os ícones vêm dos arquivos do jogo (lidos uma vez, numa thread própria).
+        NativeLibrary.cashewXYAction(2, state[1])
     }
 
     private fun partyTap(slot: Int) {
@@ -1173,7 +1182,6 @@ internal class XYOverlay(private val host: View) {
             val kind = if (partyMode == 1) 8 else 9
             if (NativeLibrary.cashewXYScript(kind, intArrayOf(a, slot))) {
                 scriptKind = kind
-                if (kind == 8) { val t = icons[a]; icons[a] = icons[slot]; icons[slot] = t }
                 afterScript = {
                     restore = -1 to 0
                     NativeLibrary.cashewXYAction(2, state[1])
@@ -1185,7 +1193,6 @@ internal class XYOverlay(private val host: View) {
         }
         selected = 20 + slot
         page = 4
-        ensureSprite(slot)
     }
 
     /** Busca o sprite do resumo pela tela escondida do jogo, uma vez por Pokémon. */

@@ -41,6 +41,7 @@
 #include "common/thread.h"
 #include "core/cashew_pace.h"
 #include "core/cashew_one_screen.h"
+#include "core/xy_icons.h"
 #include "core/cashew_scene.h"
 #include "core/cashew_recomp/native/runtime.h"
 #include "core/core.h"
@@ -1465,6 +1466,16 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_cashewXYCapture(JNIEnv* env, jo
         return JNI_FALSE;
     env->SetIntArrayRegion(out, 0, static_cast<jsize>(data.size()), data.data());
     return JNI_TRUE;
+}
+
+jintArray Java_org_citra_citra_1emu_NativeLibrary_cashewXYIcon(JNIEnv* env, jobject, jint species) {
+    const auto icon = Core::XYIcons::Icon(static_cast<unsigned>(std::max(0, species)));
+    if (icon.size() < 2)
+        return nullptr;
+    jintArray out = env->NewIntArray(static_cast<jsize>(icon.size()));
+    if (out)
+        env->SetIntArrayRegion(out, 0, static_cast<jsize>(icon.size()), icon.data());
+    return out;
 }
 
 jboolean Java_org_citra_citra_1emu_NativeLibrary_cashewXYAction(JNIEnv*, jobject, jint action, jint revision) {
