@@ -81,6 +81,7 @@
   - objetos que o jogo corta podem aparecer tarde nas bordas;
   - se o X/Y mandar a matriz já multiplicada (MVP), não há detecção e a imagem só estica — a sonda mostra.
 - **Fica para depois:** 60 fps com quadros intermediários.
+- **Publicação:** o [build 50](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-50/Cashew3DS.apk), do commit `8689af6`, foi aprovado no Build APK. Para voltar, use o build 49.
 
 ### 31/12/2026 • Batalha: Pokémon em campo pela memória e equipe/Bolsa do próprio jogo, como o FullDex (Claude + agentes)
 
