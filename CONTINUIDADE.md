@@ -79,6 +79,7 @@
   - `xy_test` passou;
   - `assembleVanillaRelWithDebInfo` terminou com BUILD SUCCESSFUL (antes da última linha, que limpa a marca do X vermelho; essa mudança foi compilada no teste com ASan).
   - Não testado no aparelho.
+- **Publicação:** o [build 48](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-48/Cashew3DS.apk), do commit `31a3db0`, foi aprovado no Build APK. Para voltar, use o build 47 (menu do jogo direto) ou o 46.
 
 ### 31/12/2026 • Modo menu: todas as telas do jogo lado a lado, sem espera (Claude + agentes)
 
