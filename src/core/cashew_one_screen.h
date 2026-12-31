@@ -17,6 +17,10 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
 void OnModule(const std::string& name, bool loaded);
 void TogglePanel();
 void OnPad(bool x_pressed, bool b_pressed);
+// Toque do jogador já em coordenadas da tela de baixo (320x240), a cada leitura do HID (modo menu: X de fechar).
+void OnTouch(u32 x, u32 y, bool pressed);
+// Modo menu (telas do jogo lado a lado): sai mandando um B ao jogo; só com o campo carregado. Também é o script 20.
+bool ExitMenuMode();
 void OnWidgetTap(unsigned index, u32 layout_version);
 u32 Version();
 void Reset(u64 program_id);

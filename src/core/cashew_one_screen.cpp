@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <deque>
 #include <mutex>
+#include <set>
 #include "core/cashew_one_screen.h"
 
 namespace Core::CashewOneScreen {
@@ -52,6 +53,15 @@ unsigned live_w{}, live_h{};
 // Resumo do próprio jogo (script 13): as duas telas reais lado a lado, toque e botões direto ao jogo.
 bool game_summary{}, summary_opening{}, summary_back{};
 bool status_loaded{}, pokelist_loaded{}; // DllStatus (Resumo) e DllPokeList (Equipe do jogo) carregados
+// Modo menu: o X no campo abre o menu do próprio jogo e as duas telas reais aparecem lado a lado, sem sequência
+// escondida. O jogador navega o jogo direto (Equipe, Resumo, Bolsa...) e sai pelo B/X no menu do X, pelo X de
+// fechar do jogo, pela batalha ou pelo botão da interface (script 20).
+bool menu_mode{};
+// Telas que o jogo abre por cima do campo sem descarregá-lo (ex.: Salvar = DllReport). Com alguma delas aberta, o
+// B ou o X são do submenu, não fecham o menu do X.
+std::set<std::string> over_field;
+bool touch_down{}, touch_held{};
+u32 touch_x{}, touch_y{};
 constexpr u32 kSecond = 234;
 // Quanto tempo um toque fica apertado (leituras do HID). O jogo roda a 30 quadros: 4 leituras (17 ms) às vezes
 // caíam entre dois quadros e o toque se perdia, por isso o usuário precisava tocar 2 ou 3 vezes.
@@ -97,6 +107,12 @@ void LiveOff() {
     live_dirs.clear();
     live_wait = live_skip = live_idle = 0;
     live_pixels.clear();
+}
+
+void MenuOff() {
+    if (menu_mode)
+        ++version;
+    menu_mode = touch_down = false;
 }
 
 void SummaryOff() {
@@ -165,8 +181,8 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
     if (!w || !h)
         return res;
 
-    if (xy && game_summary) {
-        // Resumo do próprio jogo: tela de cima (400x240) à esquerda e a de baixo (320x240) à direita, mesma
+    if (xy && (game_summary || menu_mode)) {
+        // Modo menu e Resumo do próprio jogo: tela de cima (400x240) à esquerda e a de baixo (320x240) à direita, mesma
         // altura, juntas 720x240 na maior escala que cabe em toda a largura. O toque na direita vai ao jogo.
         const unsigned tw = width * 240 <= height * 720 ? width : height * 3;
         const unsigned th = tw / 3;
@@ -224,6 +240,17 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
 }
 
 void OnModule(const std::string& name, bool loaded) {
+    {
+        std::scoped_lock lock(mutex);
+        // Lista fechada, confirmada no aparelho: o Salvar (DllReport) abre por cima do campo sem descarregá-lo.
+        // Outros módulos ficam carregados junto com o campo sem ser menu (ex.: DllUSMirror) e não podem contar.
+        if (name == "DllReport") {
+            if (loaded)
+                over_field.insert(name);
+            else
+                over_field.erase(name);
+        }
+    }
     if (name == "DllStatus" || name == "DllPokeList") {
         std::scoped_lock lock(mutex);
         const bool status = name == "DllStatus";
@@ -247,6 +274,11 @@ void OnModule(const std::string& name, bool loaded) {
     }
     if (name == "DllField") {
         std::scoped_lock lock(mutex);
+        if (xy && menu_mode) {
+            // No modo menu o campo descarrega e volta com os submenus do jogo: só acompanha (B/X só saem com ele).
+            field = loaded;
+            return;
+        }
         if (xy && loaded && (game_summary || summary_back)) {
             // O campo voltou com o Resumo do jogo na frente (X vermelho do jogo): sai de tudo, volta ao campo.
             CancelSummaryBack();
@@ -294,6 +326,7 @@ void OnModule(const std::string& name, bool loaded) {
     script_active = script_quiet = false;
     LiveOff();
     SummaryOff();
+    MenuOff();
     live_restore = false;
     detail = bag = false;
     sampling = supported && battle;
@@ -316,6 +349,24 @@ void OnPad(bool x_pressed, bool b_pressed) {
     if (!supported || script_active || game_summary)
         return; // durante a sequência automática os botões não chegam ao jogo (ver PollXY); no Resumo do jogo
                 // eles são do jogo
+    if (xy && !battle) {
+        // O botão já chegou ao jogo. Com o campo carregado o jogo está no campo ou no menu do X: o X abre o menu do
+        // jogo (liga o modo menu); B ou X no menu do X o fecham (sai). Nos submenus o campo está descarregado e o
+        // B só volta ao menu do X.
+        if (menu_mode) {
+            if ((x_pressed || b_pressed) && field && over_field.empty()) {
+                MenuOff();
+                Show(View::Field);
+            }
+        } else if (x_pressed && field && view != View::Menu) {
+            detail = bag = manual = false;
+            menu_mode = true;
+            Show(View::Field);
+            ++version;
+        }
+        if (view != View::Menu)
+            return;
+    }
     if (b_pressed && view == View::Menu) {
         if (xy && detail && !battle && bag) {
             // B fecha a Bolsa do jogo e volta ao menu.
@@ -370,12 +421,14 @@ void Reset(u64 id) {
     std::scoped_lock lock(mutex);
     xy = XY::Supported(id);
     field = detail = bag = false;
+    over_field.clear();
     pending = {};
     script.clear();
     script_active = script_quiet = false;
     script_wait = 0;
     LiveOff();
     SummaryOff();
+    MenuOff();
     status_loaded = pokelist_loaded = false;
     live_restore = false;
     capture_wanted = false;
@@ -398,7 +451,7 @@ static void RefreshScene() {
     Scene next = Scene::Hidden;
     // Abrir a Equipe e o Resumo do jogo descarrega o campo (DllField): enquanto o Resumo ao vivo ou a sequência
     // dele correm por baixo, a Equipe própria continua na frente.
-    const bool here = field || live || live_opening || live_restore || game_summary ||
+    const bool here = field || live || live_opening || live_restore || game_summary || menu_mode ||
                       (script_active && script_quiet);
     if (xy && here && !battle && !manual)
         next = view == View::Menu ? (detail ? Scene::Detail : Scene::Menu) : Scene::Field;
@@ -423,8 +476,10 @@ Snapshot ReadXY() {
     out[0] = static_cast<int>(session.scene);
     out[1] = static_cast<int>(session.revision);
     // As sequências do Resumo ao vivo correm por baixo sem deixar a interface própria ocupada.
-    // Bit 3: Resumo do próprio jogo na tela (a interface própria fica transparente).
-    out[2] = battle | (bag << 1) | ((script_active && !script_quiet) << 2) | (game_summary << 3);
+    // Bit 3: telas do próprio jogo na frente (modo menu ou Resumo do jogo; a interface própria fica transparente).
+    // Bit 4: campo carregado (no modo menu, dá para sair: script 20).
+    out[2] = battle | (bag << 1) | ((script_active && !script_quiet) << 2) | ((game_summary || menu_mode) << 3) |
+             ((field && over_field.empty()) << 4); // pode sair para o mapa (menu do X na frente)
     for (unsigned i = 0; i < session.party.size(); ++i) {
         const auto& m = session.party[i];
         const unsigned at = 3 + i * 11;
@@ -444,7 +499,7 @@ bool RequestXY(int action, u32 stamp) {
     std::scoped_lock lock(mutex);
     RefreshScene();
     const auto a = static_cast<Action>(action);
-    if (xy && game_summary)
+    if (xy && (game_summary || menu_mode))
         return false; // a tela do jogo está na frente: a entrada vai direto a ele
     if (xy && (live || live_opening || summary_opening)) {
         // Com o Resumo do jogo aberto por baixo, só a saída da Equipe própria passa: fecha o Resumo antes.
@@ -628,7 +683,7 @@ XYInput PollXY(bool enabled) {
     result.exclusive = script_active || live;
     // Com o menu próprio aberto no campo, o menu do X do jogo fica aberto e escondido atrás.
     // O A e os direcionais iriam para ele (abrindo a Equipe do jogo, que só tem fundo verde em cima).
-    if (xy && field && !battle && view == View::Menu && !bag && !game_summary)
+    if (xy && field && !battle && view == View::Menu && !bag && !game_summary && !menu_mode)
         result.mask = 0x1u | 0xF0u | 0x800u | 0xF0000000u; // A, cruz, Y e direções do analógico
     if (pending.frames && --pending.frames == 0)
         pending = {};
@@ -772,10 +827,56 @@ Step Capture(int tag, u32 wait) {
 }
 } // namespace
 
+// Sai do modo menu pela interface ("✕ Mapa"): volta à tela única; com o menu do X na frente também o fecha com B.
+static bool ExitMenu() {
+    if (!xy || !menu_mode || battle || script_active || pending.frames)
+        return false;
+    // Saída garantida: sempre sai do modo. Só manda o B ao jogo quando ele fecha o menu do X (campo carregado e
+    // sem Salvar aberto); num submenu ou no Salvar o B seria do submenu, então só volta à tela única.
+    if (field && over_field.empty()) {
+        pending = {1u << 1, 0, 0, kHold};
+        pending_version = version.load();
+    }
+    MenuOff();
+    Show(View::Field);
+    return true;
+}
+
+bool ExitMenuMode() {
+    std::scoped_lock lock(mutex);
+    return ExitMenu();
+}
+
+void OnTouch(u32 x, u32 y, bool pressed) {
+    std::scoped_lock lock(mutex);
+    if (pressed) {
+        if (!touch_held) {
+            // Só o ponto onde o dedo encostou conta: um arrasto que termina no X de fechar não fecha.
+            touch_held = true;
+            touch_down = menu_mode;
+            touch_x = x;
+            touch_y = y;
+        }
+        return;
+    }
+    touch_held = false;
+    if (!touch_down)
+        return;
+    touch_down = false;
+    // Ao soltar no X de fechar do menu do X do jogo (o jogo fecha o menu sozinho): volta à tela única.
+    if (xy && menu_mode && field && over_field.empty() && !battle && touch_x >= 284 && touch_x <= 314 &&
+        touch_y >= 212) {
+        MenuOff();
+        Show(View::Field);
+    }
+}
+
 bool RunScript(int kind, const std::vector<int>& args) {
     std::scoped_lock lock(mutex);
     if (!xy)
         return false;
+    if (kind == 20)
+        return ExitMenu();
     if (kind == 11) {
         // Resumo ao vivo: cima (-1) ou baixo (+1). Enfileira mesmo durante a abertura; PollXY espaça os toques.
         if (!(live || live_opening) || args.empty() || (args[0] != -1 && args[0] != 1) || live_dirs.size() >= 6)
@@ -796,7 +897,7 @@ bool RunScript(int kind, const std::vector<int>& args) {
         RefreshScene();
         return true;
     }
-    if (script_active || pending.frames || live || game_summary)
+    if (script_active || pending.frames || live || game_summary || menu_mode)
         return false;
     if (kind == 3) {
         // Troca na batalha: POKÉMON, o Pokémon escolhido na grade 2x3 e SWITCH (gravação do usuário).

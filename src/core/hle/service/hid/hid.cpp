@@ -206,12 +206,15 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
 
         touch_entry.x = static_cast<u16>(data.touch_x);
         touch_entry.y = static_cast<u16>(data.touch_y);
+        bool scripted = false;
         if (!pressed && xy.frames && !xy.buttons) {
-            pressed = true;
+            pressed = scripted = true;
             touch_entry.x = static_cast<u16>(xy.x);
             touch_entry.y = static_cast<u16>(xy.y);
         }
         touch_entry.valid.Assign(pressed ? 1 : 0);
+        if (Settings::values.cashew_one_screen.GetValue()) // Cashew: toque do jogador (modo menu do X/Y)
+            Core::CashewOneScreen::OnTouch(touch_entry.x, touch_entry.y, pressed && !scripted);
 
         system.Movie().HandleTouchStatus(touch_entry);
     } else {
@@ -327,8 +330,9 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
         }
         touch_entry.x = static_cast<u16>(x * Core::kScreenBottomWidth);
         touch_entry.y = static_cast<u16>(y * Core::kScreenBottomHeight);
+        bool scripted = false;
         if (!pressed && xy.frames && !xy.buttons) {
-            pressed = true;
+            pressed = scripted = true;
             touch_entry.x = static_cast<u16>(xy.x);
             touch_entry.y = static_cast<u16>(xy.y);
         }
@@ -338,6 +342,8 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
             touch_entry.y = std::min<u16>(input.touch_y, Core::kScreenBottomHeight - 1);
         }
         touch_entry.valid.Assign(pressed ? 1 : 0);
+        if (Settings::values.cashew_one_screen.GetValue()) // Cashew: toque do jogador (modo menu do X/Y)
+            Core::CashewOneScreen::OnTouch(touch_entry.x, touch_entry.y, pressed && !scripted);
 
         system.Movie().HandleTouchStatus(touch_entry);
     }

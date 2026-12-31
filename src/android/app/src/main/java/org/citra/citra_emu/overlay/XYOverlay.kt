@@ -115,65 +115,83 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         return null
     }
 
-    // ---------- Resumo do próprio jogo (kind 13): as duas telas do jogo lado a lado ----------
-    private var summaryOpening = false // kind 13 aceito, o jogo ainda abrindo o Resumo (a cena continua 5)
-    private var openingUntil = 0L
-    private var summarySlot = -1 // integrante cujo Resumo foi aberto (o foco volta para ele)
-    /** Lido pelo InputOverlay (esconde os controles na tela e manda todo toque ao jogo). */
+    // ---------- Modo das telas do jogo lado a lado (bit 8): menu do X, Equipe e Resumo são o próprio jogo ----------
+    /** Lido pelo InputOverlay (esconde os controles sobre a tela de baixo do jogo). */
     var inGameSummary = false
         private set
+    private val mapRect = RectF() // botão "✕ Mapa", em coordenadas da view
+    private var mapDown = false
 
-    /** O Resumo do jogo está na frente: a tela única fica transparente e passiva. */
+    /** O jogo está na frente (bit 8): a tela única fica transparente e passiva, exceto o botão "✕ Mapa". */
     private fun gameSummary() = state[2] and 8 != 0
 
-    /** Equipe nativa na frente; durante a abertura do Resumo do jogo ela continua visível (com o aviso). */
-    private fun partyVisible() = state[0] == 5 && (state[2] == 0 || (summaryOpening && state[2] and 0xB == 0))
+    /** Campo carregado (bit 16): só então o "✕ Mapa" aparece. */
+    // "✕ Mapa" só com o menu do X do jogo na frente (bit 16: campo carregado e sem Salvar). Nos submenus a saída é
+    // pelos botões do próprio jogo na tela de baixo, que fica visível; sair dali deixaria o jogo no submenu escondido.
+    private fun mapButton() = gameSummary() && state[2] and 16 != 0
 
-    /** O Resumo 16:9 antigo (sem rota desde o Resumo do jogo; page 4 não é mais aberta). */
-    private fun summaryOpen() = page == 4 && nativeParty()
+    /** O Resumo 16:9 antigo ficou sem rota (o menu do campo agora é o do jogo). */
+    private fun summaryOpen() = false
 
-    private fun openGameSummary(slot: Int) {
-        if (summaryOpening || inGameSummary) return
-        if (NativeLibrary.cashewXYScript(13, intArrayOf(slot))) {
-            summaryOpening = true
-            summarySlot = slot
-            openingUntil = android.os.SystemClock.uptimeMillis() + 8000L
-            selected = 20 + slot
-            focus = selected
-        }
+    /** Acompanha a entrada e a saída do modo (chamado pelo poll); redesenha só nas transições. */
+    private fun trackGameSummary(active: Boolean) {
+        val now = active && gameSummary()
+        if (now == inGameSummary) return
+        inGameSummary = now
+        finger = -1
+        down = null
+        mapDown = false
+        hits.clear()
+        focusVisible = false
+        page = 0
+        host.invalidate()
     }
 
-    /** Acompanha a abertura e a volta do Resumo do jogo (chamado pelo poll). */
-    private fun trackGameSummary(active: Boolean) {
-        val now = android.os.SystemClock.uptimeMillis()
-        if (active && gameSummary()) {
-            if (!inGameSummary) {
-                inGameSummary = true
-                summaryOpening = false
+    /** "✕ Mapa" pequeno no canto de cima à esquerda da tela de cima (720 x 240 lado a lado, igual ao núcleo). */
+    private fun drawMapButton(c: Canvas) {
+        val s = min(host.width / 720f, host.height / 240f)
+        val x0 = (host.width - 720f * s) / 2f
+        val y0 = if (host.height > host.width) 0f else (host.height - 240f * s) / 2f // retrato: no topo, como o núcleo
+        mapRect.set(x0 + 4f * s, y0 + 4f * s, x0 + 52f * s, y0 + 19f * s)
+        c.save()
+        c.translate(x0, y0)
+        c.scale(s, s)
+        val r = RectF(4f, 4f, 52f, 19f)
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = if (mapDown) 0xd0c8463c.toInt() else 0x99202020.toInt()
+        c.drawRoundRect(r, 7.5f, 7.5f, paint)
+        text(c, "✕ Mapa", r.centerX(), r.centerY(), 7.5f, -1)
+        c.restore()
+    }
+
+    /** Toque no modo: só o "✕ Mapa" é da tela única; todo o resto vai ao jogo. */
+    private fun gameModeTouch(e: MotionEvent): Boolean {
+        val index = e.actionIndex
+        val id = e.getPointerId(index)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (finger != -1 || !mapButton() || !mapRect.contains(e.getX(index), e.getY(index))) return false
+                finger = id
+                mapDown = true
+                host.invalidate()
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> return finger != -1 && e.pointerCount == 1
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                if (id != finger) return false
                 finger = -1
-                down = null
-                hits.clear()
-                focusVisible = false
-                host.invalidate() // um último desenho, vazio
+                val hit = mapDown && mapRect.contains(e.getX(index), e.getY(index))
+                mapDown = false
+                if (hit) NativeLibrary.cashewXYScript(20, IntArray(0)) // sai do modo e fecha o menu X do jogo
+                host.invalidate()
+                return true
             }
-            return
-        }
-        if (inGameSummary) {
-            inGameSummary = false
-            if (active && state[0] == 5 && summarySlot >= 0) {
-                selected = 20 + summarySlot
-                focus = selected
-                page = 0
-                restore = selected to 0 // se a revisão mudar logo em seguida, o foco continua neste cartão
-                restoreTtl = 150 // ~5 s: cobre a volta do Resumo (toques e campo recarregando); depois é descartado
+            else -> {
+                finger = -1
+                mapDown = false
+                return false
             }
-            summarySlot = -1
-            host.invalidate()
-        }
-        if (summaryOpening && (!active || state[0] != 5 || now > openingUntil)) {
-            summaryOpening = false
-            summarySlot = -1
-            host.invalidate()
         }
     }
 
@@ -199,6 +217,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
 
     private val poll = object : Runnable {
         override fun run() {
+            val flagsBefore = state[2]
             if (!host.isAttachedToWindow) {
                 polling = false
                 return
@@ -247,16 +266,17 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             }
             // Os ícones chegam do motor nativo alguns instantes depois de abrir o jogo: redesenha até chegarem.
             if (active && next[0] == 5 && partyTick % 8 == 1 && party.any { iconCache[iconKey(it)] == null }) changed = true
+            val flagsChanged = state[2] != flagsBefore
             trackGameSummary(active)
-            if (changed && !inGameSummary) host.invalidate()
+            // No modo só o "✕ Mapa" é desenhado: redesenha quando os bits mudam, não a cada leitura.
+            if (if (inGameSummary) flagsChanged else changed) host.invalidate()
             host.postDelayed(this, if (active) 32L else 120L)
         }
     }
 
     fun stop() {
-        summaryOpening = false
         inGameSummary = false
-        summarySlot = -1
+        mapDown = false
         session++
         loading = null
         fontPending = false
@@ -280,7 +300,10 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             host.post(poll)
         }
         hits.clear()
-        if (gameSummary()) return // Resumo do jogo: nada desenhado por cima
+        if (gameSummary()) { // telas do jogo lado a lado: só o "✕ Mapa", com o campo carregado
+            if (mapButton() && host.width > 0 && host.height > 0) drawMapButton(c)
+            return
+        }
         if (state[0] == 0 || host.width == 0 || host.height == 0) return
         val width = if (summaryOpen()) WIDE else 400f
         scale = min(host.width / width, host.height / 240f)
@@ -290,16 +313,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         c.translate(dx, dy)
         c.scale(scale, scale)
         if (summaryOpen()) summaryScreen(c) else when (state[0]) {
-            1 -> chip(c, RectF(173f, 215f, 227f, 237f), 0, "X  Menu")
-            2 -> if (state[2] and 4 != 0) busyScreen(c) else when (page) {
-                1 -> bagScreen(c)
-                8 -> targetPicker(c, false)
-                2 -> dexScreen(c)
-                3 -> cardScreen(c)
-                5 -> { menu(c); saveDialog(c) }
-                6 -> optionsScreen(c)
-                else -> menu(c)
-            }
+            // Campo, menu do X e Equipe: são do próprio jogo (o X vai ao jogo e o núcleo liga o modo lado a lado).
             3 -> when {
                 state[2] and 4 != 0 -> busyChip(c, busyLabel)
                 page == 7 -> battleParty(c)
@@ -308,7 +322,6 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
                 else -> commands(c)
             }
             4 -> moves(c)
-            5 -> if (partyVisible()) partyScreen(c)
         }
         drawFocus(c)
         c.restore()
@@ -879,12 +892,6 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         darkPill(c, RectF(98f, 218f, 182f, 237f), "⇄  ITENS", PARTY_ITEMS, partyMode == 2)
         roundButton(c, 344f, 227.5f, 0xffd8302a.toInt(), "✕", 13)
         roundButton(c, 378f, 227.5f, 0xff2f74d0.toInt(), "↩", PARTY_BACK)
-        if (summaryOpening) {
-            // Aviso discreto na barra de baixo enquanto o jogo abre o Resumo por baixo.
-            val r = RectF(192f, 219f, 326f, 236f)
-            plate(c, r, 8f, 0xfff8fbff.toInt(), 0xffdce6f3.toInt(), 0xff2c4f9e.toInt())
-            text(c, "Abrindo o resumo…", r.centerX(), r.centerY(), 7.5f)
-        }
     }
 
     private fun partyCard(c: Canvas, r: RectF, slot: Int, m: Mon, marked: Boolean) {
@@ -1422,7 +1429,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
 
     /** O que um botão faz, pelo toque ou pelo A do controle. */
     private fun perform(code: Int) {
-        if (summaryOpening || gameSummary()) return // abrindo o Resumo do jogo: um toque só
+        if (gameSummary()) return // o jogo está na frente
         if (code >= 200) {
             local(code)
         } else if (code >= 100) {
@@ -1448,10 +1455,8 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     private val swallowed = HashSet<Int>()
 
     /** As telas próprias estão na frente (e o jogo não deve receber estes botões)? */
-    private fun ownsPad(): Boolean = if (gameSummary()) false else if (summaryOpen() || partyVisible()) true else when (state[0]) {
-        2 -> true
-        3, 4 -> true
-        5 -> nativeParty()
+    private fun ownsPad(): Boolean = if (gameSummary()) false else when (state[0]) {
+        3, 4 -> true // só a batalha nativa (comandos e golpes) fica com a cruz, o A e o B
         else -> false
     }
 
@@ -1462,7 +1467,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     fun onButton(button: Int, pressed: Boolean): Boolean {
         if (!pressed) return swallowed.remove(button)
         if (state[0] == 0 || !ownsPad()) return false
-        val busy = state[2] and 4 != 0 || summaryOpening
+        val busy = state[2] and 4 != 0
         val used = busy || when (button) {
             NativeLibrary.ButtonType.DPAD_UP, NativeLibrary.ButtonType.STICK_LEFT_UP -> move(0f, -1f)
             NativeLibrary.ButtonType.DPAD_DOWN, NativeLibrary.ButtonType.STICK_LEFT_DOWN -> move(0f, 1f)
@@ -1588,8 +1593,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             firstPick = -1
             return
         }
-        // O Resumo é a tela do próprio jogo: o núcleo o abre por baixo e mostra as duas telas lado a lado.
-        openGameSummary(slot)
+        // Sem rota: a Equipe e o Resumo do campo são as telas do próprio jogo (modo lado a lado).
     }
 
     private class SpeciesInfo(val types: IntArray, val growth: Int, var region: Int = 0, var number: Int = 0)
@@ -1714,11 +1718,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     // ---------- toque ----------
 
     fun touch(e: MotionEvent): Boolean {
-        if (gameSummary()) { // Resumo do jogo: todo toque vai direto ao jogo
-            finger = -1
-            down = null
-            return false
-        }
+        if (gameSummary()) return gameModeTouch(e) // telas do jogo: só o "✕ Mapa" fica com o toque
         val index = e.actionIndex
         val id = e.getPointerId(index)
         if (e.actionMasked == MotionEvent.ACTION_CANCEL) {
@@ -1748,7 +1748,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         if (action == null && !(summaryOpen() && x in 0f..WIDE && y in 0f..240f) && overControl(e.getX(index).toInt(), e.getY(index).toInt())) return false
         val hit = action
             ?: hits.firstOrNull { it.first.contains(x, y) }
-            ?: if (nativeParty() || partyVisible() || summaryOpen() || (state[0] == 2 && (page != 0 || state[2] and 4 != 0)) || (state[0] == 3 && page in 7..10))
+            ?: if (state[0] == 3 && page in 7..10)
                 RectF(0f, 0f, 400f, 240f) to -1 else return false
         down = hit
         stamp = state[1]

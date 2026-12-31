@@ -96,13 +96,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
 
     override fun draw(canvas: Canvas) {
         super.draw(canvas)
-        // Cashew: com o Resumo do próprio jogo na frente (duas telas lado a lado), os controles na tela somem
-        // para não cobrir a tela de baixo do jogo, que fica à direita. Voltam quando o Resumo fecha.
-        if (isInEditMode || !xyOverlay.inGameSummary) {
-            overlayButtons.forEach { it.draw(canvas) }
-            overlayDpads.forEach { it.draw(canvas) }
-            overlayJoysticks.forEach { it.draw(canvas) }
-        }
+        // Cashew: com as telas do jogo lado a lado (bit 8), somem só os controles sobre a tela de baixo do jogo.
+        overlayButtons.forEach { if (!hiddenControl(it.bounds, it.trackId)) it.draw(canvas) }
+        overlayDpads.forEach { if (!hiddenControl(it.bounds, it.trackId)) it.draw(canvas) }
+        overlayJoysticks.forEach { if (!hiddenControl(it.bounds, it.trackId)) it.draw(canvas) }
         if (!isInEditMode && preferences.getBoolean("isTouchEnabled", true)) {
             xyOverlay.draw(canvas)
         } else {
@@ -147,10 +144,6 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             requestUnbufferedDispatch(event)
         }
-
-        // Fora do Resumo do jogo não há dedo dele: um id antigo faria o primeiro toque do próximo Resumo se perder.
-        if (!xyOverlay.inGameSummary) summaryPointer = -1
-        if (xyOverlay.inGameSummary && preferences.getBoolean("isTouchEnabled", true) && gameSummaryTouch(event)) return true
 
         val motionEvent = event.action and MotionEvent.ACTION_MASK
         val isActionDown =
@@ -227,6 +220,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
             var shouldUpdateView = false
             if (!hasActiveDpad && !hasActiveJoystick) {
                 for (button in overlayButtons) {
+                    if (hiddenControl(button.bounds, button.trackId)) continue
                     val stateChanged = button.updateStatus(
                         event,
                         pointerIndex,
@@ -262,6 +256,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
 
             if (!hasActiveButtons && !hasActiveJoystick) {
                 for (dpad in overlayDpads) {
+                    if (hiddenControl(dpad.bounds, dpad.trackId)) continue
                     val stateChanged = dpad.updateStatus(
                         event,
                         pointerIndex,
@@ -301,6 +296,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
 
             if (!hasActiveDpad && !hasActiveButtons) {
                 for (joystick in overlayJoysticks) {
+                    if (hiddenControl(joystick.bounds, joystick.trackId)) continue
                     val stateChanged = joystick.updateStatus(
                         event,
                         pointerIndex,
@@ -365,44 +361,27 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
     }
 
     /**
-     * Cashew: Resumo do próprio jogo na frente. Todo toque vai direto à tela de toque do jogo, sem virar botão.
-     * Só um dedo que já segurava um botão/cruz/analógico antes do Resumo abrir segue o caminho normal (para soltar).
+     * Cashew: no modo das telas do jogo lado a lado (bit 8), a tela de baixo do jogo fica à direita.
+     * Mesmo cálculo do núcleo: 720 x 240 centralizado, escala = min(w/720, h/240); a tela de baixo começa
+     * em x0 + 400*escala. Os controles que caem sobre ela somem e não reagem; o toque ali vai ao jogo.
      */
-    private var summaryPointer = -1
+    private val gameBottom = android.graphics.Rect()
 
-    private fun gameSummaryTouch(event: MotionEvent): Boolean {
-        val index = event.actionIndex
-        val id = event.getPointerId(index)
-        if (id != summaryPointer && (overlayButtons.any { it.trackId == id } || overlayDpads.any { it.trackId == id } ||
-                overlayJoysticks.any { it.trackId == id })) return false
-        fun x(i: Int): Float = event.getX(i) + marginX()
-        fun y(i: Int): Float = event.getY(i) + marginY()
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> if (summaryPointer == -1) {
-                summaryPointer = id
-                NativeLibrary.onTouchEvent(x(index), y(index), true)
-            }
-            MotionEvent.ACTION_MOVE -> {
-                val i = event.findPointerIndex(summaryPointer)
-                if (i >= 0) NativeLibrary.onTouchMoved(x(i), y(i))
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> if (id == summaryPointer) {
-                summaryPointer = -1
-                NativeLibrary.onTouchEvent(0f, 0f, false)
-            }
-            MotionEvent.ACTION_CANCEL -> if (summaryPointer != -1) {
-                summaryPointer = -1
-                NativeLibrary.onTouchEvent(0f, 0f, false)
-            }
-        }
-        return true
+    private fun gameBottomRect(): android.graphics.Rect? {
+        if (isInEditMode || !xyOverlay.inGameSummary || width == 0 || height == 0) return null
+        val scale = minOf(width / 720f, height / 240f)
+        val x0 = (width - 720f * scale) / 2f
+        val y0 = if (height > width) 0f else (height - 240f * scale) / 2f // retrato: no topo, como o núcleo
+        gameBottom.set((x0 + 400f * scale).toInt(), y0.toInt(), (x0 + 720f * scale).toInt(), (y0 + 240f * scale).toInt())
+        return gameBottom
     }
 
-    private fun marginX(): Int = if (!CitraSettings.activeSettings.get(BooleanSetting.EXPAND_TO_CUTOUT_AREA)) 0 else
-        ViewCompat.getRootWindowInsets(this)?.displayCutout?.let { it.safeInsetLeft + it.safeInsetRight } ?: 0
-
-    private fun marginY(): Int = if (!CitraSettings.activeSettings.get(BooleanSetting.EXPAND_TO_CUTOUT_AREA)) 0 else
-        ViewCompat.getRootWindowInsets(this)?.displayCutout?.let { it.safeInsetTop + it.safeInsetBottom } ?: 0
+    /** O controle está escondido agora (sobre a tela de baixo do jogo)? Um dedo que já o segura continua até soltar. */
+    private fun hiddenControl(bounds: android.graphics.Rect, trackId: Int): Boolean {
+        if (trackId != -1) return false
+        val bottom = gameBottomRect() ?: return false
+        return android.graphics.Rect.intersects(bounds, bottom)
+    }
 
     fun onTouchWhileEditing(event: MotionEvent): Boolean {
         val pointerIndex = event.actionIndex

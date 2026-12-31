@@ -51,6 +51,37 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Modo menu: todas as telas do jogo lado a lado, sem espera (Claude + agentes)
+
+- **Pedido do usuário:** "pode ser assim, todas as telas do jogo, mas não pode demorar tanto para abrir". O Resumo do build 46 levava cerca de 3 s por causa dos toques escondidos.
+- **Nova arquitetura, sem sequência escondida:**
+  - X no campo vai ao jogo, que abre o próprio menu do X, e o núcleo liga `menu_mode`: as duas telas reais lado a lado, a de cima à esquerda e a de baixo à direita.
+  - A entrada vai direto ao jogo, sem `exclusive` e sem máscara. Equipe, Resumo, Bolsa, Pokédex, Opções e Salvar são o jogo de verdade, na velocidade dele.
+  - O menu nativo de campo (menu GBA, Equipe e Resumo próprios, kinds 10 a 13) saiu da rota. A batalha nativa continua igual.
+- **Saída do modo:**
+  - B ou X com o DllField carregado e sem Salvar aberto (os submenus descarregam o campo; o Salvar, DllReport, abre por cima dele);
+  - soltar um toque que começou no X de fechar do jogo (x 284..314, y ≥ 212), pelo hook `OnTouch` em hid.cpp;
+  - "✕ Mapa" (kind 20), que só aparece com o menu do X na frente (`state[2]` bit 16) e manda um B curto ao jogo;
+  - batalha ou Reset.
+- **Controles da tela:** somem só os que caem sobre a tela de baixo do jogo; os outros funcionam.
+- **Agentes:**
+  - Juninho fez o núcleo: `menu_mode`, hook de toque, kind 20 e bits 8/16.
+  - Rogério fez o Kotlin: rotas antigas removidas, overlay passivo, "✕ Mapa" e controles parciais.
+  - O android-auditor deu **FAIL** primeiro, com um BLOCKER real: todo módulo fora de uma lista base contava como "tela por cima", e o DllUSMirror, que fica carregado com o campo, travava todas as saídas.
+  - Corrigido com uma lista fechada (só DllReport) e saída garantida, mais o ponto de início do toque e o retrato. Na reauditoria: **PASS**.
+  - A trava de entrada por DllFieldEventPlayer não foi posta: não se sabe quando ele carrega, e se ficasse carregado o X nunca funcionaria.
+- **Verificado:**
+  - teste da máquina de estados com ASan/UBSan (`scratchpad/livetest/t.cpp`): entrada, layout, entrada livre, B em submenu, B no menu do X, X alterna, toque no X de fechar, arrasto, Salvar, DllUSMirror, kind 20, batalha e Reset;
+  - o repro do auditor (`scratchpad/audit_usm/u.cpp`) agora sai;
+  - `xy_test` passou;
+  - `assembleVanillaRelWithDebInfo` terminou com BUILD SUCCESSFUL.
+  - **Não testado no aparelho.**
+- **Pendente no aparelho:**
+  - X em diálogo ou evento;
+  - o jogo fechar o menu sozinho depois de Salvar (nesse caso, use o "✕ Mapa");
+  - Pokédex, Opções, PSS e Holo Caster;
+  - a área do X de fechar.
+
 ### 31/12/2026 • Resumo = a tela do próprio jogo, remontada lado a lado (Claude + agentes)
 
 - **Decisão do usuário:** o recorte ao vivo dentro de uma caixa (build 45) foi reprovado por parecer colado. O usuário escolheu o caminho 2: o Resumo passa a ser a tela do próprio jogo, remontada.
