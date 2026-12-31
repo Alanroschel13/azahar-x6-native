@@ -90,6 +90,7 @@
   - testar no aparelho: 2,5 s até o modelo animado, troca de integrante com a cruz, setas e Poké Bolas, volta do último para o primeiro, e fechar pelo X, ↩ e B, inclusive durante a abertura;
   - levar o teste do vivo para o Catch2 do repo;
   - confirmar o Resumo de ovo.
+- **Publicação:** o [build 44](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-44/Cashew3DS.apk), do commit `b8b9661`, foi aprovado no Build APK. Para voltar atrás, use o build 43.
 
 ### 31/12/2026 • Publicação do resumo widescreen
 
