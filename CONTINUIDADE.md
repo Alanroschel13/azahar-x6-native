@@ -49,6 +49,16 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Formato real dos ícones descoberto; save procurado pelo cabeçalho do Pokémon (Claude)
+
+- **Bytes dos ícones 1 e 650 tirados do log (build 38):** apesar do rodapé CLIM dizer RGBA5551 64x32, os dados são:
+  - uma paleta de 16 cores RGB5551 (a cor 0 é o fundo);
+  - índices de 4 bits em blocos 8x8 na ordem Z, nibble alto primeiro.
+  - O ícone 650 decodifica limpo assim. O ícone 1 (LZ11) sai com blocos 4x2 deslocados; a suspeita é um defeito na descompressão. O build 39 loga o arquivo bruto do ícone 1.
+  - O ícone 650 não parece o Chespin: o índice do GARC pode não ser o número da espécie.
+- **Save:** a varredura inteira não achou. O build 39 compara só os 8 primeiros bytes do Pokémon (não cifrados) e confirma pela Bolsa. O time em RAM usa espaçamento 484.
+- **Publicação:** build 39, commit `ceecf43`.
+
 ### 31/12/2026 • Diagnóstico dos ícones e busca do save na memória inteira (Claude)
 
 - **Log do build 37:**
