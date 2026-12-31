@@ -428,7 +428,8 @@ std::string ReadNativeParty() {
                '\t' + std::to_string(m->exp);
         for (const auto v : m->stats) out += '\t' + std::to_string(v);
         for (const auto v : {m->tid, m->gender, m->met_year, m->met_month, m->met_day, m->met_location, m->met_level,
-                             m->ball, m->form, m->shiny})
+                             m->ball, m->form, m->shiny, m->characteristic, m->markings,
+                             m->pp_ups[0], m->pp_ups[1], m->pp_ups[2], m->pp_ups[3]})
             out += '\t' + std::to_string(v);
         out += '\n';
     }

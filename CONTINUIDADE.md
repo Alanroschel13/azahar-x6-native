@@ -6,7 +6,7 @@
 
 | Entrega | Situação | Evidência e limite |
 |---|---|---|
-| Resumo e menus X/Y | Retratos BCH estáticos e fonte CFNT da própria ROM | Testes locais com recursos de Y. Pendente validar no Android e em X. Ver histórico de 31/12. |
+| Resumo e menus X/Y | Resumo interativo em 16:9, retratos BCH estáticos e fonte CFNT da ROM | Testes locais com recursos de Y. Pendente validar no Android e em X. Ver histórico de 31/12. |
 | Aplicativo Cashew | Experimental, ainda emula o 3DS | O APK usa Azahar, serviços do 3DS, tradução gráfica e Dynarmic quando necessário. |
 | Componentes isolados de X/Y | Testados em ARM64 | [Execução 1](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52821215118) passou em Linux ARM64 e gerou a biblioteca para Android arm64-v8a. Apenas os testes de componentes foram executados. |
 | Port jogável sem emulador | **Pendente** | Ainda não há um aplicativo independente que carregue X/Y. O binário `xy_test` executa testes sintéticos. |
@@ -49,6 +49,16 @@
 - [ ] Validar do início ao fim nas duas edições no POCO X6 Pro. Anexar resultados reproduzíveis por versão antes de expandir o escopo.
 
 ## Histórico de trabalho
+
+### 31/12/2026 • Resumo widescreen de X/Y
+
+- **Base publicada na main**. [4e5436b](https://github.com/Alanroschel13/azahar-x6-native/commit/4e5436b475a9d91516a6fdad2a4935437e7a7b46) introduziu os modelos e a fonte. [Componentes ARM64 8](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52902361819) passou. [APK 42](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52902361757) ainda compilava durante a revisão de layout. A esteira cancela builds anteriores quando chega código novo.
+- **Interface**. `XYOverlay.kt` usa 16:9 no resumo, preservando os controles nas margens de celulares mais largos. Faixas de identificação e atributos na parte superior, painel de encontro à direita. Embaixo ficam o modelo menor, seletores de equipe, golpes e o painel que começa vazio. O código desenha as setas e o X sem depender de glifos. `kalos.txt` traz a numeração das três regiões de Kalos, com fonte indicada no arquivo. Fora dessas listas o rótulo indica o número nacional.
+- **Interação**. Toque na Poké Bola, setas do rodapé ou cima/baixo para mudar de integrante. Toque no golpe ou use esquerda/direita para consultar dados sem executar um ataque. A abre ou recolhe detalhes. B e o retorno fecham o detalhe antes do resumo. X vermelho volta para a equipe. O foco retorna ao integrante escolhido. Em equipe cheia as Bolas ainda são pequenas, testar no aparelho.
+- **Dados**. `pk6.cpp` lê marcações, característica e PP Ups. `cashew_one_screen.cpp` inclui esses campos no registro. `xy_icons.cpp` lê categoria, potência, precisão e PP no GARC a/2/1/2, via JNI. Os nomes e descrições existentes podem continuar em inglês. O texto das características é uma tradução livre. Não foi implementada a animação esquelética.
+- **Verificação**. Testes de src/xy com UBSan passaram, inclusive PP Ups e desempate por EC. Leitor isolado com ASan e UBSan passou com a tabela real de Y, incluindo potência 50 para Tackle. Compilação Kotlin isolada passou. Prévia local do Kotlin compilado em JVM com Canvas simulado e dados de equipe de exemplo, usando modelo e fonte de Y. Verificados painel inicial, golpe selecionado, retorno, troca de integrante e foco. Sem teste de partida no telefone. O port independente permanece separado.
+- **Próxima ação**. Confirmar a esteira e testar em Android com um e seis integrantes, nomes longos, dois tipos, PP Ups, X e Y. Testar controles físicos, toques e retornos rápidos. Nenhum recurso da ROM enviado ao GitHub.
+
 
 ### 31/12/2026 • Modelos e letras de Pokémon Y no resumo de X/Y
 

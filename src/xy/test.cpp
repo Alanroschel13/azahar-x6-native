@@ -60,6 +60,7 @@ int main() {
     // PK6: ida e volta em todas as 24 ordens de bloco, e recusa de dados alterados
     for (std::uint32_t k = 0; k < 24; ++k) {
         PartyMon mon;
+        mon.pp_ups = {1, 3, 2, 0};
         mon.shiny = k % 2;
         mon.species = 650; mon.item = 1; mon.level = 11; mon.hp = 32; mon.max_hp = 33; mon.status = 0;
         mon.moves = {33, 45, 22, 0}; mon.pp = {35, 40, 25, 0}; mon.nickname = "Chespin"; mon.trainer = "Alan"; mon.ability = 65; mon.nature = 3; mon.stats = {21, 22, 16, 13, 15};
@@ -69,6 +70,7 @@ int main() {
         EncodePK6ForTest(mon, ec, box, stats);
         const auto back = DecodePK6(box, stats);
         CHECK(back && back->species == 650 && back->level == 11 && back->hp == 32 && back->max_hp == 33);
+        CHECK(back->pp_ups == mon.pp_ups && back->characteristic == (ec % 6) * 5);
         CHECK(back->shiny == mon.shiny);
         CHECK(back->moves[1] == 45 && back->pp[2] == 25 && back->nickname == "Chespin" && back->trainer == "Alan");
         CHECK(back->ability == 65 && back->nature == 3 && back->stats[0] == 21 && back->stats[4] == 15);

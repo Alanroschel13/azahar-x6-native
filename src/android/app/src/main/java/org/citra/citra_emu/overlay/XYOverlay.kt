@@ -45,7 +45,8 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     private var pocket = 0
     private var listTop = 0
     private var row = -1
-    private var summaryTab = 0
+    private var detailMove = -1
+    private var moveData = IntArray(0)
 
     /** Bolsa, Pokédex e nome lidos do save que o jogo mantém na memória. */
     private class SaveData(
@@ -77,12 +78,14 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         worker.execute {
             val bytes = NativeLibrary.cashewXYFont()
             val face = bytes?.let { XYFont.load(it) }
+            val stats = if (bytes != null) NativeLibrary.cashewXYMoves() else IntArray(0)
             host.post {
                 if (session == token) {
                     fontPending = false
                     fontDone = bytes != null
                     font = face
-                    if (face != null) host.invalidate()
+                    moveData = stats
+                    if (bytes != null) host.invalidate()
                 }
             }
         }
@@ -124,7 +127,8 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         val item: Int = 0, val ability: Int = 0, val nature: Int = -1, val exp: Int = 0,
         val stats: IntArray = IntArray(5), val tid: Int = 0, val gender: Int = 2,
         val metYear: Int = 0, val metMonth: Int = 0, val metDay: Int = 0, val metLocation: Int = 0,
-        val metLevel: Int = 0, val ball: Int = 0, val form: Int = 0, val shiny: Boolean = false
+        val metLevel: Int = 0, val ball: Int = 0, val form: Int = 0, val shiny: Boolean = false,
+        val characteristic: Int = -1, val markings: Int = 0, val ups: IntArray = IntArray(4)
     )
 
     private class MoveInfo(val name: String, val type: Int, val pp: Int)
@@ -189,6 +193,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         fontPending = false
         fontDone = false
         font = null
+        moveData = IntArray(0)
         portraits.evictAll()
         unavailable.clear()
         iconCache.clear()
@@ -207,8 +212,9 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         }
         hits.clear()
         if (state[0] == 0 || host.width == 0 || host.height == 0) return
-        scale = min(host.width / 400f, host.height / 240f)
-        dx = (host.width - 400 * scale) / 2
+        val width = if (nativeParty() && page == 4) WIDE else 400f
+        scale = min(host.width / width, host.height / 240f)
+        dx = (host.width - width * scale) / 2
         dy = if (host.width < host.height) 0f else (host.height - 240 * scale) / 2
         c.save()
         c.translate(dx, dy)
@@ -252,7 +258,8 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             extra.getOrElse(0) { 0 }, extra.getOrElse(1) { 0 }, if (extra.size > 2) extra[2] else -1, extra.getOrElse(3) { 0 },
             IntArray(5) { extra.getOrElse(4 + it) { 0 } }, extra.getOrElse(9) { 0 }, extra.getOrElse(10) { 2 },
             extra.getOrElse(11) { 0 }, extra.getOrElse(12) { 0 }, extra.getOrElse(13) { 0 }, extra.getOrElse(14) { 0 },
-            extra.getOrElse(15) { 0 }, extra.getOrElse(16) { 0 }, extra.getOrElse(17) { 0 }, extra.getOrNull(18) == 1)
+            extra.getOrElse(15) { 0 }, extra.getOrElse(16) { 0 }, extra.getOrElse(17) { 0 }, extra.getOrNull(18) == 1,
+            extra.getOrElse(19) { -1 }, extra.getOrElse(20) { 0 }, IntArray(4) { extra.getOrElse(21 + it) { 0 } })
     }.toList()
 
     private fun speciesName(id: Int): String = tables(host.context).species.getOrNull(id) ?: "#$id"
@@ -583,7 +590,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             NEXT_POCKET -> { pocket = (pocket + 1) % 5; listTop = 0; row = -1 }
             LIST_UP -> { listTop = maxOf(0, listTop - ROWS); row = -1 }
             LIST_DOWN -> { listTop += ROWS; row = -1 }
-            OPEN_SUMMARY -> { page = 4; summaryTab = 0 }
+            OPEN_SUMMARY -> { page = 4; detailMove = -1 }
             CLOSE_SUMMARY -> page = 0
             PARTY_MOVE -> { partyMode = if (partyMode == 1) 0 else 1; firstPick = -1 }
             PARTY_ITEMS -> { partyMode = if (partyMode == 2) 0 else 2; firstPick = -1 }
@@ -592,8 +599,16 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
                 val cur = (selected - 20).coerceIn(0, n - 1)
                 val nxt = (cur + if (code == SUMMARY_NEXT) 1 else n - 1) % n
                 selected = 20 + nxt
+                focus = selected
+                detailMove = -1
             }
-            in TAB_BASE until TAB_BASE + 3 -> summaryTab = code - TAB_BASE
+            in DETAIL_BASE until DETAIL_BASE + 4 -> detailMove = code - DETAIL_BASE
+            in MEMBER_BASE until MEMBER_BASE + 6 -> {
+                selected = 20 + code - MEMBER_BASE
+                focus = selected
+                detailMove = -1
+            }
+            DETAIL_BACK -> if (detailMove >= 0) detailMove = -1 else page = 0
             in ROW_BASE until ROW_BASE + ROWS -> row = code - ROW_BASE
             SAVE_YES -> if (NativeLibrary.cashewXYScript(1, IntArray(0))) { scriptKind = 1; page = 0 }
             OPT_CONFIRM -> if (save.config < 0) page = 0 else {
@@ -872,150 +887,230 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         outlined(c, label, cx, cy, 9f)
     }
 
-    /** Resumo no desenho do usuário: identificação, dados e atributos, natureza/encontro e golpes. */
+    /** O resumo usa uma única superfície de 16:9. Todos os alvos usam as mesmas coordenadas. */
     private fun summaryScreen(c: Canvas) {
-        val m = party.getOrNull(selected - 20) ?: run { page = 0; return }
-        paint.shader = LinearGradient(0f, 0f, 0f, 240f, 0xfff3eee4.toInt(), 0xffe6dfd0.toInt(), Shader.TileMode.CLAMP)
-        paint.style = Paint.Style.FILL
-        c.drawRect(0f, 0f, 400f, 240f, paint)
-        paint.shader = null
-        paint.color = 0x0f000000
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1f
-        var k = -240f
-        while (k < 400f) { c.drawLine(k, 240f, k + 240f, 0f, paint); k += 4f }
-        paint.style = Paint.Style.FILL
+        val slot = selected - 20
+        val m = party.getOrNull(slot) ?: run { page = 0; return }
         val species = speciesName(m.species)
         val info = speciesInfo(m.species)
-        val head = 0xff3a3a3a.toInt()
-        text(c, "IDENTIFICAÇÃO", 8f, 9f, 6.5f, head, Paint.Align.LEFT)
-        text(c, "DADOS E ATRIBUTOS", 133f, 9f, 6.5f, head, Paint.Align.LEFT)
-        text(c, "NATUREZA, ENCONTRO E GOLPES", 272f, 9f, 6.5f, head, Paint.Align.LEFT)
+        val dark = 0xff211c19.toInt()
+        val left = Paint.Align.LEFT
+        val right = Paint.Align.RIGHT
+        val tile = Shader.TileMode.CLAMP
+        fun rect(x: Float, y: Float, end: Float, bottom: Float, tint: Int) {
+            paint.shader = null
+            paint.style = Paint.Style.FILL
+            paint.color = tint
+            c.drawRect(x, y, end, bottom, paint)
+        }
+        fun ribbon(x: Float, y: Float, width: Float, height: Float, tint: Int = 0xff524137.toInt()) {
+            paint.style = Paint.Style.FILL
+            paint.color = -1
+            paint.shader = LinearGradient(x + width * .68f, y, x + width, y, tint, tint and 0xffffff, tile)
+            c.drawRect(x, y, x + width, y + height, paint)
+            paint.shader = null
+        }
+        fun label(s: String, x: Float, y: Float, width: Float, size: Float, color: Int, align: Paint.Align = left) {
+            paint.textSize = size
+            paint.typeface = Typeface.DEFAULT_BOLD
+            val measured = font?.measure(s, size) ?: paint.measureText(s)
+            text(c, s, x, y, if (measured > width) size * width / measured else size, color, align)
+        }
+        fun paper(r: RectF, accent: Int) {
+            rect(r.left + 1, r.top + 1, r.right + 1, r.bottom + 1, 0x44503c31)
+            rect(r.left, r.top, r.right, r.bottom, 0xff70675b.toInt())
+            rect(r.left + .55f, r.top + .5f, r.right - .55f, r.bottom - .55f, 0xfff3f1ed.toInt())
+            rect(r.left + .6f, r.top + .5f, r.right - .6f, r.top + 3.6f, accent)
+        }
+        fun line(y: Float, key: String, value: String, tint: Int = dark) {
+            val keySize = 8f
+            val pos = 251f
+            label(key, pos, y, 81f, keySize, dark)
+            val width = min(81f, font?.measure(key, keySize) ?: paint.measureText(key))
+            label(value, pos + width + 3f, y, 156f - width, keySize, tint)
+        }
 
-        // Coluna 1: identificação e o sprite do próprio jogo.
-        val idCard = RectF(7f, 16f, 126f, 200f)
-        panel(c, idCard)
-        paint.color = 0xff5a4a3e.toInt()
-        c.drawRect(idCard.left + 1f, idCard.top + 4f, idCard.right - 1f, idCard.top + 18f, paint)
-        text(c, m.nickname.ifBlank { species }, idCard.left + 7f, idCard.top + 11f, 9f, -1, Paint.Align.LEFT)
-        when (m.gender) {
-            0 -> text(c, "♂", idCard.right - 9f, idCard.top + 11f, 9f, 0xff6fb0ff.toInt())
-            1 -> text(c, "♀", idCard.right - 9f, idCard.top + 11f, 9f, 0xffff8080.toInt())
+        rect(0f, 0f, WIDE, 240f, 0xffeee6db.toInt())
+        rect(0f, 0f, WIDE, 120f, 0xffe7d9c8.toInt())
+        paint.strokeWidth = .55f
+        paint.color = 0x11000000
+        var x = -240f
+        while (x < WIDE) {
+            c.drawLine(x, 240f, x + 240f, 0f, paint)
+            x += 2.6f
         }
-        paint.color = 0xffd9d0c4.toInt()
-        c.drawRect(idCard.left + 1f, idCard.top + 18f, idCard.right - 1f, idCard.top + 30f, paint)
-        text(c, "Nv.  ${m.level}", idCard.left + 10f, idCard.top + 24f, 8.5f, 0xff3a3a3a.toInt(), Paint.Align.LEFT)
-        val art = RectF(idCard.centerX() - 53f, 53f, idCard.centerX() + 53f, 159f)
-        paint.color = 0x14000000
-        c.drawOval(RectF(art.left + 10f, art.bottom - 14f, art.right - 10f, art.bottom), paint)
-        val model = portrait(m)
-        if (model != null) {
-            c.drawBitmap(model, null, art, portraitPaint)
-        } else {
-            // Keep party art at its native small size if a model is unavailable.
-            iconFor(m)?.let { drawFit(c, it, RectF(43f, 80f, 90f, 118f), 0.85f) }
-            text(c, species, art.centerX(), 132f, 8f, head)
+        ribbon(0f, 2f, WIDE / 2, 3f, 0xffea8142.toInt())
+        ribbon(WIDE / 2, 2f, WIDE / 2, 3f, 0xff609050.toInt())
+        fun idRow(y: Float, key: String, value: String, h: Float = 10f) {
+            ribbon(0f, y, 105f, h - .45f)
+            text(c, key, 3f, y + 4.8f, 7.6f, -1, left)
+            val width = if (h > 11f) 90f else 91f - (font?.measure(key, 7.6f) ?: paint.measureText(key))
+            label(value, 94f, y + h - 5.3f, width, 8f, -1, right)
         }
-        paint.color = 0xff5a4a3e.toInt()
-        c.drawRect(idCard.left + 1f, idCard.bottom - 30f, idCard.right - 1f, idCard.bottom - 18f, paint)
-        text(c, "Item:", idCard.left + 7f, idCard.bottom - 24f, 7f, -1, Paint.Align.LEFT)
-        text(c, if (m.item == 0) "Nenhum" else itemName(m.item), idCard.left + 7f, idCard.bottom - 9f, 8f, 0xff2a2a2a.toInt(), Paint.Align.LEFT)
-
-        // Coluna 2: dados, HP e atributos, habilidade.
-        val core = RectF(131f, 16f, 266f, 102f)
-        panel(c, core)
-        fun row(y: Float, k1: String, v1: String, shade: Boolean) {
-            if (shade) { paint.color = 0xffe9e4da.toInt(); c.drawRect(core.left + 3f, y - 6f, core.right - 3f, y + 6f, paint) }
-            text(c, k1, core.left + 7f, y, 7f, 0xff333333.toInt(), Paint.Align.LEFT)
-            text(c, v1, core.right - 7f, y, 7f, 0xff333333.toInt(), Paint.Align.RIGHT)
-        }
-        row(24f, "No. Pokédex", "%03d".format(m.species), true)
-        text(c, "Tipo", core.left + 7f, 36f, 7f, 0xff333333.toInt(), Paint.Align.LEFT)
-        var tx = core.left + 36f
-        for (t in info.types) if (t > 0) { typeBadge(c, tx, 36f, t); tx += 38f }
-        row(48f, "Treinador", m.trainer.ifBlank { "—" }, true)
-        row(60f, "ID", "%05d".format(m.tid), false)
-        row(74f, "Experiência", "${m.exp}", true)
+        if (info.number > 0) {
+            idRow(13f, "Nº Pokédex", "%03d".format(info.number))
+            val regionColor = when (info.region) {
+                13 -> 0xff89cff5.toInt()
+                14 -> 0xffef9a72.toInt()
+                else -> 0xffe8e9eb.toInt()
+            }
+            paint.color = dark
+            c.drawCircle(67f, 17.6f, 4.5f, paint)
+            text(c, "◆", 67f, 17.6f, 6f, regionColor)
+        } else idRow(13f, "Nº nacional", "%03d".format(m.species))
+        idRow(23f, "Nome", species)
+        idRow(33f, "Tipo", "")
+        val types = info.types.filter { it > 0 }
+        types.forEachIndexed { i, type -> typeBadge(c, if (types.size == 1) 43f else 24f + 35f * i, 37.8f, type) }
+        idRow(43f, "Treinador", m.trainer)
+        idRow(53f, "ID", "%05d".format(m.tid))
+        idRow(63f, "Experiência", m.exp.toString(), 20f)
         val next = expFor(info.growth, m.level + 1)
         val cur = expFor(info.growth, m.level)
-        row(86f, "Para o próximo nível", if (m.level >= 100 || next == 0) "—" else "${maxOf(0, next - m.exp)}", false)
-        val frac = if (next > cur) ((m.exp - cur).toFloat() / (next - cur)).coerceIn(0f, 1f) else 1f
-        paint.color = 0xff3a3a3a.toInt()
-        c.drawRoundRect(RectF(core.left + 40f, 93f, core.right - 8f, 98f), 2.5f, 2.5f, paint)
-        paint.color = 0xff3c9ae0.toInt()
-        c.drawRoundRect(RectF(core.left + 41f, 94f, core.left + 41f + (core.width() - 50f) * frac, 97f), 2f, 2f, paint)
+        idRow(83f, "Próximo nível", if (m.level >= 100 || next == 0) "—" else maxOf(0, next - m.exp).toString(), 21f)
+        val fraction = if (next > cur) ((m.exp - cur).toFloat() / (next - cur)).coerceIn(0f, 1f) else 1f
+        rect(32f, 105f, 93f, 109f, dark)
+        text(c, "EXP", 33f, 107f, 4.1f, -1, left)
+        rect(43f, 106f, 92f, 108f, 0xffc6bfb8.toInt())
+        rect(43f, 106f, 43f + fraction * 49, 108f, 0xff349aea.toInt())
 
-        val stats = RectF(131f, 106f, 266f, 176f)
-        panel(c, stats)
-        text(c, "HP", stats.left + 7f, 114f, 8f, 0xff333333.toInt(), Paint.Align.LEFT)
-        text(c, "${m.hp} / ${m.maxHp}", stats.right - 7f, 114f, 8f, 0xff333333.toInt(), Paint.Align.RIGHT)
-        hpBar(c, stats.left + 8f, 123f, stats.width() - 16f, m.hp, m.maxHp)
-        val up = if (m.nature in 0..24) m.nature / 5 else -1
-        val dn = if (m.nature in 0..24) m.nature % 5 else -1
-        val labels = arrayOf("Ataque", "Defesa", "Veloc.", "At. Esp.", "Def. Esp.")
-        val colors = intArrayOf(0xffc9b26a.toInt(), 0xffe0a050.toInt(), 0xffe07aa8.toInt(), 0xff5ab0e0.toInt(), 0xff6a8ad0.toInt())
-        val place = arrayOf(0 to 0, 1 to 0, 0 to 2, 0 to 1, 1 to 1) // (coluna, linha) na ordem do PK6
-        for (s in 0..4) {
-            val (col, line) = place[s]
-            val x = stats.left + 6f + col * 66f
-            val y = 136f + line * 13f
-            plate(c, RectF(x, y - 5f, x + 36f, y + 5f), 3f, colors[s], colors[s], colors[s])
-            text(c, labels[s], x + 18f, y, 6f, -1)
-            val mark = if (up != dn && s == up) "▲" else if (up != dn && s == dn) "▼" else ""
-            text(c, "${m.stats[s]}$mark", x + 60f, y, 7.5f,
-                if (mark == "▲") 0xffd04030.toInt() else if (mark == "▼") 0xff3060c8.toInt() else 0xff333333.toInt(), Paint.Align.RIGHT)
+        fun stat(y: Float, key: String, value: String, tint: Int, valueColor: Int = -1) {
+            ribbon(111f, y, 111f, 9.7f)
+            rect(111f, y, 113.6f, y + 9.7f, tint)
+            text(c, key, 120f, y + 4.8f, 8f, -1, left)
+            text(c, value, 198f, y + 4.8f, 8.6f, valueColor, right)
         }
-        val ab = RectF(131f, 180f, 266f, 211f)
-        panel(c, ab)
-        paint.color = 0xffd9d0c4.toInt()
-        c.drawRect(ab.left + 1f, ab.top + 1f, ab.left + 44f, ab.top + 11f, paint)
-        text(c, "Habilidade", ab.left + 5f, ab.top + 6f, 6f, 0xff333333.toInt(), Paint.Align.LEFT)
-        text(c, abilityName(m.ability), ab.left + 50f, ab.top + 6f, 7.5f, 0xff222222.toInt(), Paint.Align.LEFT)
-        wrap(c, abilityInfo(m.ability), ab.left + 5f, ab.top + 17f, ab.width() - 10f, 5.6f, 2)
+        stat(12f, "HP", "${m.hp}  /  ${m.maxHp}", 0xff6bdf87.toInt())
+        hpBar(c, 155f, 24.5f, 49f, m.hp, m.maxHp)
+        val keys = arrayOf("Ataque", "Defesa", "Velocidade", "At. Esp.", "Def. Esp.")
+        val colors = intArrayOf(0xfff6db70.toInt(), 0xffff9454.toInt(), 0xffed91bf.toInt(), 0xff78cbef.toInt(), 0xff91a6e2.toInt())
+        val up = m.nature / 5
+        val downStat = m.nature % 5
+        intArrayOf(0, 1, 3, 4, 2).forEachIndexed { i, s ->
+            val tint = when {
+                m.nature !in 0..24 || up == downStat -> -1
+                s == up -> 0xffffb3ae.toInt()
+                s == downStat -> 0xffaccaff.toInt()
+                else -> -1
+            }
+            stat(30f + 10f * i, keys[s], m.stats[s].toString(), colors[s], tint)
+        }
+        ribbon(101f, 84f, 129f, 10f)
+        ribbon(101f, 94f, 129f, 23f, 0xff816e60.toInt())
+        label(abilityName(m.ability), 104f, 89f, 109f, 8f, -1)
+        wrap(c, abilityInfo(m.ability), 104f, 99.5f, 119f, 6.8f, 2, -1)
 
-        // Coluna 3: natureza e encontro, golpes.
-        val met = RectF(271f, 16f, 393f, 78f)
-        panel(c, met)
-        paint.color = 0xff5a9a4a.toInt()
-        c.drawRect(met.left + 1f, met.top + 1f, met.right - 1f, met.top + 4f, paint)
-        fun metRow(y: Float, k1: String, v1: String, color: Int = 0xff333333.toInt()) {
-            text(c, k1, met.left + 6f, y, 6.8f, 0xff333333.toInt(), Paint.Align.LEFT)
-            paint.textSize = 6.8f
-            text(c, v1, met.left + 8f + (font?.measure(k1, 6.8f) ?: paint.measureText(k1)), y, 6.8f, color, Paint.Align.LEFT)
-        }
-        metRow(14f + met.top, "Natureza: ", NATURES.getOrElse(m.nature) { "—" }, 0xff2f80e0.toInt())
-        metRow(26f + met.top, "Encontrado em: ", if (m.metYear > 0) "%02d/%02d/%d".format(m.metDay, m.metMonth, m.metYear) else "—")
-        metRow(38f + met.top, "Onde: ", locationName(m.metLocation), 0xff2f80e0.toInt())
-        metRow(50f + met.top, "Nível ao encontrar: ", if (m.metLevel > 0) "${m.metLevel}" else "—")
-        for (j in 0..3) {
-            val id = m.moves[j]
-            val r = RectF(271f, 82f + j * 32.5f, 393f, 111f + j * 32.5f)
-            movePill(c, r, id, m.pp[j], if (id == 0) 0 else move(id)?.pp ?: m.pp[j])
-        }
+        paper(RectF(244f, 7f, 418f, 109f), 0xff608447.toInt())
+        for (i in 0..8) rect(250f, 25f + i * 9.8f, 412f, 25.35f + i * 9.8f, 0x447e776b)
+        val link = 0xff226caa.toInt()
+        line(20f, "Natureza:", NATURES.getOrElse(m.nature) { "—" }, link)
+        line(29.8f, "Encontrado em:", if (m.metYear > 0) "%02d/%02d/%d".format(m.metDay, m.metMonth, m.metYear) else "—")
+        line(39.6f, "Local:", locationName(m.metLocation), link)
+        line(49.4f, "Nível ao encontrar:", if (m.metLevel > 0) m.metLevel.toString() else "—")
+        line(59.2f, "Característica:", TRAITS.getOrElse(m.characteristic) { "—" })
 
-        // Barra de baixo.
-        paint.shader = LinearGradient(0f, 214f, 0f, 240f, 0xfffafafa.toInt(), 0xffdcdcdc.toInt(), Shader.TileMode.CLAMP)
-        c.drawRect(0f, 214f, 400f, 240f, paint)
-        paint.shader = null
-        roundButton(c, 18f, 227.5f, 0xffb0b0b0.toInt(), "◀", SUMMARY_PREV)
-        roundButton(c, 44f, 227.5f, 0xff6a6a6a.toInt(), "▶", SUMMARY_NEXT)
-        roundButton(c, 344f, 227.5f, 0xffd8302a.toInt(), "✕", CLOSE_SUMMARY)
-        roundButton(c, 378f, 227.5f, 0xff2f74d0.toInt(), "↩", CLOSE_SUMMARY)
+        ribbon(0f, 120f, 95f, 10f)
+        ribbon(0f, 130f, 95f, 10f, 0xff877064.toInt())
+        label(m.nickname.ifBlank { species }, 6f, 125f, 65f, 8.5f, -1)
+        if (m.gender in 0..1) text(c, if (m.gender == 0) "♂" else "♀", 78f, 125f, 9f,
+            if (m.gender == 0) 0xff71beff.toInt() else 0xffff99b2.toInt())
+        text(c, "Nv.    ${m.level}", 12f, 135f, 8f, -1, left)
+        if (m.shiny) text(c, "★", 76f, 135f, 7f, 0xffffd13a.toInt())
+        // A coluna de Poké Bolas também seleciona diretamente o integrante.
+        party.take(6).forEachIndexed { i, mon ->
+            val step = 70f / party.size.coerceAtLeast(1)
+            val cy = if (party.size < 5) 140f + step * (i + .5f) else 146f + i * 11.6f
+            val cx = if (i == slot) 18f else 7f
+            hits.add(RectF(0f, 140f + step * i, 30f, 140f + step * (i + 1)) to (MEMBER_BASE + i))
+            paint.color = dark
+            c.drawOval(RectF(cx - 5.7f, cy - 4.7f, cx + 5.7f, cy + 4.7f), paint)
+            paint.color = if (mon.hp == 0) 0xff958a83.toInt() else 0xffed7047.toInt()
+            c.drawArc(RectF(cx - 5f, cy - 4f, cx + 5f, cy + 4f), 180f, 180f, true, paint)
+            paint.color = -1
+            c.drawArc(RectF(cx - 5f, cy - 3.4f, cx + 5f, cy + 4.5f), 0f, 180f, true, paint)
+            paint.color = dark
+            c.drawCircle(cx, cy, 1.85f, paint)
+            paint.color = -1
+            c.drawCircle(cx, cy, 1.1f, paint)
+        }
+        paint.color = 0x16705a47
+        c.drawCircle(56f, 177f, 28f, paint)
+        paint.color = 0x38544230
+        c.drawOval(RectF(29f, 194f, 77f, 200f), paint)
+        val art = RectF(30f, 146f, 84f, 200f)
+        portrait(m)?.let { c.drawBitmap(it, null, art, portraitPaint) }
+            ?: iconFor(m)?.let { drawFit(c, it, art, .85f) }
+        "●▲■♥★◆".forEachIndexed { i, symbol ->
+            text(c, symbol.toString(), 43f + 7f * i, 206f, 5.3f, if (m.markings and (1 shl i) == 0) 0xff96877c.toInt() else dark)
+        }
+        ribbon(0f, 211f, 98f, 10f)
+        label(if (m.item == 0) "Nenhum" else itemName(m.item), 3f, 216f, 85f, 7.6f, -1)
+
+        for (i in 0..3) {
+            val id = m.moves[i]
+            val y = 123f + i * 24.7f
+            val r = RectF(99f, y, 224f, y + 22f)
+            if (id != 0) hits.add(RectF(r.left, y - 1f, r.right, y + 23f) to (DETAIL_BASE + i))
+            val base = basePP(id)
+            movePill(c, r, id, m.pp[i], base + base * m.ups[i] / 5, i)
+        }
+        paper(RectF(252f, 121f, 410f, 224f), 0xffbf3450.toInt())
+        val id = m.moves.getOrNull(detailMove) ?: 0
+        if (id > 0) {
+            val data = moveData
+            val infoMove = move(id)
+            label(infoMove?.name ?: "—", 260f, 135f, 95f, 9.5f, dark)
+            if (infoMove != null) typeBadge(c, 368f, 135f, infoMove.type)
+            val known = data.getOrNull(id * 4 + 3)?.let { it > 0 } == true
+            fun detail(y: Float, key: String, value: String) {
+                rect(259f, y + 6f, 403f, y + 6.5f, 0x337b6756)
+                text(c, key, 260f, y, 8f, dark, left)
+                text(c, value, 401f, y, 8f, dark, right)
+            }
+            if (known) {
+                detail(154f, "Categoria", arrayOf("Status", "Físico", "Especial").getOrElse(data[id * 4]) { "—" })
+                detail(171f, "Potência", data[id * 4 + 1].takeIf { it > 1 }?.toString() ?: "—")
+                detail(188f, "Precisão", data[id * 4 + 2].takeIf { it > 0 }?.let { "$it%" } ?: "—")
+            }
+            val base = basePP(id)
+            detail(205f, "PP", "${m.pp[detailMove]} / ${base + base * m.ups[detailMove] / 5}")
+        }
+        rect(0f, 224f, WIDE, 240f, 0xfff7f6f4.toInt())
+        ribbon(0f, 237f, WIDE, 3f, 0x1f786a65)
+        fun nav(cx: Float, color: Int, glyph: String, action: Int) {
+            hits.add(RectF(cx - 13.5f, 221f, cx + 13.5f, 240f) to action)
+            paint.color = dark
+            c.drawOval(RectF(cx - 10f, 225f, cx + 10f, 239f), paint)
+            paint.color = color
+            c.drawOval(RectF(cx - 9f, 226f, cx + 9f, 238f), paint)
+            paint.color = -1
+            paint.strokeWidth = 1.4f
+            paint.strokeCap = Paint.Cap.ROUND
+            when (glyph) {
+                "✕" -> {
+                    c.drawLine(cx - 3f, 229f, cx + 3f, 235f, paint)
+                    c.drawLine(cx - 3f, 235f, cx + 3f, 229f, paint)
+                }
+                "↩" -> {
+                    c.drawLine(cx - 4f, 235f, cx - 4f, 231f, paint)
+                    c.drawLine(cx - 4f, 231f, cx + 4f, 231f, paint)
+                    c.drawLine(cx + 1f, 228.5f, cx + 4f, 231f, paint)
+                    c.drawLine(cx + 1f, 233.5f, cx + 4f, 231f, paint)
+                }
+                else -> {
+                    val sign = if (glyph == "◀") -1f else 1f
+                    c.drawLine(cx - 2f * sign, 229f, cx + 2f * sign, 232f, paint)
+                    c.drawLine(cx - 2f * sign, 235f, cx + 2f * sign, 232f, paint)
+                }
+            }
+        }
+        nav(14f, 0xffad4437.toInt(), "◀", SUMMARY_PREV)
+        nav(41f, 0xff575454.toInt(), "▶", SUMMARY_NEXT)
+        nav(385f, 0xffb73634.toInt(), "✕", CLOSE_SUMMARY)
+        nav(412f, 0xff37689f.toInt(), "↩", DETAIL_BACK)
     }
 
-    private fun panel(c: Canvas, r: RectF) {
-        paint.shader = null
-        paint.style = Paint.Style.FILL
-        paint.color = 0x22000000
-        c.drawRoundRect(RectF(r.left + 1f, r.top + 1.5f, r.right + 1f, r.bottom + 1.5f), 5f, 5f, paint)
-        paint.color = 0xfffdfcf9.toInt()
-        c.drawRoundRect(r, 5f, 5f, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = .8f
-        paint.color = 0xffcfc6b8.toInt()
-        c.drawRoundRect(r, 5f, 5f, paint)
-        paint.style = Paint.Style.FILL
-    }
+    private fun basePP(id: Int) = moveData.getOrNull(id * 4 + 3)?.takeIf { it > 0 } ?: move(id)?.pp ?: 0
 
     private fun typeBadge(c: Canvas, x: Float, cy: Float, type: Int) {
         val color = TYPE_COLORS.getOrElse(type - 1) { NEUTRAL }
@@ -1030,12 +1125,14 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     }
 
     /** Golpe em pílula laranja, como no desenho: nome, tipo e PP. */
-    private fun movePill(c: Canvas, r: RectF, id: Int, pp: Int, max: Int) {
+    private fun movePill(c: Canvas, r: RectF, id: Int, pp: Int, max: Int, slot: Int) {
         val info = if (id > 0) move(id) else null
         paint.shader = null
         paint.style = Paint.Style.FILL
-        paint.color = 0xffe08a2a.toInt()
+        paint.color = 0xff685748.toInt()
         c.drawRoundRect(r, r.height() / 2, r.height() / 2, paint)
+        paint.color = if (slot == detailMove) 0xffd64347.toInt() else 0xffe3932b.toInt()
+        c.drawRoundRect(RectF(r.left + .7f, r.top + .7f, r.right - .7f, r.bottom - .7f), r.height() / 2, r.height() / 2, paint)
         val inner = RectF(r.left + 2f, r.top + 2f, r.right - 2f, r.bottom - 2f)
         paint.shader = LinearGradient(0f, inner.top, 0f, inner.bottom, -1, 0xffe9e4dc.toInt(), Shader.TileMode.CLAMP)
         c.drawRoundRect(inner, inner.height() / 2, inner.height() / 2, paint)
@@ -1044,11 +1141,19 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             text(c, "—", r.centerX(), r.centerY(), 8f, 0xff888888.toInt())
             return
         }
-        text(c, info.name, r.left + 12f, r.top + 9f, 8.2f, 0xff222222.toInt(), Paint.Align.LEFT)
-        typeBadge(c, r.left + 8f, r.top + 20f, info.type)
-        text(c, "PP", r.left + 50f, r.top + 20f, 7f, 0xff333333.toInt(), Paint.Align.LEFT)
-        text(c, "$pp / $max", r.right - 12f, r.top + 20f, 7.5f,
+        text(c, info.name, r.left + 13f, r.top + 6.3f, 8.3f, 0xff222222.toInt(), Paint.Align.LEFT)
+        typeBadge(c, r.left + 9f, r.top + 15.5f, info.type)
+        text(c, "PP", r.left + 49f, r.top + 15.5f, 7f, 0xff333333.toInt(), Paint.Align.LEFT)
+        text(c, "$pp / $max", r.right - 21f, r.top + 15.5f, 7.5f,
             if (pp == 0) 0xffd04030.toInt() else 0xff222222.toInt(), Paint.Align.RIGHT)
+        for (i in 0..3) {
+            val x = r.right - 18f + i % 2 * 4.5f
+            val y = r.top + 11f + i / 2 * 4.5f
+            paint.color = 0xff574b43.toInt()
+            c.drawRect(x, y, x + 3.9f, y + 3.9f, paint)
+            paint.color = if (slot == i) 0xffffaf38.toInt() else 0xffe3dbd1.toInt()
+            c.drawRect(x + .6f, y + .6f, x + 3.3f, y + 3.3f, paint)
+        }
     }
 
     private fun currentOptions(): IntArray {
@@ -1302,8 +1407,16 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
 
     /** No resumo, cima e baixo trocam de Pokémon; nas outras telas a cruz anda até o botão mais próximo. */
     private fun move(dirX: Float, dirY: Float): Boolean {
-        if (state[0] == 5 && page == 4 && dirX == 0f) {
-            local(if (dirY > 0) SUMMARY_NEXT else SUMMARY_PREV)
+        if (state[0] == 5 && page == 4) {
+            if (dirX == 0f) local(if (dirY > 0) SUMMARY_NEXT else SUMMARY_PREV)
+            else {
+                val slots = party.getOrNull(selected - 20)?.moves ?: return true
+                val start = if (detailMove < 0 && dirX < 0) 0 else detailMove
+                for (n in 1..4) {
+                    val slot = (start + n * dirX.toInt() + 4) % 4
+                    if (slots[slot] > 0) { detailMove = slot; break }
+                }
+            }
             return true
         }
         val all = targets()
@@ -1331,6 +1444,11 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     }
 
     private fun activate(): Boolean {
+        if (nativeParty() && page == 4) {
+            if (detailMove < 0) return move(1f, 0f)
+            detailMove = -1
+            return true
+        }
         val all = targets()
         val cur = all.firstOrNull { it.second == focus } ?: run {
             if (all.isEmpty()) return state[0] in 2..5
@@ -1346,7 +1464,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     private fun back(): Boolean = when {
         state[0] == 2 && page == 0 -> false
         state[0] == 2 -> { local(CLOSE_PAGE); true }
-        state[0] == 5 && page == 4 -> { local(CLOSE_SUMMARY); true }
+        state[0] == 5 && page == 4 -> { local(DETAIL_BACK); true }
         state[0] == 5 -> { NativeLibrary.cashewXYAction(13, state[1]); true }
         state[0] == 4 -> { NativeLibrary.cashewXYAction(13, state[1]); true }
         state[0] == 3 && page != 0 -> { local(CLOSE_PAGE); true }
@@ -1355,6 +1473,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
 
     /** Cantos vermelhos no botão escolhido pela cruz. */
     private fun drawFocus(c: Canvas) {
+        if (nativeParty() && page == 4) return
         if (!focusVisible) return
         val t = targets().firstOrNull { it.second == focus } ?: return
         if (t.first.width() > 300f || t.second in 100..106) return // no menu, a seta vermelha já mostra o item
@@ -1388,10 +1507,12 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             return
         }
         selected = 20 + slot
+        focus = selected
+        detailMove = -1
         page = 4
     }
 
-    private class SpeciesInfo(val types: IntArray, val growth: Int)
+    private class SpeciesInfo(val types: IntArray, val growth: Int, var region: Int = 0, var number: Int = 0)
     private fun speciesInfo(id: Int) = tables(host.context).speciesInfo.getOrNull(id) ?: SpeciesInfo(IntArray(2), 0)
     private fun expFor(growth: Int, level: Int): Int =
         tables(host.context).experience.getOrNull(growth)?.getOrNull(level - 1) ?: 0
@@ -1400,7 +1521,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
 
 
     /** Texto quebrado em linhas dentro de uma largura. */
-    private fun wrap(c: Canvas, value: String, x: Float, y: Float, width: Float, size: Float, maxLines: Int) {
+    private fun wrap(c: Canvas, value: String, x: Float, y: Float, width: Float, size: Float, maxLines: Int, tint: Int = 0xff1c2433.toInt()) {
         paint.textSize = size
         paint.typeface = Typeface.DEFAULT_BOLD
         var line = ""
@@ -1408,12 +1529,12 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         for (word in value.split(' ')) {
             val trial = if (line.isEmpty()) word else "$line $word"
             if ((font?.measure(trial, size) ?: paint.measureText(trial)) > width && line.isNotEmpty()) {
-                text(c, line, x, y + n * (size + 3f), size, 0xff1c2433.toInt(), Paint.Align.LEFT)
+                text(c, line, x, y + n * (size + 3f), size, tint, Paint.Align.LEFT)
                 if (++n >= maxLines) return
                 line = word
             } else line = trial
         }
-        if (line.isNotEmpty()) text(c, line, x, y + n * (size + 3f), size, 0xff1c2433.toInt(), Paint.Align.LEFT)
+        if (line.isNotEmpty()) text(c, line, x, y + n * (size + 3f), size, tint, Paint.Align.LEFT)
     }
 
     private fun itemName(id: Int) = tables(host.context).items.getOrNull(id)?.first ?: "Item $id"
@@ -1539,7 +1660,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         // Prefere o botão por cima do painel; a Equipe nativa cobre a tela toda e não deixa toque vazar para o jogo.
         // Um toque num botão do controle (cruz, A, B...) só fica com a tela própria se cair num botão dela.
         val action = hits.lastOrNull { it.first.contains(x, y) && it.second >= 0 }
-        if (action == null && overControl(e.getX(index).toInt(), e.getY(index).toInt())) return false
+        if (action == null && !(nativeParty() && page == 4 && x in 0f..WIDE && y in 0f..240f) && overControl(e.getX(index).toInt(), e.getY(index).toInt())) return false
         val hit = action
             ?: hits.firstOrNull { it.first.contains(x, y) }
             ?: if (nativeParty() || (state[0] == 2 && (page != 0 || state[2] and 4 != 0)) || (state[0] == 3 && page in 7..10))
@@ -1602,7 +1723,18 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         private const val LIST_DOWN = 204
         private const val OPEN_SUMMARY = 205
         private const val CLOSE_SUMMARY = 206
-        private const val TAB_BASE = 210
+        private const val WIDE = 240f * 16f / 9f
+        private const val DETAIL_BASE = 300
+        private const val MEMBER_BASE = 310
+        private const val DETAIL_BACK = 320
+        private val TRAITS = arrayOf(
+            "Adora comer", "Cochila muito", "Dorme bastante", "Espalha coisas", "Gosta de relaxar",
+            "Orgulhoso da força", "Gosta de lutar", "Temperamental", "Gosta de competir", "Genioso",
+            "Corpo resistente", "Resiste a golpes", "Persistente", "Boa resistência", "Perseverante",
+            "Gosta de correr", "Ouve bem", "Impetuoso", "Um pouco brincalhão", "Foge rápido",
+            "Muito curioso", "Travesso", "Muito astuto", "Distraído", "Muito exigente",
+            "Determinado", "Um pouco vaidoso", "Muito teimoso", "Odeia perder", "Um pouco obstinado"
+        )
         private const val ROW_BASE = 220
         private const val SUMMARY_NEXT = 290
 
@@ -1654,6 +1786,12 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
                 species[id] = f.getOrNull(1)
                 speciesInfo[id] = SpeciesInfo(intArrayOf(f.getOrNull(2)?.toIntOrNull() ?: 0, f.getOrNull(3)?.toIntOrNull() ?: 0),
                     f.getOrNull(4)?.toIntOrNull() ?: 0)
+            }
+            read("xy/kalos.txt") { f, id ->
+                speciesInfo.getOrNull(id)?.let {
+                    it.region = f.getOrNull(1)?.toIntOrNull() ?: 0
+                    it.number = f.getOrNull(2)?.toIntOrNull() ?: 0
+                }
             }
             val experience = ArrayList<IntArray?>()
             read("xy/experience.txt") { f, id ->

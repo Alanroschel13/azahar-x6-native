@@ -15,6 +15,7 @@ void Reset();                  // outro jogo: esquece tudo
 std::vector<int> Icon(unsigned key);
 std::vector<int> Model(unsigned key);
 std::vector<std::uint8_t> Font();
+std::vector<int> Moves();
 // Para achar a tabela espécie -> ícone na memória do jogo (thread da emulação).
 std::uint32_t IconCount();
 bool HasTable();

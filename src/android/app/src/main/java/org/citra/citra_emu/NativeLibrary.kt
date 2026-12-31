@@ -234,6 +234,7 @@ object NativeLibrary {
     external fun cashewXYScript(kind: Int, args: IntArray): Boolean
     external fun cashewXYCapture(out: IntArray): Boolean
     external fun cashewXYIcon(species: Int): IntArray?
+    external fun cashewXYMoves(): IntArray
     external fun cashewXYFont(): ByteArray?
     external fun cashewXYModel(key: Int): IntArray?
     external fun cashewCompileProgress(): Float

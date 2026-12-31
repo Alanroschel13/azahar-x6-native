@@ -78,6 +78,18 @@ std::optional<PartyMon> DecodePK6(std::span<const std::uint8_t, kBoxSize> box,
     m.nature = plain[0x1C];
     m.tid = U16(plain.data() + 0x0C);
     m.shiny = (m.tid ^ U16(plain.data() + 0x0E) ^ U16(plain.data() + 0x18) ^ U16(plain.data() + 0x1A)) < 16;
+    m.markings = plain[0x2A] & 63;
+    // A maior IV determina a característica. Em empate, começar pelo índice EC % 6.
+    const auto ivs = U32(plain.data() + 0x74);
+    unsigned best = 0;
+    for (unsigned n = 0; n < 6; ++n) {
+        const unsigned stat = (ec % 6 + n) % 6;
+        const unsigned value = (ivs >> (stat * 5)) & 31;
+        if (n == 0 || value > best) {
+            best = value;
+            m.characteristic = 5 * stat + value % 5;
+        }
+    }
     m.gender = (plain[0x1D] >> 1) & 3; // 0 macho, 1 fêmea, 2 sem gênero
     m.form = plain[0x1D] >> 3;
     m.met_year = plain[0xD4] ? 2000u + plain[0xD4] : 0u;
@@ -88,6 +100,7 @@ std::optional<PartyMon> DecodePK6(std::span<const std::uint8_t, kBoxSize> box,
     m.met_level = plain[0xDD] & 0x7F;
     m.item = U16(plain.data() + 0x0A);
     for (unsigned i = 0; i < 4; ++i) {
+        m.pp_ups[i] = std::min<unsigned>(3, plain[0x66 + i]);
         m.moves[i] = U16(plain.data() + 0x5A + 2 * i);
         m.pp[i] = plain[0x62 + i];
     }
@@ -128,6 +141,7 @@ void EncodePK6ForTest(const PartyMon& mon, std::uint32_t ec, std::array<std::uin
     plain[0x1C] = static_cast<std::uint8_t>(mon.nature);
     for (unsigned i = 0; i < 4; ++i) {
         Put16(plain.data() + 0x5A + 2 * i, mon.moves[i]);
+        plain[0x66 + i] = static_cast<std::uint8_t>(mon.pp_ups[i]);
         plain[0x62 + i] = static_cast<std::uint8_t>(mon.pp[i]);
     }
     for (std::size_t i = 0; i < mon.nickname.size() && i < 12; ++i) Put16(plain.data() + 0x40 + 2 * i, static_cast<std::uint8_t>(mon.nickname[i]));

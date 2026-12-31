@@ -2,6 +2,7 @@
 #include "core/xy_icons.h"
 #include "core/xy_portrait.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -401,6 +402,7 @@ struct Resources {
     std::shared_ptr<FileSys::RomFSReader> reader;
     RomFile models{};
     std::vector<u8> index, directory, font;
+    std::vector<int> moves;
     std::mutex io;
 
     std::vector<u8> read(const RomFile& file, u64 offset, u64 size) {
@@ -430,7 +432,15 @@ struct Resources {
 
     void load(const std::vector<RomFile>& files) {
         for (const auto& file : files) {
-            if (file.path == "a/1/8/5") {
+            if (file.path == "a/2/1/2") {
+                auto garc = read(file, 0, file.size);
+                moves.resize(618 * 4);
+                for (unsigned id = 1; id < 618; ++id) {
+                    auto entry = Cashew::XY::File(garc, id);
+                    if (entry && entry->size() == 36)
+                        std::copy_n(entry->begin() + 2, 4, moves.begin() + id * 4);
+                }
+            } else if (file.path == "a/1/8/5") {
                 auto garc = read(file, 0, file.size);
                 font = Entry(garc, 0);
             } else if (file.path == "a/0/0/7") {
@@ -540,6 +550,11 @@ void Reset() {
     std::scoped_lock lock(mutex);
     resources.reset();
     icons.clear();
+}
+
+std::vector<int> Moves() {
+    std::scoped_lock lock(mutex);
+    return resources ? resources->moves : std::vector<int>{};
 }
 
 std::vector<u8> Font() {

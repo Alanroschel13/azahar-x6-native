@@ -1478,6 +1478,15 @@ jintArray Java_org_citra_citra_1emu_NativeLibrary_cashewXYModel(JNIEnv* env, job
     return out;
 }
 
+jintArray Java_org_citra_citra_1emu_NativeLibrary_cashewXYMoves(JNIEnv* env, jobject) {
+    const auto moves = Core::XYIcons::Moves();
+    const auto length = static_cast<jsize>(moves.size());
+    auto out = env->NewIntArray(length);
+    if (out && length)
+        env->SetIntArrayRegion(out, 0, length, moves.data());
+    return out;
+}
+
 jbyteArray Java_org_citra_citra_1emu_NativeLibrary_cashewXYFont(JNIEnv* env, jobject) {
     const auto data = Core::XYIcons::Font();
     if (data.empty())
