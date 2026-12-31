@@ -124,17 +124,45 @@ View Detect(const Samples& pixels) {
     return View::Waiting;
 }
 
-// X/Y: a tela de espera do turno é a tela de comandos escurecida (gravação: LUTAR ~(46,6,7), resto abaixo de 50) ou
-// preta (transição). Tudo o que não é comando, golpes nem espera é "outra" tela, que precisa aparecer.
+// X/Y. Ordem: comandos > golpes > espera > outra (regra do Mauro, validada em 181 quadros reais, nenhum golpe falso).
+// O botão azul de voltar (grupo 4) sozinho nunca basta para golpes: a troca e a Bolsa também o têm. Golpes pedem
+// ainda o fundo cinza em A e B, o rosa dos botões em C e D, a borda escura da cápsula em E1..E3 e nada do verde da
+// troca em J e K. A espera é a tela de comandos escurecida (~(46,6,7) no LUTAR) ou preta (transição), ou a do Mauro
+// (sem voltar, vermelho em C, cinza em A e B, sem cápsula). O resto é "outra" (tela do jogo lado a lado).
 View DetectXY(const Samples& pixels) {
     const View v = Detect(pixels);
-    if (v != View::Waiting)
-        return v;
-    const bool dim = std::all_of(pixels.begin(), pixels.end(), [](RGB c) { return std::max({c.r, c.g, c.b}) < 90; });
+    // Botão azul de voltar (grupo 4). A tela de comandos tem ali o POKÉMON verde; a Bolsa da batalha tem o vermelho,
+    // o amarelo e o azul que o Detect antigo confundia com comandos, mas também tem o voltar azul.
+    const auto blue = [](RGB c) { return c.b > 85 && c.b > c.r + 32 && c.b > c.g + 12; };
+    const bool back = std::count_if(pixels.begin() + 12, pixels.begin() + 15, blue) >= 2;
+    enum : unsigned { A = 15, B, C, D, E1, E2, E3, J, K };
+    const auto gray = [](RGB c) {
+        const int hi = std::max({c.r, c.g, c.b}), lo = std::min({c.r, c.g, c.b});
+        const int mean = (c.r + c.g + c.b) / 3;
+        return hi - lo <= 40 && mean >= 140 && mean <= 205;
+    };
+    const auto pink = [](RGB c) {
+        return c.r >= 160 && c.r <= 235 && c.g >= 100 && c.g <= 160 && c.b >= 85 && c.b <= 165 && c.r - c.g >= 35 &&
+               std::abs(c.g - c.b) <= 35;
+    };
+    const auto red = [](RGB c) { return c.r >= 140 && c.g < 100 && c.b < 100 && c.r - c.g >= 75; };
+    const auto green = [](RGB c) { return c.g >= 90 && c.g - c.r >= 40 && c.g - c.b >= 40; };
+    const auto lum = [](RGB c) { return (c.r + c.g + c.b) / 3; };
+    const bool capsule = std::min({lum(pixels[E1]), lum(pixels[E2]), lum(pixels[E3])}) <= 100;
+    // Espera do Mauro: a tela de comandos desfocada (sem o texto LUTAR e sem a borda nítida da elipse em E1..E3),
+    // que o Detect antigo ainda vê como comandos. Testada antes dos comandos.
+    const bool mauro_wait = !back && red(pixels[C]) && gray(pixels[A]) && gray(pixels[B]) && !capsule;
+    if (v == View::Commands && !back)
+        return mauro_wait ? View::Waiting : View::Commands;
+    if (back && gray(pixels[A]) && gray(pixels[B]) && pink(pixels[C]) && pink(pixels[D]) && capsule &&
+        !green(pixels[J]) && !green(pixels[K]))
+        return View::Moves;
+    const auto first = pixels.begin(), legacy = pixels.begin() + 15; // pontos da calibração antiga da espera
+    const bool dim = std::all_of(first, legacy, [](RGB c) { return std::max({c.r, c.g, c.b}) < 90; });
     const bool dark = std::all_of(pixels.begin(), pixels.end(), [](RGB c) { return std::max({c.r, c.g, c.b}) < 24; });
-    const auto dim_red = std::count_if(pixels.begin(), pixels.begin() + 3,
+    const auto dim_red = std::count_if(first, first + 3,
                                        [](RGB c) { return c.r >= 20 && c.r > c.g + 15 && c.r > c.b + 15; });
-    return dark || (dim && dim_red >= 2) ? View::Waiting : View::Other;
+    return dark || (dim && dim_red >= 2) || mauro_wait ? View::Waiting : View::Other;
 }
 
 const char* ViewName(View v) {
@@ -554,7 +582,10 @@ void Observe(const Samples& pixels, u32 stamp) {
     if (xy) {
         if (next != logged_view) {
             logged_view = next;
-            LOG_INFO(Core, "[cashew] batalha: cena {}", ViewName(next));
+            std::string dump;
+            for (std::size_t i = 0; i < pixels.size(); ++i)
+                dump += fmt::format(" ({},{})={},{},{}", Probes[i].x, Probes[i].y, pixels[i].r, pixels[i].g, pixels[i].b);
+            LOG_INFO(Core, "[cashew] batalha: cena {}; amostras{}", ViewName(next), dump);
         }
         if (view == View::Menu && !entered_submenu) {
             // Logo depois do toque em BOLSA/POKÉMON: os últimos quadros de comando ainda aparecem.

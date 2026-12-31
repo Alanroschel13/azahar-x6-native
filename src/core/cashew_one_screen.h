@@ -77,12 +77,16 @@ bool ReadLive(int* out, std::size_t capacity);
 struct Point {
     int x, y;
 };
-inline constexpr std::array<Point, 15> Probes{{
+// X/Y (Mauro, 181 quadros reais): mais 9 pontos para separar a tela de golpes da troca, da Bolsa e de outras que também
+// têm o botão azul de voltar: A, B (cinza do fundo), C, D (rosa dos golpes), E1..E3 (borda escura da cápsula), J, K
+// (verde da troca).
+inline constexpr std::array<Point, 24> Probes{{
     {105, 88}, {205, 88}, {133, 127},
     {27, 220}, {56, 226}, {39, 200},
     {138, 223}, {179, 224}, {158, 200},
     {256, 222}, {293, 222}, {275, 199},
     {285, 228}, {298, 208}, {314, 214},
+    {80, 30}, {240, 30}, {160, 50}, {160, 145}, {130, 41}, {130, 42}, {130, 43}, {120, 15}, {280, 24},
 }};
 struct RGB {
     int r, g, b;

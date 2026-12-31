@@ -51,6 +51,20 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Correção: a tela de troca não é mais confundida com a de golpes (Claude + agentes)
+
+- **Falha no aparelho (build 51):** "mudar de Pokémon está cagado". A grade de troca do jogo foi detectada como golpes, porque só o botão azul de voltar decidia, e os recortes de golpe mostraram pedaços da grade.
+- **Mauro:** mediu 181 quadros reais e rotulou cada tela (golpes, comandos, espera, Bolsa, troca, opções, resumo, check moves). Propôs 9 pontos novos e regras de cor; o resultado foi zero golpes falsos, mesmo com ±1 px e ruído de ±10.
+- **Juninho:** Probes passaram de 15 para 24, e o `DetectXY` agora decide assim:
+  - golpes exige voltar azul, cinza em A e B, rosa em C e D, a borda da cápsula e nenhum verde em J e K;
+  - comandos exige não ter o voltar azul;
+  - espera cobre a tela desfocada, escura ou preta;
+  - o resto é "outra", com a tela do jogo lado a lado.
+  - Log com as 24 amostras por mudança de cena.
+- **Auditoria:** PASS. Se os golpes não forem reconhecidos no aparelho, a tela cai no lado a lado, que é seguro.
+- **Verificado:** os 5 quadros reais (golpes, troca, Bolsa, comandos, espera) saem na cena certa no teste com ASan/UBSan. `xy_test` e gradle passaram. Não testado no aparelho.
+- **Conferir no aparelho:** a linha "batalha: cena …; amostras" em 3x, 4x e 5x, com MEGA e em batalha dupla.
+
 ### 31/12/2026 • Batalha igual ao FullDex: comandos recortados e tela desconhecida lado a lado (Claude + agentes)
 
 - **Pergunta do usuário:** "Você fez igualzinho no FullDex? Lá não acontecem esses bugs." A resposta foi não.
