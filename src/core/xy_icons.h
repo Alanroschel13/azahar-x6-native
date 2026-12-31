@@ -13,6 +13,8 @@ void Reset();                  // outro jogo: esquece tudo
 // ARGB recortado ao contorno do ícone: out = {largura, altura, pixels...}. Vazio se ainda não houver.
 // key = espécie | fêmea << 12 | forma << 16.
 std::vector<int> Icon(unsigned key);
+std::vector<int> Model(unsigned key);
+std::vector<std::uint8_t> Font();
 // Para achar a tabela espécie -> ícone na memória do jogo (thread da emulação).
 std::uint32_t IconCount();
 bool HasTable();

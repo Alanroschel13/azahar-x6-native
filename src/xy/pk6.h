@@ -11,7 +11,7 @@ namespace Cashew::XY {
 struct PartyMon {
     unsigned species{}, item{}, level{}, hp{}, max_hp{}, status{};
     unsigned ability{}, nature{}, exp{};
-    unsigned tid{}, gender{}, form{}, met_year{}, met_month{}, met_day{}, met_location{}, met_level{}, ball{};
+    unsigned shiny{}, tid{}, gender{}, form{}, met_year{}, met_month{}, met_day{}, met_location{}, met_level{}, ball{};
     std::array<unsigned, 5> stats{}; // Ataque, Defesa, Velocidade, At. Esp., Def. Esp. (ordem do PK6)
     std::array<unsigned, 4> moves{}, pp{};
     std::string nickname; // UTF-8

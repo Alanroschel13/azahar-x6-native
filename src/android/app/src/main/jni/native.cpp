@@ -1468,6 +1468,27 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_cashewXYCapture(JNIEnv* env, jo
     return JNI_TRUE;
 }
 
+jintArray Java_org_citra_citra_1emu_NativeLibrary_cashewXYModel(JNIEnv* env, jobject, jint species) {
+    const auto icon = Core::XYIcons::Model(static_cast<unsigned>(std::max(0, species)));
+    if (icon.empty())
+        return nullptr;
+    jintArray out = env->NewIntArray(static_cast<jsize>(icon.size()));
+    if (out)
+        env->SetIntArrayRegion(out, 0, static_cast<jsize>(icon.size()), icon.data());
+    return out;
+}
+
+jbyteArray Java_org_citra_citra_1emu_NativeLibrary_cashewXYFont(JNIEnv* env, jobject) {
+    const auto data = Core::XYIcons::Font();
+    if (data.empty())
+        return nullptr;
+    const auto size = static_cast<jsize>(data.size());
+    auto out = env->NewByteArray(size);
+    if (out)
+        env->SetByteArrayRegion(out, 0, size, reinterpret_cast<const jbyte*>(data.data()));
+    return out;
+}
+
 jintArray Java_org_citra_citra_1emu_NativeLibrary_cashewXYIcon(JNIEnv* env, jobject, jint species) {
     const auto icon = Core::XYIcons::Icon(static_cast<unsigned>(std::max(0, species)));
     if (icon.size() < 2)

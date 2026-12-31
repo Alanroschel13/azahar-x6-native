@@ -234,6 +234,8 @@ object NativeLibrary {
     external fun cashewXYScript(kind: Int, args: IntArray): Boolean
     external fun cashewXYCapture(out: IntArray): Boolean
     external fun cashewXYIcon(species: Int): IntArray?
+    external fun cashewXYFont(): ByteArray?
+    external fun cashewXYModel(key: Int): IntArray?
     external fun cashewCompileProgress(): Float
     external fun cashewCompileStep(): String
     /** "" se não há; senão "traduzidas\ttotal\tentradas\taprendidos\tbytes\tcriado\tversão atual(1/0)" */

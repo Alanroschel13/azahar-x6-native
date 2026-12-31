@@ -77,6 +77,7 @@ std::optional<PartyMon> DecodePK6(std::span<const std::uint8_t, kBoxSize> box,
     m.ability = plain[0x14];
     m.nature = plain[0x1C];
     m.tid = U16(plain.data() + 0x0C);
+    m.shiny = (m.tid ^ U16(plain.data() + 0x0E) ^ U16(plain.data() + 0x18) ^ U16(plain.data() + 0x1A)) < 16;
     m.gender = (plain[0x1D] >> 1) & 3; // 0 macho, 1 fêmea, 2 sem gênero
     m.form = plain[0x1D] >> 3;
     m.met_year = plain[0xD4] ? 2000u + plain[0xD4] : 0u;
@@ -122,6 +123,7 @@ void EncodePK6ForTest(const PartyMon& mon, std::uint32_t ec, std::array<std::uin
     plain[3] = static_cast<std::uint8_t>(ec >> 24);
     Put16(plain.data() + 0x08, mon.species);
     Put16(plain.data() + 0x0A, mon.item);
+    Put16(plain.data() + 0x18, mon.shiny ? 15 : 16);
     plain[0x14] = static_cast<std::uint8_t>(mon.ability);
     plain[0x1C] = static_cast<std::uint8_t>(mon.nature);
     for (unsigned i = 0; i < 4; ++i) {

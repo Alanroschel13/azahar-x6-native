@@ -2,10 +2,11 @@
 
 **Prioridade do usuário** — Pokémon X e Y no Android, em uma única tela, com os controles do jogo sensíveis ao toque. A meta final é jogar **sem emulação**. Adiar outros títulos até validar X e Y. Manter o pacote Android e os saves existentes.
 
-## Estado em 30/12/2026
+## Estado em 31/12/2026
 
 | Entrega | Situação | Evidência e limite |
 |---|---|---|
+| Resumo e menus X/Y | Retratos BCH estáticos e fonte CFNT da própria ROM | Testes locais com recursos de Y. Pendente validar no Android e em X. Ver histórico de 31/12. |
 | Aplicativo Cashew | Experimental, ainda emula o 3DS | O APK usa Azahar, serviços do 3DS, tradução gráfica e Dynarmic quando necessário. |
 | Componentes isolados de X/Y | Testados em ARM64 | [Execução 1](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52821215118) passou em Linux ARM64 e gerou a biblioteca para Android arm64-v8a. Apenas os testes de componentes foram executados. |
 | Port jogável sem emulador | **Pendente** | Ainda não há um aplicativo independente que carregue X/Y. O binário `xy_test` executa testes sintéticos. |
@@ -48,6 +49,17 @@
 - [ ] Validar do início ao fim nas duas edições no POCO X6 Pro. Anexar resultados reproduzíveis por versão antes de expandir o escopo.
 
 ## Histórico de trabalho
+
+### 31/12/2026 • Modelos e letras de Pokémon Y no resumo de X/Y
+
+- **Mudança sobre 49ae585**. A equipe continua com os ícones pequenos. O resumo usa um retrato estático de 384 × 384 gerado em memória a partir da malha e da textura da ROM. O aplicativo funciona sem Drive ou PC. Não há imagem do jogador, fonte ou ROM neste commit.
+- **Leitura**. Em `src/core/xy_icons.cpp`, o GARC a/0/0/7 fornece no arquivo 0 uma tabela de 4 bytes por espécie, a partir da espécie 1. Após escolher a variante, o índice de malha é 8 × variante absoluta + 4. Somar 2 para textura normal ou 3 para shiny. O primeiro teste usou uma posição a mais e mostrou a evolução. O teste final em Y distingue 650 e 651. O leitor mantém o índice e lê só as partes necessárias. `pk6.cpp` fornece o indicador shiny, com teste de fronteira em `src/xy/test.cpp`.
+- **Desenho**. `xy_portrait.cpp` interpreta os pacotes PC/PT, BCH 7, vértices, índices PICA de 8/16 bits e texturas RGB8/RGBA8. Aplicar a escala UV do material e espelhar U corrigiu a face. O rasterizador usa pose base e luz aproximada. Não executa animações nem efeitos de batalha. Algumas poses deixam braços ou apêndices estendidos. Modelos incompatíveis usam ícone pequeno e nome. `NativeLibrary.kt`, `native.cpp` e `XYOverlay.kt` fazem a ponte, com trabalho fora da interface e cache de seis retratos. Removido o caminho Kotlin inativo de captura da tela inferior.
+- **Tipografia**. Os layouts de Y referenciam cbf_std_kujira.bcfnt. `XYFont.kt` usa a primeira CFNT do GARC a/1/8/5, lê CMAP, CWDH e folhas A4, aplica avanço na quebra de linha e no alinhamento. Não foi demonstrada a correspondência de todas as variantes por idioma ou da fonte numérica. Rótulos com glifos ausentes, como ↩, usam Android.
+- **Verificação local**. Em Linux, testes de src/xy com UBSan passaram. Um leitor de teste com intervalos reais de Y e partes do código de xy_icons, garc e xy_portrait passou com ASan e UBSan para 650 → 651 → 651 shiny → 650. LeakSanitizer indisponível sob ptrace. Conferência visual dos retratos em separado. Compilação Kotlin isolada sem NDK passou após limpar duplicata antiga de Manrope na cópia temporária. JVM com classes gráficas simuladas validou a leitura da fonte, acentos, símbolos de gênero e rejeição de arquivo truncado. Revisão independente apontou imagem vazia e consultas repetidas sem fonte, ambas tratadas.
+- **Próximo teste no aparelho**. Abrir X → Equipe → Resumo, alternar rapidamente com as setas, conferir nome, retrato, acentos, habilidades e toques, voltar ao campo e abrir batalha. Repetir em X. Validar formas e gênero por espécie. Para pose natural, investigar animação de repouso e pesos do esqueleto. Nenhuma partida foi executada aqui. O APK ainda emula o jogo.
+- **Publicação**. Envio à main para execução de Build APK e componentes ARM64. Registrar resultado abaixo. Base de comparação 49ae585.
+
 
 ### 31/12/2026 • Ícones certos confirmados; proporção do cartão da Equipe (Claude)
 

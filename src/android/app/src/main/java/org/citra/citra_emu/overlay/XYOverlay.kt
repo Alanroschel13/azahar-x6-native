@@ -61,13 +61,56 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     private var useIndex = 0
     private var busyLabel = "Aguarde…"
 
-    // Ícones e sprites vêm da própria tela do jogo, capturada por baixo (nada fica guardado no app).
-    private val icons = arrayOfNulls<android.graphics.Bitmap>(6)
-    private var iconsKey = ""
-    private val sprites = HashMap<String, android.graphics.Bitmap>()
-    private var spriteBusy = false
-    private val capture = IntArray(2 + 320 * 240)
-    private var captureSerial = 0
+    private var font: XYFont? = null
+    private var fontPending = false
+    private var fontDone = false
+    private var session = 0
+    private val portraits = android.util.LruCache<Int, android.graphics.Bitmap>(6)
+    private val unavailable = mutableSetOf<Int>()
+    private var loading: Int? = null
+    private val portraitPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    private fun loadFont() {
+        if (fontPending || fontDone) return
+        fontPending = true
+        val token = session
+        worker.execute {
+            val bytes = NativeLibrary.cashewXYFont()
+            val face = bytes?.let { XYFont.load(it) }
+            host.post {
+                if (session == token) {
+                    fontPending = false
+                    fontDone = bytes != null
+                    font = face
+                    if (face != null) host.invalidate()
+                }
+            }
+        }
+    }
+
+    private fun portrait(m: Mon): android.graphics.Bitmap? {
+        val key = iconKey(m) or (if (m.shiny) 0x2000 else 0)
+        portraits.get(key)?.let { return it }
+        if (key in unavailable || loading != null) return null
+        val token = session
+        loading = key
+        worker.execute {
+            val raw = NativeLibrary.cashewXYModel(key)
+            val bitmap = if (raw != null && raw.size == 384 * 384 + 2)
+                android.graphics.Bitmap.createBitmap(raw, 2, 384, 384, 384, android.graphics.Bitmap.Config.ARGB_8888)
+            else null
+            host.postDelayed({
+                if (session == token) {
+                    loading = null
+                    if (bitmap != null) portraits.put(key, bitmap)
+                    else if (raw != null) unavailable.add(key)
+                    host.invalidate()
+                }
+            }, if (raw == null) 300L else 0L)
+        }
+        return null
+    }
+
     private var wasBusy = false
     private var afterScript: (() -> Unit)? = null
     private var restore: Pair<Int, Int>? = null // (selected, page) para voltar depois da sequência
@@ -81,7 +124,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         val item: Int = 0, val ability: Int = 0, val nature: Int = -1, val exp: Int = 0,
         val stats: IntArray = IntArray(5), val tid: Int = 0, val gender: Int = 2,
         val metYear: Int = 0, val metMonth: Int = 0, val metDay: Int = 0, val metLocation: Int = 0,
-        val metLevel: Int = 0, val ball: Int = 0, val form: Int = 0
+        val metLevel: Int = 0, val ball: Int = 0, val form: Int = 0, val shiny: Boolean = false
     )
 
     private class MoveInfo(val name: String, val type: Int, val pp: Int)
@@ -96,6 +139,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             if (!active) next.fill(0)
             var changed = false
             if (active && next[0] in 2..5 && partyTick++ % 8 == 0) {
+                loadFont()
                 val raw = NativeLibrary.cashewXYParty()
                 if (raw != partyRaw) {
                     partyRaw = raw
@@ -111,7 +155,6 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             }
             val busyNow = active && next[2] and 4 != 0
             if (wasBusy && !busyNow) {
-                readCapture()
                 val after = afterScript
                 afterScript = null
                 after?.invoke()
@@ -141,6 +184,14 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     }
 
     fun stop() {
+        session++
+        loading = null
+        fontPending = false
+        fontDone = false
+        font = null
+        portraits.evictAll()
+        unavailable.clear()
+        iconCache.clear()
         host.removeCallbacks(poll)
         polling = false
         hits.clear()
@@ -201,7 +252,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             extra.getOrElse(0) { 0 }, extra.getOrElse(1) { 0 }, if (extra.size > 2) extra[2] else -1, extra.getOrElse(3) { 0 },
             IntArray(5) { extra.getOrElse(4 + it) { 0 } }, extra.getOrElse(9) { 0 }, extra.getOrElse(10) { 2 },
             extra.getOrElse(11) { 0 }, extra.getOrElse(12) { 0 }, extra.getOrElse(13) { 0 }, extra.getOrElse(14) { 0 },
-            extra.getOrElse(15) { 0 }, extra.getOrElse(16) { 0 }, extra.getOrElse(17) { 0 })
+            extra.getOrElse(15) { 0 }, extra.getOrElse(16) { 0 }, extra.getOrElse(17) { 0 }, extra.getOrNull(18) == 1)
     }.toList()
 
     private fun speciesName(id: Int): String = tables(host.context).species.getOrNull(id) ?: "#$id"
@@ -227,6 +278,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         paint.color = color
         paint.typeface = Typeface.DEFAULT_BOLD
         paint.textAlign = align
+        if (font?.draw(c, value, x, y, size, color, align) == true) return
         c.drawText(value, x, y - (paint.ascent() + paint.descent()) / 2f, paint)
     }
 
@@ -300,6 +352,9 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         paint.textSize = size
         paint.typeface = Typeface.DEFAULT_BOLD
         paint.textAlign = align
+        paint.style = Paint.Style.FILL
+        paint.color = -1
+        if (font?.draw(c, value, x, y, size, -1, align, true) == true) return
         val base = y - (paint.ascent() + paint.descent()) / 2f
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = size / 4.5f
@@ -850,10 +905,17 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         paint.color = 0xffd9d0c4.toInt()
         c.drawRect(idCard.left + 1f, idCard.top + 18f, idCard.right - 1f, idCard.top + 30f, paint)
         text(c, "Nv.  ${m.level}", idCard.left + 10f, idCard.top + 24f, 8.5f, 0xff3a3a3a.toInt(), Paint.Align.LEFT)
-        val art = RectF(idCard.left + 14f, idCard.top + 40f, idCard.right - 6f, idCard.top + 140f)
+        val art = RectF(idCard.centerX() - 53f, 53f, idCard.centerX() + 53f, 159f)
         paint.color = 0x14000000
         c.drawOval(RectF(art.left + 10f, art.bottom - 14f, art.right - 10f, art.bottom), paint)
-        iconFor(m)?.let { drawFit(c, it, art, 2.5f) }
+        val model = portrait(m)
+        if (model != null) {
+            c.drawBitmap(model, null, art, portraitPaint)
+        } else {
+            // Keep party art at its native small size if a model is unavailable.
+            iconFor(m)?.let { drawFit(c, it, RectF(43f, 80f, 90f, 118f), 0.85f) }
+            text(c, species, art.centerX(), 132f, 8f, head)
+        }
         paint.color = 0xff5a4a3e.toInt()
         c.drawRect(idCard.left + 1f, idCard.bottom - 30f, idCard.right - 1f, idCard.bottom - 18f, paint)
         text(c, "Item:", idCard.left + 7f, idCard.bottom - 24f, 7f, -1, Paint.Align.LEFT)
@@ -919,7 +981,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         fun metRow(y: Float, k1: String, v1: String, color: Int = 0xff333333.toInt()) {
             text(c, k1, met.left + 6f, y, 6.8f, 0xff333333.toInt(), Paint.Align.LEFT)
             paint.textSize = 6.8f
-            text(c, v1, met.left + 8f + paint.measureText(k1), y, 6.8f, color, Paint.Align.LEFT)
+            text(c, v1, met.left + 8f + (font?.measure(k1, 6.8f) ?: paint.measureText(k1)), y, 6.8f, color, Paint.Align.LEFT)
         }
         metRow(14f + met.top, "Natureza: ", NATURES.getOrElse(m.nature) { "—" }, 0xff2f80e0.toInt())
         metRow(26f + met.top, "Encontrado em: ", if (m.metYear > 0) "%02d/%02d/%d".format(m.metDay, m.metMonth, m.metYear) else "—")
@@ -1300,12 +1362,6 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     }
 
 
-    // ---------- equipe: ícones e sprites do próprio jogo ----------
-
-    private fun partyKey() = party.joinToString(";") { "${it.species}/${it.level}/${it.nickname}" }
-    private fun monKey(m: Mon) = "${m.species}/${m.nickname}/${m.trainer}/${m.tid}"
-
-    /** Abre a Equipe: se os ícones já são deste time, direto; senão captura a Equipe do jogo antes. */
     private fun openParty() {
         partyMode = 0
         firstPick = -1
@@ -1335,76 +1391,6 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         page = 4
     }
 
-    /** Busca o sprite do resumo pela tela escondida do jogo, uma vez por Pokémon. */
-    private fun ensureSprite(slot: Int) {
-        val m = party.getOrNull(slot) ?: return
-        if (sprites.containsKey(monKey(m)) || spriteBusy) return
-        if (NativeLibrary.cashewXYScript(7, intArrayOf(slot))) {
-            spriteBusy = true
-            scriptKind = 7
-            afterScript = {
-                spriteBusy = false
-                restore = (20 + slot) to 4
-                NativeLibrary.cashewXYAction(2, state[1])
-            }
-        }
-    }
-
-    private fun readCapture() {
-        if (!NativeLibrary.cashewXYCapture(capture) || capture[0] == captureSerial) return
-        captureSerial = capture[0]
-        val tag = capture[1]
-        if (tag == 100) {
-            // Ícones nos cartões da Equipe do jogo: coluna da esquerda e da direita (10 pontos mais baixa).
-            for (slot in 0 until 6) {
-                val x = if (slot % 2 == 0) 2 else 162
-                val y = (if (slot % 2 == 0) 4 else 18) + 65 * (slot / 2)
-                icons[slot] = if (slot < party.size) cut(x, y, 36, 36) else null
-            }
-            iconsKey = partyKey()
-        } else if (tag in 200..205) {
-            val m = party.getOrNull(tag - 200) ?: return
-            // Modelo do Pokémon no resumo do jogo (tela de baixo, à esquerda, acima dos símbolos).
-            cut(30, 60, 110, 118)?.let { sprites[monKey(m)] = it }
-        }
-    }
-
-    /** Recorta um pedaço da captura e apaga o fundo claro a partir das bordas (fica só o Pokémon). */
-    private fun cut(x0: Int, y0: Int, w: Int, h: Int): android.graphics.Bitmap? {
-        val px = IntArray(w * h)
-        for (y in 0 until h) for (x in 0 until w) {
-            val sx = (x0 + x).coerceIn(0, 319)
-            val sy = (y0 + y).coerceIn(0, 239)
-            px[y * w + x] = capture[2 + sy * 320 + sx]
-        }
-        fun background(c: Int): Boolean {
-            val r = (c shr 16) and 255
-            val g = (c shr 8) and 255
-            val b = c and 255
-            val hi = maxOf(r, g, b)
-            val lo = minOf(r, g, b)
-            return hi > 150 && hi - lo < 48
-        }
-        val queue = ArrayDeque<Int>()
-        val seen = BooleanArray(w * h)
-        for (x in 0 until w) { queue.add(x); queue.add((h - 1) * w + x) }
-        for (y in 0 until h) { queue.add(y * w); queue.add(y * w + w - 1) }
-        while (queue.isNotEmpty()) {
-            val i = queue.removeFirst()
-            if (seen[i] || !background(px[i])) continue
-            seen[i] = true
-            px[i] = 0
-            val x = i % w
-            val y = i / w
-            if (x > 0) queue.add(i - 1)
-            if (x < w - 1) queue.add(i + 1)
-            if (y > 0) queue.add(i - w)
-            if (y < h - 1) queue.add(i + w)
-        }
-        if (px.count { it != 0 } < 20) return null
-        return android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888)
-    }
-
     private class SpeciesInfo(val types: IntArray, val growth: Int)
     private fun speciesInfo(id: Int) = tables(host.context).speciesInfo.getOrNull(id) ?: SpeciesInfo(IntArray(2), 0)
     private fun expFor(growth: Int, level: Int): Int =
@@ -1421,7 +1407,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         var n = 0
         for (word in value.split(' ')) {
             val trial = if (line.isEmpty()) word else "$line $word"
-            if (paint.measureText(trial) > width && line.isNotEmpty()) {
+            if ((font?.measure(trial, size) ?: paint.measureText(trial)) > width && line.isNotEmpty()) {
                 text(c, line, x, y + n * (size + 3f), size, 0xff1c2433.toInt(), Paint.Align.LEFT)
                 if (++n >= maxLines) return
                 line = word
@@ -1575,6 +1561,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     )
 
     companion object {
+        private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
         /** A tela única que está aberta; o NativeLibrary pergunta a ela antes de mandar um botão ao jogo. */
         @Volatile var active: XYOverlay? = null
 

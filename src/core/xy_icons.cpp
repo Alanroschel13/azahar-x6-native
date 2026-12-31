@@ -1,5 +1,6 @@
 // Copyright Cashew 3DS Project. GPL-2.0-or-later.
 #include "core/xy_icons.h"
+#include "core/xy_portrait.h"
 
 #include <array>
 #include <atomic>
@@ -67,10 +68,10 @@ std::vector<RomFile> ListFiles(FileSys::RomFSReader& romfs) {
     while (!stack.empty() && ++guard < 100000) {
         const auto [d, prefix] = stack.back();
         stack.pop_back();
-        if (d + 0x18 > dirs.size())
+        if (u64{d} + 0x18 > dirs.size())
             continue;
         const u32 child = R32(dirs, d + 8), file = R32(dirs, d + 12);
-        for (u32 f = file; f != 0xFFFFFFFF && f + 0x20 <= files.size() && ++guard < 100000;
+        for (u32 f = file; f != 0xFFFFFFFF && u64{f} + 0x20 <= files.size() && ++guard < 100000;
              f = R32(files, f + 4)) {
             u64 off, size;
             std::memcpy(&off, files.data() + f + 8, 8);
@@ -79,7 +80,7 @@ std::vector<RomFile> ListFiles(FileSys::RomFSReader& romfs) {
             if (path.rfind("a/", 0) == 0)
                 out.push_back({path, data_off + off, size});
         }
-        for (u32 c = child; c != 0xFFFFFFFF && c + 0x18 <= dirs.size() && ++guard < 100000;
+        for (u32 c = child; c != 0xFFFFFFFF && u64{c} + 0x18 <= dirs.size() && ++guard < 100000;
              c = R32(dirs, c + 4)) {
             const std::string sub = prefix + name(dirs, c + 0x18, R32(dirs, c + 0x14)) + "/";
             if (prefix.empty() || prefix.rfind("a/", 0) == 0 || sub == "a/")
@@ -395,8 +396,62 @@ std::vector<int> Crop(const Raw& r) {
     return out;
 }
 
+// The model GARC is about a GiB. Keep just its index and species directory in memory.
+struct Resources {
+    std::shared_ptr<FileSys::RomFSReader> reader;
+    RomFile models{};
+    std::vector<u8> index, directory, font;
+    std::mutex io;
+
+    std::vector<u8> read(const RomFile& file, u64 offset, u64 size) {
+        if (size > (4u << 20) || !size || offset > file.size || size > file.size - offset ||
+            file.offset > reader->GetSize() || file.size > reader->GetSize() - file.offset)
+            return {};
+        std::vector<u8> data(size);
+        std::scoped_lock guard(io);
+        if (reader->ReadFile(file.offset + offset, size, data.data()) != size)
+            return {};
+        return data;
+    }
+
+    std::vector<u8> part(unsigned number) {
+        // X/Y version 4, one variant per entry.
+        if (index.size() < 40 || number >= R16(index, 36))
+            return {};
+        const u64 alloc = 28ull + R32(index, 32);
+        const u64 p = alloc + 12 + R32(index, 40 + 4 * number);
+        if (p + 16 > index.size() || R32(index, p) != 1)
+            return {};
+        auto data = read(models, index.size() + R32(index, p + 4), R32(index, p + 12));
+        if (!data.empty() && data.front() == 0x11)
+            return Lz11(data);
+        return data;
+    }
+
+    void load(const std::vector<RomFile>& files) {
+        for (const auto& file : files) {
+            if (file.path == "a/1/8/5") {
+                auto garc = read(file, 0, file.size);
+                font = Entry(garc, 0);
+            } else if (file.path == "a/0/0/7") {
+                models = file;
+                auto header = read(file, 0, 40);
+                if (header.size() == 40 && !std::memcmp(header.data(), "CRAG", 4) &&
+                    R32(header, 4) == 28 && R32(header, 20) == file.size) {
+                    index = read(file, 0, R32(header, 16));
+                    directory = part(0);
+                }
+            }
+        }
+    }
+};
+std::shared_ptr<Resources> resources;
+
 void Load(std::shared_ptr<FileSys::RomFSReader> romfs, unsigned gen) {
     const auto files = ListFiles(*romfs);
+    auto assets = std::make_shared<Resources>();
+    assets->reader = romfs;
+    assets->load(files);
     for (const auto& file : files) {
         if (gen != generation)
             return;
@@ -444,10 +499,15 @@ void Load(std::shared_ptr<FileSys::RomFSReader> romfs, unsigned gen) {
         }
         LOG_INFO(Core, "[cashew] tela única: {} ícones lidos do jogo ({})", found.size(), file.path);
         std::scoped_lock lock(mutex);
-        if (gen == generation)
+        if (gen == generation) {
+            resources = std::move(assets);
             icons = std::move(found);
+        }
         return;
     }
+    std::scoped_lock lock(mutex);
+    if (gen == generation)
+        resources = std::move(assets);
     LOG_INFO(Core, "[cashew] tela única: arquivo de ícones não encontrado no jogo");
 }
 } // namespace
@@ -459,6 +519,8 @@ void Start() {
     auto& system = System::GetInstance();
     if (system.GetAppLoader().ReadRomFS(romfs) != Loader::ResultStatus::Success || !romfs) {
         LOG_INFO(Core, "[cashew] tela única: RomFS indisponível para os ícones");
+        std::scoped_lock lock(mutex);
+        resources = std::make_shared<Resources>();
         return;
     }
     std::thread(Load, std::move(romfs), generation.load()).detach();
@@ -476,7 +538,45 @@ void Reset() {
     }
     started = false;
     std::scoped_lock lock(mutex);
+    resources.reset();
     icons.clear();
+}
+
+std::vector<u8> Font() {
+    std::scoped_lock lock(mutex);
+    if (!resources)
+        return {};
+    if (resources->font.empty())
+        return {0}; // leitura concluída sem fonte
+    return resources->font;
+}
+
+std::vector<int> Model(unsigned key) {
+    std::shared_ptr<Resources> assets;
+    {
+        std::scoped_lock lock(mutex);
+        assets = resources;
+    }
+    if (!assets)
+        return {}; // ainda carregando
+    const unsigned species = key & 0xfff;
+    const auto& table = assets->directory;
+    if (!species || species > 721 || table.size() < species * 4)
+        return {0};
+    const unsigned p = (species - 1) * 4;
+    const unsigned count = table[p + 2], flags = table[p + 3];
+    const unsigned form = (key >> 16) & 31;
+    const bool female = (key & 0x1000) && (flags & 2);
+    const unsigned variant = form && (flags & 4) ? form + ((flags & 2) ? 1 : 0) : unsigned(female);
+    if (variant >= count)
+        return {0};
+    const unsigned first = (R16(table, p) + variant) * 8 + 4;
+    const auto mesh = assets->part(first);
+    const auto texture = assets->part(first + ((key & 0x2000) ? 3 : 2));
+    auto result = Portrait(mesh, texture);
+    if (result.empty())
+        return {0};
+    return result;
 }
 
 std::vector<int> Icon(unsigned key) {
