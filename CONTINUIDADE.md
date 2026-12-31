@@ -51,6 +51,23 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Batalha igual ao FullDex: comandos recortados e tela desconhecida lado a lado (Claude + agentes)
+
+- **Pergunta do usuário:** "Você fez igualzinho no FullDex? Lá não acontecem esses bugs." A resposta foi não.
+  - No `usumfix.c` todos os botões da batalha são recortes do jogo, e qualquer tela de batalha não reconhecida mostra a tela de baixo inteira.
+  - Aqui os comandos ainda eram nossos, e as perguntas do jogo ficavam escondidas: aprender golpe, sim/não, alvo, apelido, próximo Pokémon.
+- **Juninho (núcleo):**
+  - LUTAR, BOLSA, FUGIR e POKÉMON viraram CashewWidgets recortados da tela de baixo, com as máscaras medidas pelo Mauro (elipse e círculos), `touch_x/touch_y` e `exact_mask`.
+  - Soltar em BOLSA ou POKÉMON liga o lado a lado.
+  - `DetectXY` classifica comandos, golpes, espera (escura ou preta) e "outra"; "outra" abre o lado a lado automaticamente.
+  - Log "batalha: cena …" por mudança.
+- **Rogério (Kotlin):** cena 3 passiva; só sobra a faixa "O que fazer?".
+- **Auditoria:** PASS. WARNs aplicados:
+  - "outra" pede 10 amostras, contra 4 antes, para não piscar;
+  - toque em BOLSA/POKÉMON perdido pelo jogo: cerca de 1 s só de comandos fecha o lado a lado.
+- **Verificado:** teste da máquina de estados com ASan/UBSan (recortes, máscaras, fallback, espera, toque perdido), `xy_test` e gradle com BUILD SUCCESSFUL. Não testado no aparelho.
+- **Conferir no aparelho:** a linha "batalha: cena …" do log, para ver se a espera é reconhecida e se nada pisca.
+
 ### 31/12/2026 • Do FullDex para o Cashew: golpes recortados do jogo, histerese, nitidez e widescreen experimental (Claude + agentes)
 
 - **Falha no aparelho (build 49):** os golpes continuaram do Chespin. O log mostrou "cópia PK6 em 0x08804a70 … em campo = índice 0" só no começo da batalha, sem mudar depois da troca: a cópia não é reordenada, e a hipótese caiu.

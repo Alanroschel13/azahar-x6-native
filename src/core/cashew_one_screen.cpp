@@ -3,10 +3,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <deque>
 #include <mutex>
 #include <set>
+#include "common/logging/log.h"
 #include "common/settings.h"
 #include "core/cashew_one_screen.h"
 
@@ -76,7 +78,9 @@ Step Tap(u32 x, u32 y, u32 wait) { return {{0, x, y, kHold}, wait}; }
 constexpr u32 kLiveSkip = kSecond;
 // Intervalo entre dois toques da cruz: nunca dentro da transição, senão o jogo ignora o toque e o slot dessincroniza.
 constexpr u32 kLiveGap = kLiveSkip;
-enum class View { Field, Waiting, Commands, Moves, Menu };
+// Other: só no X/Y, uma tela da batalha que não é comando, golpes nem espera (aprender golpe, sim/não, alvo, apelido,
+// próximo Pokémon...): aparece a tela do jogo lado a lado, nada fica escondido (como o fallback do FullDex).
+enum class View { Field, Waiting, Commands, Moves, Menu, Other };
 std::mutex mutex;
 std::atomic<u32> version{1};
 std::atomic<bool> sampling{false};
@@ -85,7 +89,11 @@ bool supported{}, battle{}, manual{}, entered_submenu{};
 View sample_view = View::Field;
 unsigned sample_count{};
 std::atomic<bool> xy_title{false}, wide_active{false};
-bool moves_tapped{}; // um golpe já foi tocado nesta cena de golpes
+// Um botão recortado (comandos ou golpes) já foi tocado nesta cena: os outros toques são ignorados até a cena mudar
+// ou passar 1,5 s (se o jogo perdeu o toque, dá para tocar de novo).
+bool moves_tapped{};
+std::chrono::steady_clock::time_point moves_tapped_at{};
+View logged_view = View::Field;
 // Batalha: equipe ou Bolsa do próprio jogo lado a lado (script 23), até o jogo voltar a pedir comando.
 bool battle_screens{};
 std::array<int, 6> battle_order{-1, -1, -1, -1, -1, -1};
@@ -114,6 +122,29 @@ View Detect(const Samples& pixels) {
     if (matches(4, blue) >= 2)
         return View::Moves;
     return View::Waiting;
+}
+
+// X/Y: a tela de espera do turno é a tela de comandos escurecida (gravação: LUTAR ~(46,6,7), resto abaixo de 50) ou
+// preta (transição). Tudo o que não é comando, golpes nem espera é "outra" tela, que precisa aparecer.
+View DetectXY(const Samples& pixels) {
+    const View v = Detect(pixels);
+    if (v != View::Waiting)
+        return v;
+    const bool dim = std::all_of(pixels.begin(), pixels.end(), [](RGB c) { return std::max({c.r, c.g, c.b}) < 90; });
+    const bool dark = std::all_of(pixels.begin(), pixels.end(), [](RGB c) { return std::max({c.r, c.g, c.b}) < 24; });
+    const auto dim_red = std::count_if(pixels.begin(), pixels.begin() + 3,
+                                       [](RGB c) { return c.r >= 20 && c.r > c.g + 15 && c.r > c.b + 15; });
+    return dark || (dim && dim_red >= 2) ? View::Waiting : View::Other;
+}
+
+const char* ViewName(View v) {
+    switch (v) {
+    case View::Commands: return "comandos";
+    case View::Moves: return "golpes";
+    case View::Waiting: return "espera";
+    case View::Other: return "outra (tela do jogo lado a lado)";
+    default: return "?";
+    }
 }
 
 void LiveOff() {
@@ -213,7 +244,7 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
         return res;
     }
 
-    if (xy && battle && view == View::Moves) {
+    if (xy && battle && (view == View::Moves || view == View::Commands)) {
         // Golpes da batalha como no FullDex: os 4 botões de golpe e o voltar recortados da tela de baixo do jogo e
         // postos no canto inferior direito da tela de cima, no lugar das barras nativas (400x240 da tela de cima,
         // retângulos do XYOverlay). O toque num deles vai para (mask_cx, mask_cy) na tela de baixo (emu_window).
@@ -235,6 +266,40 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
             item.mask_ry = capsule ? (ey - sy) / 480 : 0;
             item.capsule = capsule;
         };
+        if (view == View::Commands) {
+            // Comandos da batalha como no FullDex: LUTAR, BOLSA, FUGIR e POKÉMON recortados da tela de baixo, com a
+            // máscara elíptica/circular medida (Mauro); o recorte de cada um é o retângulo do botão visível. O destino
+            // mantém a proporção do recorte dentro da caixa (centrado, rente embaixo). O toque vai ao ponto seguro.
+            struct Command {
+                float l, t, r, b;          // caixa na tela de cima (400x240)
+                float sx, sy, ex, ey;      // recorte (320x240)
+                float cx, cy, rx, ry;      // elipse do botão (320x240)
+                float tx, ty;              // toque
+            };
+            constexpr std::array<Command, 4> commands{{
+                {298.f, 150.f, 394.f, 209.f, 47.f, 35.f, 273.f, 174.f, 160.f, 104.5f, 113.f, 69.5f, 160.f, 104.f},
+                {298.f, 212.f, 329.f, 234.f, 0.f, 178.f, 87.f, 240.f, 31.f, 234.f, 56.f, 56.f, 44.f, 213.f},
+                {330.5f, 212.f, 361.5f, 234.f, 111.f, 190.f, 208.f, 240.f, 159.5f, 238.f, 48.5f, 48.5f, 160.f, 218.f},
+                {363.f, 212.f, 394.f, 234.f, 233.f, 178.f, 320.f, 240.f, 289.f, 234.f, 56.f, 56.f, 276.f, 213.f},
+            }};
+            for (const auto& c : commands) {
+                const float bw = c.r - c.l, bh = c.b - c.t, aspect = (c.ex - c.sx) / (c.ey - c.sy);
+                // Unidades da tela de cima não são quadradas em pixels só no widescreen esticado; a proporção é a do
+                // layout 5:3 (1 unidade = 1 pixel do jogo), como as caixas do XYOverlay.
+                const float fw = std::min(bw, bh * aspect), fh = fw / aspect;
+                const float l = c.l + (bw - fw) / 2, t = c.b - fh;
+                put(l, t, l + fw, c.b, c.sx, c.sy, c.ex, c.ey, c.tx, c.ty, false);
+                auto& item = res.cashew_widgets[res.cashew_widget_count - 1];
+                item.mask_cx = c.cx / 320;
+                item.mask_cy = c.cy / 240;
+                item.mask_rx = c.rx / 320;
+                item.mask_ry = c.ry / 240;
+                item.touch_x = c.tx / 320;
+                item.touch_y = c.ty / 240;
+                item.exact_mask = true;
+            }
+            return res;
+        }
         struct Button {
             float l, t, r, b, sx, sy, ex, ey;
         };
@@ -458,6 +523,9 @@ void OnWidgetTap(unsigned index, u32 layout_version) {
         return;
     if (index == 1 || index == 3) {
         manual = entered_submenu = false;
+        // X/Y: BOLSA e POKÉMON são as telas do próprio jogo, lado a lado (como o script 23).
+        if (xy && battle)
+            battle_screens = true;
         Show(View::Menu);
     }
 }
@@ -470,7 +538,7 @@ void Observe(const Samples& pixels, u32 stamp) {
     std::scoped_lock lock(mutex);
     if (!sampling || stamp != version || manual)
         return;
-    const View raw = Detect(pixels);
+    const View raw = xy ? DetectXY(pixels) : Detect(pixels);
     // Histerese (FullDex): 4 amostras iguais seguidas para trocar de cena; 2 quando o jogo volta a pedir comando
     // com as telas do jogo lado a lado (script 23), para os comandos nativos voltarem logo.
     if (raw != sample_view) {
@@ -478,10 +546,46 @@ void Observe(const Samples& pixels, u32 stamp) {
         sample_count = 0;
     }
     ++sample_count;
-    const unsigned need = raw == View::Commands && battle_screens ? 2 : 4;
+    // "Outra" pede mais amostras (~1/3 s): transições, botões deslizando e fades não abrem o lado a lado à toa.
+    const unsigned need = raw == View::Commands && battle_screens ? 2 : raw == View::Other ? 10 : 4;
     if (sample_count < need)
         return;
     const View next = raw;
+    if (xy) {
+        if (next != logged_view) {
+            logged_view = next;
+            LOG_INFO(Core, "[cashew] batalha: cena {}", ViewName(next));
+        }
+        if (view == View::Menu && !entered_submenu) {
+            // Logo depois do toque em BOLSA/POKÉMON: os últimos quadros de comando ainda aparecem.
+            if (next == View::Commands) {
+                // O jogo perdeu o toque em BOLSA/POKÉMON: ~1 s só de comandos, volta à batalha integrada.
+                if (battle_screens && sample_count >= 40) {
+                    battle_screens = false;
+                    Show(View::Commands);
+                    ++version;
+                }
+                return;
+            }
+            entered_submenu = true;
+        }
+        if (next == View::Other) {
+            // Tela da batalha não reconhecida: a tela do jogo lado a lado, entrada livre (sai com comando, golpes ou
+            // espera).
+            if (!battle_screens) {
+                battle_screens = entered_submenu = true;
+                Show(View::Menu);
+                ++version;
+            }
+            return;
+        }
+        Show(next);
+        if (battle_screens) {
+            battle_screens = false;
+            ++version;
+        }
+        return;
+    }
     if (view == View::Menu) {
         // Ignore the last command frames while Bag/Party is opening.
         if (next != View::Commands)
@@ -508,11 +612,13 @@ bool WideActive() {
 
 bool AcceptWidgetTouch(u32 layout_version) {
     std::scoped_lock lock(mutex);
-    if (!xy || !battle || view != View::Moves || layout_version != version)
+    if (!xy || !battle || (view != View::Moves && view != View::Commands) || layout_version != version)
         return true;
-    if (moves_tapped)
+    const auto now = std::chrono::steady_clock::now();
+    if (moves_tapped && now - moves_tapped_at < std::chrono::milliseconds(1500))
         return false;
     moves_tapped = true;
+    moves_tapped_at = now;
     return true;
 }
 

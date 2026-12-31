@@ -147,8 +147,8 @@ bool EmuWindow::TouchPressed(unsigned framebuffer_x, unsigned framebuffer_y) {
             cashew_widget_touched = static_cast<int>(i);
             cashew_touch_version = framebuffer_layout.cashew_version;
             // A discrete command always targets its centre, including taps near the edge.
-            touch_state->touch_x = w.mask_cx;
-            touch_state->touch_y = w.mask_cy;
+            touch_state->touch_x = w.touch_x >= 0 ? w.touch_x : w.mask_cx;
+            touch_state->touch_y = w.touch_y >= 0 ? w.touch_y : w.mask_cy;
         }
         touch_state->touch_pressed = true;
         return true;

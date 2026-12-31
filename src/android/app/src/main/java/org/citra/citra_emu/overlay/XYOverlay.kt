@@ -321,7 +321,9 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             // A Equipe e o Resumo do campo são do próprio jogo (cena 5 fora da batalha não tem rota nativa).
             3 -> when {
                 state[2] and 4 != 0 -> busyChip(c, busyLabel)
-                else -> commands(c)
+                // LUTAR, BOLSA, FUGIR e POKÉMON são recortes dos botões do próprio jogo, desenhados e tocados pelo
+                // emulador (CashewWidgets); a cruz e o A vão ao jogo, que mostra o próprio cursor. Aqui só a faixa.
+                else -> prompt(c, 280f + side, "O que fazer?")
             }
             // Golpes (cena 4): os botões são recortes dos botões do próprio jogo, desenhados e tocados pelo
             // emulador (CashewWidgets). A tela única fica passiva aqui: não desenha nem consome toque/botão.
@@ -671,9 +673,6 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
                 if (delta.all { it == 0 }) page = 0
                 else if (NativeLibrary.cashewXYScript(2, delta)) { scriptKind = 2; page = 0 }
             }
-            // POKÉMON e BOLSA da batalha: o núcleo abre a tela do próprio jogo lado a lado (bit 8).
-            BATTLE_PARTY -> NativeLibrary.cashewXYScript(23, intArrayOf(0))
-            BATTLE_BAG -> NativeLibrary.cashewXYScript(23, intArrayOf(1))
             in OPT_DEC until OPT_DEC + 3 -> { val r = code - OPT_DEC; wanted[r] = maxOf(0, wanted[r] - 1) }
             in OPT_INC until OPT_INC + 3 -> { val r = code - OPT_INC; wanted[r] = minOf(OPTION_VALUES[r].size - 1, wanted[r] + 1) }
         }
@@ -1323,7 +1322,6 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     /** As telas próprias estão na frente (e o jogo não deve receber estes botões)? */
     private fun ownsPad(): Boolean = if (gameSummary()) false else when (state[0]) {
         2 -> true // menu nativo do X (o B com a página fechada ainda vai ao jogo, ver back())
-        3 -> true // comandos nativos da batalha (os golpes, cena 4, são recortes do jogo tratados pelo emulador)
         else -> false
     }
 
@@ -1419,7 +1417,6 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         state[0] == 2 && page == 0 -> false
         state[0] == 2 -> { local(CLOSE_PAGE); true }
         state[0] == 5 -> { NativeLibrary.cashewXYAction(13, state[1]); true }
-        state[0] == 3 && page != 0 -> { local(CLOSE_PAGE); true }
         else -> true
     }
 
@@ -1501,43 +1498,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         else -> null
     }
 
-    /** Comandos no estilo das fotos (Omega Ruby / Sun & Moon): FIGHT grande, BAG / RUN / POKÉMON embaixo. */
-    private fun commands(c: Canvas) {
-        val shift = edgeShift()
-        // Tamanho e posição medidos nas fotos do FullDex (Omega Ruby / Sun & Moon): ~28% da largura, rente ao canto.
-        val right = 394f + shift
-        val left = right - 108f
-        prompt(c, left - 6f, "O que fazer?")
-        val fight = RectF(left, 199f, right, 216f)
-        bar(c, fight, 0xffd92f3a.toInt(), "FIGHT", 10f, 5)
-        // Selo da Poké Bola à esquerda, como o ícone do Pokémon no Omega Ruby.
-        val cx = fight.left + 9f
-        val cy = fight.centerY()
-        paint.shader = null
-        paint.style = Paint.Style.FILL
-        paint.color = 0xfff04848.toInt()
-        c.drawArc(RectF(cx - 5f, cy - 5f, cx + 5f, cy + 5f), 180f, 180f, true, paint)
-        paint.color = -1
-        c.drawArc(RectF(cx - 5f, cy - 5f, cx + 5f, cy + 5f), 0f, 180f, true, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.2f
-        paint.color = 0xff222222.toInt()
-        c.drawCircle(cx, cy, 7f, paint)
-        c.drawLine(cx - 7f, cy, cx + 7f, cy, paint)
-        paint.style = Paint.Style.FILL
-        paint.color = -1
-        c.drawCircle(cx, cy, 2.2f, paint)
-        val w = (right - left - 4f) / 3f
-        val labels = arrayOf("BAG", "RUN", "POKÉMON")
-        val colors = intArrayOf(0xffe8b923.toInt(), 0xff3c8fe0.toInt(), 0xff4fb548.toInt())
-        val actions = intArrayOf(BATTLE_BAG, 7, BATTLE_PARTY)
-        for (i in 0..2) {
-            val x = left + i * (w + 2f)
-            bar(c, RectF(x, 219f, x + w, 234f), colors[i], labels[i], if (i == 2) 5.6f else 7f, actions[i])
-        }
-    }
-
-    /** Faixa de mensagem à esquerda dos botões ("O que Chespin vai fazer?"). */
+    /** Faixa "O que fazer?" no alto à esquerda (os botões de comando são recortes do jogo, à direita). */
     private fun prompt(c: Canvas, right: Float, value: String) {
         // No alto, para não cobrir a barra de HP do seu Pokémon, que o jogo desenha embaixo à esquerda.
         val r = RectF(4f - side, 4f, min(right, 190f - side), 20f) // rente à esquerda
@@ -1628,8 +1589,6 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         private const val PAGE_OPTIONS = -6
         private const val SAVE_YES = 207
         private const val OPT_CONFIRM = 208
-        private const val BATTLE_PARTY = 209
-        private const val BATTLE_BAG = 213
         /** Tamanho do estado: nunca menor que o Snapshot do núcleo (hoje 76), senão o cashewXYState devolve false. */
         private const val STATE_SIZE = 76
         private const val PAGE_PARTY = -5

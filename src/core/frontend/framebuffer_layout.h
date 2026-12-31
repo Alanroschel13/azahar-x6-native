@@ -50,10 +50,20 @@ struct FramebufferLayout {
         Common::Rectangle<float> src;
         bool capsule = false;
         float mask_cx = 0, mask_cy = 0, mask_rx = 0, mask_ry = 0; ///< elipse do botão (frações da tela de baixo)
+        /// Ponto da tela de baixo (frações) que recebe o toque; negativo = centro da máscara (mask_cx, mask_cy).
+        float touch_x = -1, touch_y = -1;
+        /// Elipse da máscara fora do centro do recorte (círculo cortado pela borda): o toque segue a elipse real.
+        bool exact_mask = false;
 
         bool Contains(u32 x, u32 y) const {
             if (x < dst.left || x >= dst.right || y < dst.top || y >= dst.bottom)
                 return false;
+            if (exact_mask && mask_rx > 0 && mask_ry > 0) {
+                const float u = src.left + (x - dst.left + 0.5f) / dst.GetWidth() * (src.right - src.left);
+                const float v = src.top + (y - dst.top + 0.5f) / dst.GetHeight() * (src.bottom - src.top);
+                const float ex = (u - mask_cx) / mask_rx, ey = (v - mask_cy) / mask_ry;
+                return ex * ex + ey * ey <= 1.f;
+            }
             float dx = std::abs(2.f * (x - dst.left) / dst.GetWidth() - 1.f);
             const float dy = 2.f * (y - dst.top) / dst.GetHeight() - 1.f;
             if (capsule)
