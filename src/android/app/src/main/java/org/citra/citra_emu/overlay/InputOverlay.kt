@@ -51,7 +51,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
     private val overlayDpads: MutableSet<InputOverlayDrawableDpad> = HashSet()
     private val overlayJoysticks: MutableSet<InputOverlayDrawableJoystick> = HashSet()
     private var isInEditMode = false
-    private val xyOverlay = XYOverlay(this)
+    // Cashew: a tela única pergunta se um toque caiu num botão do controle (a cruz, A, B...), para não engoli-lo.
+    private val xyOverlay = XYOverlay(this) { x, y ->
+        overlayButtons.any { it.bounds.contains(x, y) } || overlayDpads.any { it.bounds.contains(x, y) }
+    }
 
     override fun onDetachedFromWindow() {
         xyOverlay.stop()

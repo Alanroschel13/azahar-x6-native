@@ -49,6 +49,20 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Ícones por coerência, toques no controle e seta do menu (Claude)
+
+- **Log do build 36:**
+  - ícone 1 = 40x30, formato 7, 4096 bytes;
+  - 721 ícones vindos de a/0/9/3;
+  - mesmo assim, a imagem saiu como ruído em blocos 2x2.
+  - "Save do jogo não achado na memória": a Bolsa e a Pokédex nativas ficam indisponíveis.
+- **Feito:**
+  - `xy_icons`: para 16 bits, testa 8 organizações e fica com a de figura mais coerente. As organizações combinam ordem 8x8 em Z ou linear, de cima ou de baixo, e RGBA5551 ou RGBA4. A pontuação favorece vizinhos opacos, borda transparente e alfa limpo. O primeiro ícone decide para todos. O teste sintético acerta as 8, salvo a inversão vertical, que é indistinguível; nesse caso fica de cima para baixo. O log mostra os primeiros 32 bytes do ícone 1, se veio comprimido e o modo escolhido.
+  - A tela própria que cobre a tela inteira deixava os botões do controle sem toque. Agora um toque num botão do controle só fica com a tela própria se cair num botão dela.
+  - A seta do menu acompanha a cruz e começa no último item usado.
+  - O usuário mandou a ROM pelo Drive (2 GB): o conector não baixa arquivos desse tamanho. A leitura continua no aparelho.
+- **Pendente:** achar o save na memória quando o time em RAM não está no formato do save. O log diz "não achado".
+
 ### 31/12/2026 • Botões do controle nas telas próprias e correção dos ícones (Claude)
 
 - **Relato (build 35):** os ícones vieram embaralhados, e a cruz e o A/B não funcionam nas telas próprias nem na batalha.

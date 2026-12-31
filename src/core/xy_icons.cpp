@@ -186,71 +186,131 @@ u32 Pow2(u32 v) {
     return p;
 }
 
+// Lê um pixel de 16 bits em RGBA5551 ou RGBA4.
+u32 Pixel16(const u8* p, bool rgba4) {
+    const u16 v = static_cast<u16>(p[0] | p[1] << 8);
+    if (rgba4) {
+        const u32 r = (v >> 12) & 15, g = (v >> 8) & 15, b = (v >> 4) & 15, a = v & 15;
+        return (a * 17) << 24 | (r * 17) << 16 | (g * 17) << 8 | (b * 17);
+    }
+    const u32 r = (v >> 11) & 31, g = (v >> 6) & 31, b = (v >> 1) & 31, a = v & 1;
+    return (a ? 0xFFu : 0u) << 24 | ((r << 3) | (r >> 2)) << 16 | ((g << 3) | (g >> 2)) << 8 | ((b << 3) | (b >> 2));
+}
+
+u32 Morton8(u32 x, u32 y) {
+    static constexpr u8 xl[8] = {0x00, 0x01, 0x04, 0x05, 0x10, 0x11, 0x14, 0x15};
+    static constexpr u8 yl[8] = {0x00, 0x02, 0x08, 0x0a, 0x20, 0x22, 0x28, 0x2a};
+    return xl[x & 7] + yl[y & 7];
+}
+
+// Quanto a figura parece uma figura: pixels opacos com vizinhos opacos contam, pixels soltos descontam.
+long Coherence(const std::vector<u32>& px, u32 w, u32 h) {
+    long score = 0, opaque = 0;
+    auto op = [&](int x, int y) {
+        return x >= 0 && y >= 0 && x < static_cast<int>(w) && y < static_cast<int>(h) && (px[y * w + x] >> 24) > 16;
+    };
+    for (int y = 0; y < static_cast<int>(h); ++y)
+        for (int x = 0; x < static_cast<int>(w); ++x) {
+            if (!op(x, y))
+                continue;
+            ++opaque;
+            const int n = op(x - 1, y) + op(x + 1, y) + op(x, y - 1) + op(x, y + 1);
+            score += n >= 3 ? 2 : n == 0 ? -4 : 0;
+        }
+    if (opaque < static_cast<long>(w * h) / 20)
+        return -1000000;
+    // Ícones têm a borda transparente e alfa quase sempre 0 ou cheio: borda opaca e alfa parcial descontam.
+    long border = 0, partial = 0;
+    for (u32 x = 0; x < w; ++x)
+        border += op(x, 0) + op(x, h - 1);
+    for (u32 y = 0; y < h; ++y)
+        border += op(0, y) + op(w - 1, y);
+    for (const u32 c : px) {
+        const u32 a = c >> 24;
+        partial += a > 0 && a < 0xFF;
+    }
+    return score - border * 6 - partial * 3;
+}
+
+std::atomic<int> chosen_mode{-1};
+
 // Decodifica e recorta ao contorno (pixels com alfa).
 std::vector<int> Decode(std::span<const u8> f) {
     const auto clim = ReadClim(f);
     if (!clim || !clim->width || !clim->height || clim->width > 256 || clim->height > 256)
         return {};
-    // O formato pode vir na numeração do arquivo CLIM ou já na da GPU: fica com a combinação de formato e
-    // tamanho (potência de 2 ou múltiplo de 8) que bate exatamente com os bytes da imagem.
-    using F = Pica::TexturingRegs::TextureFormat;
-    std::vector<F> formats;
-    if (const auto g = GpuFormat(clim->format))
-        formats.push_back(*g);
-    if (clim->format <= 13)
-        formats.push_back(static_cast<F>(clim->format));
-    const u32 a8w = (clim->width + 7) & ~7u, a8h = (clim->height + 7) & ~7u;
-    const std::pair<u32, u32> sizes[] = {{Pow2(clim->width), Pow2(clim->height)}, {a8w, a8h},
-                                         {Pow2(clim->width), a8h}, {a8w, Pow2(clim->height)}};
-    Pica::Texture::TextureInfo info{};
-    bool fit = false;
-    for (const F format : formats) {
+    std::vector<u32> px;
+    u32 tw = 0, th = 0;
+    const bool sixteen = clim->format == 7 || clim->format == 8 || clim->format == 5;
+    if (sixteen) {
+        // Pixels de 16 bits: testa as organizações possíveis (8x8 em ordem Z ou linear, de cima ou de baixo,
+        // RGBA5551 ou RGBA4) e fica com a que forma a figura mais coerente.
+        const u32 a8w = (clim->width + 7) & ~7u, a8h = (clim->height + 7) & ~7u;
+        const std::pair<u32, u32> sizes[] = {{Pow2(clim->width), Pow2(clim->height)}, {a8w, a8h}};
+        long best = -2000000;
+        int mode = chosen_mode.load();
         for (const auto [w, h] : sizes) {
-            info.format = format;
-            info.width = w;
-            info.height = h;
-            info.SetDefaultStride();
-            if (static_cast<std::size_t>(info.stride) * (h / 8) == clim->data) {
-                fit = true;
-                break;
+            if (static_cast<std::size_t>(w) * h * 2 > clim->data)
+                continue;
+            for (int m = 0; m < 8; ++m) {
+                if (mode >= 0 && m != mode)
+                    continue;
+                const bool rgba4 = m & 1, tiled = !(m & 2), flip = m & 4;
+                std::vector<u32> img(w * h);
+                for (u32 y = 0; y < h; ++y)
+                    for (u32 x = 0; x < w; ++x) {
+                        const u32 yy = flip ? h - 1 - y : y;
+                        const std::size_t at = tiled ? ((yy / 8) * (w / 8) + x / 8) * 64 + Morton8(x, yy) : yy * w + x;
+                        img[y * w + x] = Pixel16(f.data() + at * 2, rgba4);
+                    }
+                // Empate entre RGBA5551 e RGBA4 (mesmo contorno, alfa limpo nos dois): só o RGBA4 verdadeiro tem
+                // alfa limpo lido como RGBA4, então ele leva o desempate.
+                const long score = Coherence(img, w, h) + (rgba4 ? 1 : 0);
+                if (score > best) {
+                    best = score;
+                    px = std::move(img);
+                    tw = w;
+                    th = h;
+                    if (mode < 0)
+                        chosen_mode = m; // a primeira figura boa decide para todas
+                }
             }
-        }
-        if (fit)
-            break;
-    }
-    // Sem tamanho exato: aceita uma sobra pequena de alinhamento no fim, só no formato do arquivo.
-    for (int pass = 0; !fit && pass < 1 && !formats.empty(); ++pass) {
-        for (const auto [w, h] : sizes) {
-            info.format = formats.front();
-            info.width = w;
-            info.height = h;
-            info.SetDefaultStride();
-            const std::size_t need = static_cast<std::size_t>(info.stride) * (h / 8);
-            if (need <= clim->data && clim->data - need < 0x200) {
-                fit = true;
+            if (!px.empty())
                 break;
-            }
         }
+    } else {
+        using F = Pica::TexturingRegs::TextureFormat;
+        const auto format = GpuFormat(clim->format);
+        if (!format)
+            return {};
+        Pica::Texture::TextureInfo info{};
+        info.format = *format;
+        info.width = Pow2(clim->width);
+        info.height = Pow2(clim->height);
+        info.SetDefaultStride();
+        if (static_cast<std::size_t>(info.stride) * (info.height / 8) > clim->data)
+            return {};
+        tw = info.width;
+        th = info.height;
+        px.resize(tw * th);
+        for (u32 y = 0; y < th; ++y)
+            for (u32 x = 0; x < tw; ++x) {
+                const auto c = Pica::Texture::LookupTexture(f.data(), x, y, info);
+                px[y * tw + x] = static_cast<u32>(c.a()) << 24 | c.r() << 16 | c.g() << 8 | c.b();
+            }
+        (void)sizeof(F);
     }
-    if (!fit)
+    if (px.empty())
         return {};
-    // Decodifica a textura inteira (potência de 2) e recorta pelo alfa: não importa onde a imagem fica dentro dela.
-    // LookupTexture já conta y de cima para baixo (o rasterizador por software inverte t antes de chamá-la).
-    const u32 tw = info.width, th = info.height;
-    std::vector<u32> px(tw * th);
     int x0 = tw, y0 = th, x1 = -1, y1 = -1;
-    for (u32 y = 0; y < th; ++y) {
-        for (u32 x = 0; x < tw; ++x) {
-            const auto c = Pica::Texture::LookupTexture(f.data(), x, y, info);
-            px[y * tw + x] = static_cast<u32>(c.a()) << 24 | c.r() << 16 | c.g() << 8 | c.b();
-            if (c.a() > 16) {
+    for (u32 y = 0; y < th; ++y)
+        for (u32 x = 0; x < tw; ++x)
+            if ((px[y * tw + x] >> 24) > 16) {
                 x0 = std::min<int>(x0, x);
                 y0 = std::min<int>(y0, y);
                 x1 = std::max<int>(x1, x);
                 y1 = std::max<int>(y1, y);
             }
-        }
-    }
     if (x1 < 0)
         return {};
     std::vector<int> out{x1 - x0 + 1, y1 - y0 + 1};
@@ -302,6 +362,16 @@ void Load(std::shared_ptr<FileSys::RomFSReader> romfs, unsigned gen) {
                 LOG_INFO(Core, "[cashew] tela única: ícone 1 = {}x{}, formato {}, {} bytes de imagem", c->width, c->height,
                          c->format, c->data);
         }
+        {
+            const auto f = Entry(garc, 1);
+            const auto raw = Cashew::XY::File(garc, 1);
+            std::string hex;
+            for (std::size_t i = 0; i < 32 && i < f.size(); ++i)
+                hex += fmt::format("{:02x}", f[i]);
+            LOG_INFO(Core, "[cashew] tela única: ícone 1 começa com {} (arquivo {} bytes, comprimido: {}), modo {}", hex,
+                     raw ? raw->size() : 0, raw && !raw->empty() && (*raw)[0] == 0x11 ? "sim" : "não",
+                     chosen_mode.load());
+        }
         LOG_INFO(Core, "[cashew] tela única: {} ícones lidos do jogo ({})", found.size(), file.path);
         std::scoped_lock lock(mutex);
         if (gen == generation)
@@ -326,6 +396,7 @@ void Start() {
 
 void Reset() {
     ++generation;
+    chosen_mode = -1;
     started = false;
     std::scoped_lock lock(mutex);
     icons.clear();

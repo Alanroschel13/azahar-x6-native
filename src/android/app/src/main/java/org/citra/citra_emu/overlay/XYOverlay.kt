@@ -17,7 +17,7 @@ import kotlin.math.min
  * Interface de tela única do X/Y, redesenhada em código (nada é recortado da tela de baixo).
  * Um só espaço de 400 x 240 para desenhar e tocar. Os IDs de ação seguem xy/xy.h.
  */
-internal class XYOverlay(private val host: View) {
+internal class XYOverlay(private val host: View, private val overControl: (Int, Int) -> Boolean = { _, _ -> false }) {
     init {
         active = this
     }
@@ -1239,12 +1239,9 @@ internal class XYOverlay(private val host: View) {
         }
         val all = targets()
         if (all.isEmpty()) return state[0] in 2..5
-        val cur = all.firstOrNull { it.second == focus }
         focusVisible = true
-        if (cur == null) {
-            focus = defaultFocus(all)
-            return true
-        }
+        if (all.none { it.second == focus }) focus = defaultFocus(all) // começa no item lembrado e já anda
+        val cur = all.first { it.second == focus }
         val cx = cur.first.centerX()
         val cy = cur.first.centerY()
         var best: Pair<RectF, Int>? = null
@@ -1260,6 +1257,7 @@ internal class XYOverlay(private val host: View) {
             if (score < bestScore) { bestScore = score; best = t }
         }
         best?.let { focus = it.second }
+        if (state[0] == 2 && page == 0 && focus in 100..106) menuCursor = focus - 100 // a seta acompanha a cruz
         return true
     }
 
@@ -1290,7 +1288,7 @@ internal class XYOverlay(private val host: View) {
     private fun drawFocus(c: Canvas) {
         if (!focusVisible) return
         val t = targets().firstOrNull { it.second == focus } ?: return
-        if (t.first.width() > 300f) return
+        if (t.first.width() > 300f || t.second in 100..106) return // no menu, a seta vermelha já mostra o item
         brackets(c, t.first)
     }
 
@@ -1546,7 +1544,10 @@ internal class XYOverlay(private val host: View) {
         val x = (e.getX(index) - dx) / scale
         val y = (e.getY(index) - dy) / scale
         // Prefere o botão por cima do painel; a Equipe nativa cobre a tela toda e não deixa toque vazar para o jogo.
-        val hit = hits.lastOrNull { it.first.contains(x, y) && it.second >= 0 }
+        // Um toque num botão do controle (cruz, A, B...) só fica com a tela própria se cair num botão dela.
+        val action = hits.lastOrNull { it.first.contains(x, y) && it.second >= 0 }
+        if (action == null && overControl(e.getX(index).toInt(), e.getY(index).toInt())) return false
+        val hit = action
             ?: hits.firstOrNull { it.first.contains(x, y) }
             ?: if (nativeParty() || (state[0] == 2 && (page != 0 || state[2] and 4 != 0)) || (state[0] == 3 && page in 7..10))
                 RectF(0f, 0f, 400f, 240f) to -1 else return false
