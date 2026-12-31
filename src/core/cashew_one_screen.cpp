@@ -28,6 +28,8 @@ struct Step {
     bool to_wait{}; // batalha: volta a esperar o próximo turno
     int capture{};  // etiqueta da captura da tela de baixo pedida nesta etapa (0 = nenhuma)
     bool live{};    // Resumo do jogo aberto (script 10): liga a captura contínua do modelo
+    bool summary{}; // Resumo do jogo aberto (script 13): mostra as duas telas reais lado a lado
+    bool back{};    // toque que volta da Equipe do jogo ao menu do X depois do Resumo (script 13)
 };
 std::atomic<bool> capture_wanted{false};
 int capture_tag{}, captured_tag{};
@@ -47,6 +49,9 @@ u32 live_wait{}, live_skip{}, live_serial{}, live_read{};
 u32 live_idle{}; // leituras do HID sem a interface pedir quadro: se passar do limite, fecha o Resumo do jogo
 std::vector<u32> live_pixels;
 unsigned live_w{}, live_h{};
+// Resumo do próprio jogo (script 13): as duas telas reais lado a lado, toque e botões direto ao jogo.
+bool game_summary{}, summary_opening{}, summary_back{};
+bool status_loaded{}, pokelist_loaded{}; // DllStatus (Resumo) e DllPokeList (Equipe do jogo) carregados
 constexpr u32 kSecond = 234;
 // Quanto tempo um toque fica apertado (leituras do HID). O jogo roda a 30 quadros: 4 leituras (17 ms) às vezes
 // caíam entre dois quadros e o toque se perdia, por isso o usuário precisava tocar 2 ou 3 vezes.
@@ -94,6 +99,44 @@ void LiveOff() {
     live_pixels.clear();
 }
 
+void SummaryOff() {
+    if (game_summary)
+        ++version;
+    game_summary = summary_opening = summary_back = false;
+}
+
+// Volta da Equipe do jogo ao menu do X que espera um toque (script 13) ainda não aplicado: o usuário saiu de
+// tudo pelo X vermelho do jogo, então o toque é cancelado.
+void CancelSummaryBack() {
+    if (!summary_back)
+        return;
+    summary_back = false;
+    script.clear();
+    script_active = script_quiet = false;
+    script_wait = 0;
+    live_restore = false;
+    ++version;
+}
+
+// Volta da Equipe do jogo ao menu do X por baixo, depois do Resumo do jogo (script 13). Cada toque espera ~1 s
+// (no log real o toque que funcionou veio 1,67 s depois) e só sai se a Equipe do jogo ainda estiver aberta e o
+// campo não tiver voltado (decidido em PollXY); até 2 tentativas. A Equipe própria fica na frente (live_restore).
+void StartSummaryBack() {
+    // Segunda tentativa só 3 s depois: se o primeiro toque pegou mas a Equipe do jogo ainda não descarregou, o
+    // segundo cairia no menu do X, onde (295,222) é o botão que fecha o menu.
+    Step first = Tap(295, 222, 3 * kSecond), second = Tap(295, 222, kSecond);
+    first.back = second.back = true;
+    script.clear();
+    script.push_back({{}, kSecond});
+    script.push_back(first);
+    script.push_back(second);
+    script.push_back({{}, kSecond / 4, true, false});
+    script_active = script_quiet = true;
+    script_wait = 0;
+    summary_back = live_restore = true;
+    ++version;
+}
+
 // Fecha o Resumo do jogo por baixo: volta duas vezes (Resumo, Equipe) até o menu do X, como o fim do script 7.
 void StartLiveClose() {
     const u32 settle = live_skip; // resto da transição de uma troca recente: o toque não pode cair nela
@@ -121,6 +164,19 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
     res.cashew_version = version.load();
     if (!w || !h)
         return res;
+
+    if (xy && game_summary) {
+        // Resumo do próprio jogo: tela de cima (400x240) à esquerda e a de baixo (320x240) à direita, mesma
+        // altura, juntas 720x240 na maior escala que cabe em toda a largura. O toque na direita vai ao jogo.
+        const unsigned tw = width * 240 <= height * 720 ? width : height * 3;
+        const unsigned th = tw / 3;
+        const unsigned left = (width - tw) / 2, top = portrait ? 0 : (height - th) / 2;
+        const unsigned split = left + tw * 400 / 720;
+        res.top_screen = {left, top, split, top + th};
+        res.bottom_screen_enabled = true;
+        res.bottom_screen = {split, top, left + tw, top + th};
+        return res;
+    }
 
     // X/Y: a tela de baixo nunca aparece. Equipe e golpes são redesenhados pela interface nativa.
     // Só a Bolsa e a troca na batalha ainda usam a tela do jogo, até ganharem a versão nativa.
@@ -168,8 +224,36 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
 }
 
 void OnModule(const std::string& name, bool loaded) {
+    if (name == "DllStatus" || name == "DllPokeList") {
+        std::scoped_lock lock(mutex);
+        const bool status = name == "DllStatus";
+        (status ? status_loaded : pokelist_loaded) = loaded;
+        if (!xy || loaded)
+            return;
+        if (!status) {
+            CancelSummaryBack(); // a Equipe do jogo fechou antes do toque: nada a voltar
+            if (game_summary && !status_loaded)
+                SummaryOff();
+            return;
+        }
+        if (!game_summary)
+            return;
+        // O Resumo do jogo fechou (B ou voltar). Se a Equipe do jogo ficou aberta, volta dela ao menu do X por
+        // baixo; a Equipe própria continua na frente até o campo voltar (live_restore).
+        SummaryOff();
+        if (pokelist_loaded && !battle)
+            StartSummaryBack();
+        return;
+    }
     if (name == "DllField") {
         std::scoped_lock lock(mutex);
+        if (xy && loaded && (game_summary || summary_back)) {
+            // O campo voltou com o Resumo do jogo na frente (X vermelho do jogo): sai de tudo, volta ao campo.
+            CancelSummaryBack();
+            SummaryOff();
+            field = false; // segue o caminho normal abaixo: Equipe própria fechada, campo
+        }
+        const bool restoring = live_restore;
         if (loaded)
             live_restore = false;
         if (xy && script_active) {
@@ -181,6 +265,12 @@ void OnModule(const std::string& name, bool loaded) {
             // O campo mudou sem sequência com o Resumo do jogo aberto: fecha o Resumo por garantia.
             field = loaded;
             StartLiveClose();
+            return;
+        }
+        if (xy && loaded && restoring && !battle) {
+            // O campo voltou depois de uma sequência de volta já terminada: era o menu do X, a Equipe própria segue.
+            field = true;
+            ++version;
             return;
         }
         if (xy && field != loaded) {
@@ -203,6 +293,7 @@ void OnModule(const std::string& name, bool loaded) {
     script.clear();
     script_active = script_quiet = false;
     LiveOff();
+    SummaryOff();
     live_restore = false;
     detail = bag = false;
     sampling = supported && battle;
@@ -222,8 +313,9 @@ void TogglePanel() {
 
 void OnPad(bool x_pressed, bool b_pressed) {
     std::scoped_lock lock(mutex);
-    if (!supported || script_active)
-        return; // durante a sequência automática os botões não chegam ao jogo (ver PollXY)
+    if (!supported || script_active || game_summary)
+        return; // durante a sequência automática os botões não chegam ao jogo (ver PollXY); no Resumo do jogo
+                // eles são do jogo
     if (b_pressed && view == View::Menu) {
         if (xy && detail && !battle && bag) {
             // B fecha a Bolsa do jogo e volta ao menu.
@@ -283,6 +375,8 @@ void Reset(u64 id) {
     script_active = script_quiet = false;
     script_wait = 0;
     LiveOff();
+    SummaryOff();
+    status_loaded = pokelist_loaded = false;
     live_restore = false;
     capture_wanted = false;
     capture_pixels.clear();
@@ -304,7 +398,8 @@ static void RefreshScene() {
     Scene next = Scene::Hidden;
     // Abrir a Equipe e o Resumo do jogo descarrega o campo (DllField): enquanto o Resumo ao vivo ou a sequência
     // dele correm por baixo, a Equipe própria continua na frente.
-    const bool here = field || live || live_opening || live_restore || (script_active && script_quiet);
+    const bool here = field || live || live_opening || live_restore || game_summary ||
+                      (script_active && script_quiet);
     if (xy && here && !battle && !manual)
         next = view == View::Menu ? (detail ? Scene::Detail : Scene::Menu) : Scene::Field;
     if (xy && battle) {
@@ -328,7 +423,8 @@ Snapshot ReadXY() {
     out[0] = static_cast<int>(session.scene);
     out[1] = static_cast<int>(session.revision);
     // As sequências do Resumo ao vivo correm por baixo sem deixar a interface própria ocupada.
-    out[2] = battle | (bag << 1) | ((script_active && !script_quiet) << 2);
+    // Bit 3: Resumo do próprio jogo na tela (a interface própria fica transparente).
+    out[2] = battle | (bag << 1) | ((script_active && !script_quiet) << 2) | (game_summary << 3);
     for (unsigned i = 0; i < session.party.size(); ++i) {
         const auto& m = session.party[i];
         const unsigned at = 3 + i * 11;
@@ -348,11 +444,13 @@ bool RequestXY(int action, u32 stamp) {
     std::scoped_lock lock(mutex);
     RefreshScene();
     const auto a = static_cast<Action>(action);
-    if (xy && (live || live_opening)) {
+    if (xy && game_summary)
+        return false; // a tela do jogo está na frente: a entrada vai direto a ele
+    if (xy && (live || live_opening || summary_opening)) {
         // Com o Resumo do jogo aberto por baixo, só a saída da Equipe própria passa: fecha o Resumo antes.
         if (a != Action::Back || !session.Accepts(a, stamp) || view != View::Menu || !detail || bag || battle)
             return false;
-        if (live_opening)
+        if (live_opening || summary_opening)
             live_close_after = true;
         else
             StartLiveClose();
@@ -421,6 +519,7 @@ XYInput PollXY(bool enabled) {
         if (!enabled || !xy) {
             script.clear();
             LiveOff();
+            SummaryOff();
         } else if (script_wait) {
             --script_wait;
             return {};
@@ -447,6 +546,32 @@ XYInput PollXY(bool enabled) {
                     live_wait = 0;
                     live_skip = kLiveSkip;
                     live_pixels.clear();
+                }
+            }
+            if (step.summary) {
+                summary_opening = false;
+                if (live_close_after) {
+                    StartLiveClose(); // o Resumo próprio fechou enquanto o do jogo abria
+                } else if (status_loaded) {
+                    game_summary = true;
+                    ++version; // relayout: as duas telas do jogo lado a lado
+                } else if (pokelist_loaded) {
+                    StartSummaryBack(); // o SUMMARY não abriu e o jogo ficou na Equipe: volta ao menu do X
+                }
+                // sem Resumo nem Equipe do jogo: a sequência termina e a Equipe própria continua
+            }
+            if (step.back) {
+                if (pokelist_loaded && !field) {
+                    summary_back = false; // o toque saiu: o campo que voltar agora é o fim da sequência
+                } else {
+                    // A Equipe do jogo já fechou (ou o campo voltou): nada a tocar, encerra a sequência. Sem nenhum
+                    // toque dado foi o X vermelho do jogo: o campo que voltar fecha a Equipe própria também.
+                    if (summary_back)
+                        live_restore = false;
+                    pending = {};
+                    script.clear();
+                    script_wait = 0;
+                    summary_back = false;
                 }
             }
             if (step.end) {
@@ -492,6 +617,9 @@ XYInput PollXY(bool enabled) {
             }
         }
     }
+    // Proteção: Resumo do jogo ligado sem o Resumo nem a Equipe do jogo carregados não existe; desliga.
+    if (game_summary && (!enabled || !xy || battle || (!status_loaded && !pokelist_loaded)))
+        SummaryOff();
     if (!enabled || !xy || (!pending.buttons && !script_active && pending_version != version))
         pending = {};
     auto result = pending;
@@ -500,7 +628,7 @@ XYInput PollXY(bool enabled) {
     result.exclusive = script_active || live;
     // Com o menu próprio aberto no campo, o menu do X do jogo fica aberto e escondido atrás.
     // O A e os direcionais iriam para ele (abrindo a Equipe do jogo, que só tem fundo verde em cima).
-    if (xy && field && !battle && view == View::Menu && !bag)
+    if (xy && field && !battle && view == View::Menu && !bag && !game_summary)
         result.mask = 0x1u | 0xF0u | 0x800u | 0xF0000000u; // A, cruz, Y e direções do analógico
     if (pending.frames && --pending.frames == 0)
         pending = {};
@@ -657,7 +785,7 @@ bool RunScript(int kind, const std::vector<int>& args) {
     }
     if (kind == 12) {
         // Fecha o Resumo do jogo. Se ainda está abrindo, fecha logo que abrir (nunca fica preso no Resumo).
-        if (live_opening) {
+        if (live_opening || summary_opening) {
             live_close_after = true;
             live_dirs.clear();
             return true;
@@ -668,7 +796,7 @@ bool RunScript(int kind, const std::vector<int>& args) {
         RefreshScene();
         return true;
     }
-    if (script_active || pending.frames || live)
+    if (script_active || pending.frames || live || game_summary)
         return false;
     if (kind == 3) {
         // Troca na batalha: POKÉMON, o Pokémon escolhido na grade 2x3 e SWITCH (gravação do usuário).
@@ -714,6 +842,28 @@ bool RunScript(int kind, const std::vector<int>& args) {
     // Da Equipe própria (detail sem bag) só as sequências da Equipe (6 a 9); o menu do X do jogo está aberto atrás.
     if (battle || !field || view != View::Menu || bag || (detail && kind < 6))
         return false;
+    if (kind == 13) {
+        // Resumo do próprio jogo: Equipe, o Pokémon e SUMMARY. Com o jogo já no Resumo (2,5 s) as duas telas reais
+        // aparecem lado a lado e toque e botões vão direto ao jogo. A Equipe própria continua aberta atrás.
+        if (args.empty() || args[0] < 0 || args[0] > 5)
+            return false;
+        const auto [cx, cy] = PartyCard(static_cast<unsigned>(args[0]));
+        script.clear();
+        script.push_back(Tap(79, 60, kSecond * 3 / 2));
+        script.push_back(Tap(cx, cy, kSecond));
+        script.push_back(Tap(275, 103, kSecond * 5 / 2));
+        Step on{{}, 0};
+        on.summary = true;
+        script.push_back(on);
+        LiveOff();
+        SummaryOff();
+        summary_opening = true;
+        script_active = script_quiet = true;
+        script_wait = 0;
+        ++version;
+        RefreshScene();
+        return true;
+    }
     if (kind == 10) {
         // Resumo ao vivo: Equipe, o Pokémon e SUMMARY, como o script 7, mas fica no Resumo do jogo. Depois de
         // 2,5 s parado nele liga a captura contínua. A Equipe própria continua aberta (detail não muda).

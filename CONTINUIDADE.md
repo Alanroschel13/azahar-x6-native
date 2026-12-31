@@ -51,6 +51,33 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Resumo = a tela do próprio jogo, remontada lado a lado (Claude + agentes)
+
+- **Decisão do usuário:** o recorte ao vivo dentro de uma caixa (build 45) foi reprovado por parecer colado. O usuário escolheu o caminho 2: o Resumo passa a ser a tela do próprio jogo, remontada.
+- **Como funciona:**
+  - Na Equipe nativa, abrir um integrante dispara o kind 13. O núcleo toca em (79,60), no cartão e em SUMMARY (275,103), numa sequência quieta que mantém a cena 5.
+  - Quando o DllStatus carrega, liga `game_summary`. O `MakeLayout` então mostra as duas telas reais do jogo lado a lado: a de cima à esquerda e a de baixo à direita, juntas 720x240, na largura toda (em 2400x1080: 0..1333 e 1333..2400, com y de 140 a 940).
+  - Botões físicos e toque vão direto ao jogo, sem entrada exclusiva e sem máscara. O XYOverlay fica totalmente passivo (`state[2]` bit 8). O InputOverlay esconde os controles da tela e manda todo toque para a tela de toque do jogo.
+  - **Saída:** o `OnModule` rastreia o DllStatus e o DllPokeList.
+    - B ou voltar do jogo: o DllStatus descarrega. Espera 1 s, toca em (295,222) e repete uma vez 3 s depois se a Equipe do jogo continuar carregada. A Equipe nativa volta com o foco no integrante.
+    - X vermelho: o DllPokeList descarrega ou o DllField carrega antes do toque. Cancela a sequência e vai para o campo.
+    - Se o SUMMARY não pegar (DllStatus não carregou), não liga o modo e volta da Equipe do jogo, se ela abriu.
+  - O vivo (kinds 10 a 12) não é mais chamado pelo Kotlin. O código fica como reserva.
+- **Agentes:**
+  - Juninho fez o núcleo: kind 13, layout, rastreio de módulos e correções W1 a W3.
+  - Rogério fez o Kotlin: rota do Resumo, overlay passivo, controles escondidos, toque direto ao jogo e foco.
+  - O android-auditor revisou duas vezes: PASS e PASS, com os WARNs aplicados (repetição do toque de voltar, X vermelho decidido por evento, checagem do DllStatus, controles por cima da tela de baixo, dedo antigo no próximo Resumo e foco).
+  - Fica um risco aceito: se a Equipe do jogo demorar mais de 3 s para fechar depois de um toque que funcionou, o segundo toque fecharia o menu do X. No log real esse tempo é de cerca de 1,7 s.
+- **Verificado:**
+  - o teste da máquina de estados com ASan/UBSan (`scratchpad/livetest/t.cpp`, fora do repo) passou nos casos de B, repetição, Equipe lenta, SUMMARY sem Resumo, X vermelho, campo no meio da volta, layout, vivo e batalha;
+  - `xy_test` passou;
+  - `assembleVanillaRelWithDebInfo` terminou com BUILD SUCCESSFUL.
+  - **Não testado no aparelho.**
+- **Pendente:**
+  - no aparelho: abrir o Resumo pela Equipe, trocar de integrante pela cruz e pelas Poké Bolas da tela do jogo, abas do Resumo, sair pelo voltar, pelo B e pelo X vermelho;
+  - medir o tempo real dos módulos;
+  - levar o teste para o Catch2.
+
 ### 31/12/2026 • Correção: Resumo ao vivo travava no Resumo do jogo (Claude)
 
 - **Falha no aparelho (build 44):** ao abrir o Resumo, a tela ficou no Resumo original do jogo e os botões pararam de responder.

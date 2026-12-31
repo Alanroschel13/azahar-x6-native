@@ -115,116 +115,72 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         return null
     }
 
-    // ---------- Pokémon ao vivo no Resumo (o Resumo do jogo aberto por trás, na tela escondida) ----------
-    private var liveOn = false // o núcleo aceitou o kind 10: o Resumo do jogo está aberto (ou abrindo) por trás
-    private var liveSent = -1 // integrante em que o Resumo do jogo estará depois dos passos já aceitos (kind 11)
-    private var liveTries = 0
-    private var liveRetryAt = 0L
-    private var liveCloseUntil = 0L // kind 12 recusado (sequência de abertura ainda rodando): tenta de novo até aqui
-    private var liveBitmap: android.graphics.Bitmap? = null // reaproveitado enquanto o tamanho do recorte não muda
-    private var liveFrameSlot = -1
-    private var liveSerial = Int.MIN_VALUE
-    private val liveFrame = IntArray(4 + 192 * 264) // buffer do JNI, reaproveitado em todo quadro
-    private val liveBox = RectF()
+    // ---------- Resumo do próprio jogo (kind 13): as duas telas do jogo lado a lado ----------
+    private var summaryOpening = false // kind 13 aceito, o jogo ainda abrindo o Resumo (a cena continua 5)
+    private var openingUntil = 0L
+    private var summarySlot = -1 // integrante cujo Resumo foi aberto (o foco volta para ele)
+    /** Lido pelo InputOverlay (esconde os controles na tela e manda todo toque ao jogo). */
+    var inGameSummary = false
+        private set
 
-    /** O Resumo 16:9 está na frente: pela Equipe nativa, ou pelo Resumo vivo enquanto o jogo troca de cena por trás. */
-    private fun summaryOpen() = page == 4 && (nativeParty() ||
-        (liveOn && (state[0] == 2 || state[0] == 5) && state[2] and 3 == 0))
+    /** O Resumo do jogo está na frente: a tela única fica transparente e passiva. */
+    private fun gameSummary() = state[2] and 8 != 0
 
-    /** Chamado pelo poll (~30 vezes por segundo): abre, acompanha e fecha o Resumo do jogo por trás. */
-    private fun syncLive() {
-        val now = android.os.SystemClock.uptimeMillis()
-        val target = selected - 20
-        if (!summaryOpen() || party.getOrNull(target) == null) {
-            liveTries = 0
-            if (liveOn || liveCloseUntil > now) closeLive(now)
-            return
+    /** Equipe nativa na frente; durante a abertura do Resumo do jogo ela continua visível (com o aviso). */
+    private fun partyVisible() = state[0] == 5 && (state[2] == 0 || (summaryOpening && state[2] and 0xB == 0))
+
+    /** O Resumo 16:9 antigo (sem rota desde o Resumo do jogo; page 4 não é mais aberta). */
+    private fun summaryOpen() = page == 4 && nativeParty()
+
+    private fun openGameSummary(slot: Int) {
+        if (summaryOpening || inGameSummary) return
+        if (NativeLibrary.cashewXYScript(13, intArrayOf(slot))) {
+            summaryOpening = true
+            summarySlot = slot
+            openingUntil = android.os.SystemClock.uptimeMillis() + 8000L
+            selected = 20 + slot
+            focus = selected
         }
-        if (!liveOn) {
-            // Só da Equipe nativa parada (sem sequência, Bolsa ou batalha); se o núcleo recusar, tenta de novo.
-            if (liveTries < 8 && now >= liveRetryAt && state[2] and 7 == 0) {
-                liveTries++
-                liveRetryAt = now + 700L
-                if (NativeLibrary.cashewXYScript(10, intArrayOf(target))) {
-                    liveOn = true
-                    liveSent = target
-                    liveFrameSlot = -1
-                    liveSerial = Int.MIN_VALUE
-                    liveCloseUntil = 0L
-                }
+    }
+
+    /** Acompanha a abertura e a volta do Resumo do jogo (chamado pelo poll). */
+    private fun trackGameSummary(active: Boolean) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (active && gameSummary()) {
+            if (!inGameSummary) {
+                inGameSummary = true
+                summaryOpening = false
+                finger = -1
+                down = null
+                hits.clear()
+                focusVisible = false
+                host.invalidate() // um último desenho, vazio
             }
             return
         }
-        // Um passo por quadro até o Resumo do jogo chegar ao integrante mostrado. O jogo dá a volta
-        // (último <-> primeiro), então o caminho mais curto pode passar pela volta.
-        val n = party.size
-        if (liveSent != target && n > 1) {
-            val ahead = (target - liveSent + n) % n
-            val dir = if (ahead <= n / 2) 1 else -1
-            if (NativeLibrary.cashewXYScript(11, intArrayOf(dir))) liveSent = (liveSent + dir + n) % n
+        if (inGameSummary) {
+            inGameSummary = false
+            if (active && state[0] == 5 && summarySlot >= 0) {
+                selected = 20 + summarySlot
+                focus = selected
+                page = 0
+                restore = selected to 0 // se a revisão mudar logo em seguida, o foco continua neste cartão
+                restoreTtl = 150 // ~5 s: cobre a volta do Resumo (toques e campo recarregando); depois é descartado
+            }
+            summarySlot = -1
+            host.invalidate()
         }
-        readLive()
-    }
-
-    /** Copia o quadro novo no Bitmap já existente; só cria outro se o tamanho do recorte mudar. */
-    private fun readLive() {
-        val f = liveFrame
-        if (!NativeLibrary.cashewXYLive(f)) return
-        if (f[0] == liveSerial) return // só quadro novo
-        val w = f[2]
-        val h = f[3]
-        if (w <= 0 || h <= 0 || 4 + w * h > f.size) return
-        var bmp = liveBitmap
-        if (bmp == null || bmp.width != w || bmp.height != h) {
-            bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-            liveBitmap = bmp
+        if (summaryOpening && (!active || state[0] != 5 || now > openingUntil)) {
+            summaryOpening = false
+            summarySlot = -1
+            host.invalidate()
         }
-        bmp.setPixels(f, 4, w, 0, 0, w, h)
-        liveSerial = f[0]
-        liveFrameSlot = f[1]
-        host.invalidate()
-    }
-
-    /** Fecha o Resumo do jogo (kind 12). Em batalha ou fora do menu o núcleo já fechou sozinho. */
-    private fun closeLive(now: Long) {
-        val wasOn = liveOn
-        liveOn = false
-        liveFrameSlot = -1
-        if (state[2] and 1 != 0 || state[0] !in 2..5) {
-            liveCloseUntil = 0L
-            return
-        }
-        if (NativeLibrary.cashewXYScript(12, IntArray(0))) {
-            liveCloseUntil = 0L
-            // A Equipe nativa continua aberta (o núcleo não muda detail): nada a reabrir nem a deixar pendurado.
-        } else if (wasOn) {
-            liveCloseUntil = now + 8000L
-        } else if (now >= liveCloseUntil) {
-            liveCloseUntil = 0L
-        }
-    }
-
-    /** Desenha o quadro vivo na caixa do modelo, mantendo a proporção, com filtro (é 3D) e moldura fina. */
-    private fun drawLive(c: Canvas, bmp: android.graphics.Bitmap) {
-        val k = min(66f / bmp.width, 62f / bmp.height)
-        val w = bmp.width * k
-        val h = bmp.height * k
-        liveBox.set(63f - w / 2, 203f - h, 63f + w / 2, 203f)
-        c.save()
-        c.clipRect(liveBox)
-        c.drawBitmap(bmp, null, liveBox, portraitPaint)
-        c.restore()
-        paint.shader = null
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = .55f
-        paint.color = 0xff70675b.toInt()
-        c.drawRect(liveBox, paint)
-        paint.style = Paint.Style.FILL
     }
 
     private var wasBusy = false
     private var afterScript: (() -> Unit)? = null
     private var restore: Pair<Int, Int>? = null // (selected, page) para voltar depois da sequência
+    private var restoreTtl = 0 // polls que o restore ainda vale
     private var partyMode = 0 // 0 normal, 1 mover, 2 itens
     private var firstPick = -1
 
@@ -272,15 +228,11 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
                 after?.invoke()
             }
             wasBusy = busyNow
+            if (restoreTtl > 0 && --restoreTtl == 0) restore = null
             if (!state.contentEquals(next)) {
                 val old = state[1]
                 next.copyInto(state)
-                // Com o Resumo vivo, o jogo muda de cena por trás (Equipe -> Resumo): o Resumo próprio continua aberto.
-                val keepSummary = liveOn && page == 4 && (state[0] == 2 || state[0] == 5) && state[2] and 3 == 0
-                if (state[1] != old && keepSummary) {
-                    hits.clear()
-                    if (down != null) stamp = state[1] // o toque em andamento não se perde na troca de cena
-                } else if (state[1] != old) {
+                if (state[1] != old) {
                     val back = restore?.takeIf { state[0] == 5 }
                     restore = if (back != null) null else restore
                     selected = back?.first ?: -1
@@ -295,18 +247,16 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             }
             // Os ícones chegam do motor nativo alguns instantes depois de abrir o jogo: redesenha até chegarem.
             if (active && next[0] == 5 && partyTick % 8 == 1 && party.any { iconCache[iconKey(it)] == null }) changed = true
-            if (changed) host.invalidate()
-            syncLive()
+            trackGameSummary(active)
+            if (changed && !inGameSummary) host.invalidate()
             host.postDelayed(this, if (active) 32L else 120L)
         }
     }
 
     fun stop() {
-        // A tela única saiu (overlay destruído, toque desligado...): nunca deixar o jogo preso no Resumo.
-        if (liveOn || liveCloseUntil > 0L) closeLive(android.os.SystemClock.uptimeMillis())
-        liveCloseUntil = 0L
-        liveTries = 0
-        liveBitmap = null
+        summaryOpening = false
+        inGameSummary = false
+        summarySlot = -1
         session++
         loading = null
         fontPending = false
@@ -330,6 +280,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             host.post(poll)
         }
         hits.clear()
+        if (gameSummary()) return // Resumo do jogo: nada desenhado por cima
         if (state[0] == 0 || host.width == 0 || host.height == 0) return
         val width = if (summaryOpen()) WIDE else 400f
         scale = min(host.width / width, host.height / 240f)
@@ -357,7 +308,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
                 else -> commands(c)
             }
             4 -> moves(c)
-            5 -> if (nativeParty()) partyScreen(c)
+            5 -> if (partyVisible()) partyScreen(c)
         }
         drawFocus(c)
         c.restore()
@@ -928,6 +879,12 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         darkPill(c, RectF(98f, 218f, 182f, 237f), "⇄  ITENS", PARTY_ITEMS, partyMode == 2)
         roundButton(c, 344f, 227.5f, 0xffd8302a.toInt(), "✕", 13)
         roundButton(c, 378f, 227.5f, 0xff2f74d0.toInt(), "↩", PARTY_BACK)
+        if (summaryOpening) {
+            // Aviso discreto na barra de baixo enquanto o jogo abre o Resumo por baixo.
+            val r = RectF(192f, 219f, 326f, 236f)
+            plate(c, r, 8f, 0xfff8fbff.toInt(), 0xffdce6f3.toInt(), 0xff2c4f9e.toInt())
+            text(c, "Abrindo o resumo…", r.centerX(), r.centerY(), 7.5f)
+        }
     }
 
     private fun partyCard(c: Canvas, r: RectF, slot: Int, m: Mon, marked: Boolean) {
@@ -1161,9 +1118,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         c.drawOval(RectF(29f, 194f, 77f, 200f), paint)
         val art = RectF(30f, 146f, 84f, 200f)
         // Ao vivo quando o jogo já mandou um quadro deste integrante; senão o retrato estático (reserva).
-        val live = liveBitmap?.takeIf { liveOn && liveFrameSlot == slot }
-        if (live != null) drawLive(c, live)
-        else portrait(m)?.let { c.drawBitmap(it, null, art, portraitPaint) }
+        portrait(m)?.let { c.drawBitmap(it, null, art, portraitPaint) }
             ?: iconFor(m)?.let { drawFit(c, it, art, .85f) }
         "●▲■♥★◆".forEachIndexed { i, symbol ->
             text(c, symbol.toString(), 43f + 7f * i, 206f, 5.3f, if (m.markings and (1 shl i) == 0) 0xff96877c.toInt() else dark)
@@ -1467,6 +1422,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
 
     /** O que um botão faz, pelo toque ou pelo A do controle. */
     private fun perform(code: Int) {
+        if (summaryOpening || gameSummary()) return // abrindo o Resumo do jogo: um toque só
         if (code >= 200) {
             local(code)
         } else if (code >= 100) {
@@ -1492,7 +1448,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     private val swallowed = HashSet<Int>()
 
     /** As telas próprias estão na frente (e o jogo não deve receber estes botões)? */
-    private fun ownsPad(): Boolean = if (summaryOpen()) true else when (state[0]) {
+    private fun ownsPad(): Boolean = if (gameSummary()) false else if (summaryOpen() || partyVisible()) true else when (state[0]) {
         2 -> true
         3, 4 -> true
         5 -> nativeParty()
@@ -1506,8 +1462,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     fun onButton(button: Int, pressed: Boolean): Boolean {
         if (!pressed) return swallowed.remove(button)
         if (state[0] == 0 || !ownsPad()) return false
-        // O Resumo vivo convive com a sequência do núcleo por trás: aí a cruz, o A e o B continuam valendo.
-        val busy = state[2] and 4 != 0 && !summaryOpen()
+        val busy = state[2] and 4 != 0 || summaryOpening
         val used = busy || when (button) {
             NativeLibrary.ButtonType.DPAD_UP, NativeLibrary.ButtonType.STICK_LEFT_UP -> move(0f, -1f)
             NativeLibrary.ButtonType.DPAD_DOWN, NativeLibrary.ButtonType.STICK_LEFT_DOWN -> move(0f, 1f)
@@ -1625,6 +1580,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
                 scriptKind = kind
                 afterScript = {
                     restore = -1 to 0
+                    restoreTtl = 150
                     NativeLibrary.cashewXYAction(2, state[1])
                 }
             }
@@ -1632,10 +1588,8 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             firstPick = -1
             return
         }
-        selected = 20 + slot
-        focus = selected
-        detailMove = -1
-        page = 4
+        // O Resumo é a tela do próprio jogo: o núcleo o abre por baixo e mostra as duas telas lado a lado.
+        openGameSummary(slot)
     }
 
     private class SpeciesInfo(val types: IntArray, val growth: Int, var region: Int = 0, var number: Int = 0)
@@ -1760,6 +1714,11 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     // ---------- toque ----------
 
     fun touch(e: MotionEvent): Boolean {
+        if (gameSummary()) { // Resumo do jogo: todo toque vai direto ao jogo
+            finger = -1
+            down = null
+            return false
+        }
         val index = e.actionIndex
         val id = e.getPointerId(index)
         if (e.actionMasked == MotionEvent.ACTION_CANCEL) {
@@ -1789,7 +1748,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         if (action == null && !(summaryOpen() && x in 0f..WIDE && y in 0f..240f) && overControl(e.getX(index).toInt(), e.getY(index).toInt())) return false
         val hit = action
             ?: hits.firstOrNull { it.first.contains(x, y) }
-            ?: if (nativeParty() || summaryOpen() || (state[0] == 2 && (page != 0 || state[2] and 4 != 0)) || (state[0] == 3 && page in 7..10))
+            ?: if (nativeParty() || partyVisible() || summaryOpen() || (state[0] == 2 && (page != 0 || state[2] and 4 != 0)) || (state[0] == 3 && page in 7..10))
                 RectF(0f, 0f, 400f, 240f) to -1 else return false
         down = hit
         stamp = state[1]

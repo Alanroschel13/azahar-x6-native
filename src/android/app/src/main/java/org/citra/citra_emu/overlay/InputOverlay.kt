@@ -96,9 +96,13 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
 
     override fun draw(canvas: Canvas) {
         super.draw(canvas)
-        overlayButtons.forEach { it.draw(canvas) }
-        overlayDpads.forEach { it.draw(canvas) }
-        overlayJoysticks.forEach { it.draw(canvas) }
+        // Cashew: com o Resumo do próprio jogo na frente (duas telas lado a lado), os controles na tela somem
+        // para não cobrir a tela de baixo do jogo, que fica à direita. Voltam quando o Resumo fecha.
+        if (isInEditMode || !xyOverlay.inGameSummary) {
+            overlayButtons.forEach { it.draw(canvas) }
+            overlayDpads.forEach { it.draw(canvas) }
+            overlayJoysticks.forEach { it.draw(canvas) }
+        }
         if (!isInEditMode && preferences.getBoolean("isTouchEnabled", true)) {
             xyOverlay.draw(canvas)
         } else {
@@ -143,6 +147,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             requestUnbufferedDispatch(event)
         }
+
+        // Fora do Resumo do jogo não há dedo dele: um id antigo faria o primeiro toque do próximo Resumo se perder.
+        if (!xyOverlay.inGameSummary) summaryPointer = -1
+        if (xyOverlay.inGameSummary && preferences.getBoolean("isTouchEnabled", true) && gameSummaryTouch(event)) return true
 
         val motionEvent = event.action and MotionEvent.ACTION_MASK
         val isActionDown =
@@ -355,6 +363,46 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
         }
         return true
     }
+
+    /**
+     * Cashew: Resumo do próprio jogo na frente. Todo toque vai direto à tela de toque do jogo, sem virar botão.
+     * Só um dedo que já segurava um botão/cruz/analógico antes do Resumo abrir segue o caminho normal (para soltar).
+     */
+    private var summaryPointer = -1
+
+    private fun gameSummaryTouch(event: MotionEvent): Boolean {
+        val index = event.actionIndex
+        val id = event.getPointerId(index)
+        if (id != summaryPointer && (overlayButtons.any { it.trackId == id } || overlayDpads.any { it.trackId == id } ||
+                overlayJoysticks.any { it.trackId == id })) return false
+        fun x(i: Int): Float = event.getX(i) + marginX()
+        fun y(i: Int): Float = event.getY(i) + marginY()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> if (summaryPointer == -1) {
+                summaryPointer = id
+                NativeLibrary.onTouchEvent(x(index), y(index), true)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val i = event.findPointerIndex(summaryPointer)
+                if (i >= 0) NativeLibrary.onTouchMoved(x(i), y(i))
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> if (id == summaryPointer) {
+                summaryPointer = -1
+                NativeLibrary.onTouchEvent(0f, 0f, false)
+            }
+            MotionEvent.ACTION_CANCEL -> if (summaryPointer != -1) {
+                summaryPointer = -1
+                NativeLibrary.onTouchEvent(0f, 0f, false)
+            }
+        }
+        return true
+    }
+
+    private fun marginX(): Int = if (!CitraSettings.activeSettings.get(BooleanSetting.EXPAND_TO_CUTOUT_AREA)) 0 else
+        ViewCompat.getRootWindowInsets(this)?.displayCutout?.let { it.safeInsetLeft + it.safeInsetRight } ?: 0
+
+    private fun marginY(): Int = if (!CitraSettings.activeSettings.get(BooleanSetting.EXPAND_TO_CUTOUT_AREA)) 0 else
+        ViewCompat.getRootWindowInsets(this)?.displayCutout?.let { it.safeInsetTop + it.safeInsetBottom } ?: 0
 
     fun onTouchWhileEditing(event: MotionEvent): Boolean {
         val pointerIndex = event.actionIndex
