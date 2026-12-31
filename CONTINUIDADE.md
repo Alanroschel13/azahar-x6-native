@@ -49,6 +49,23 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Ícones certos confirmados; proporção do cartão da Equipe (Claude)
+
+- **Confirmado pelo usuário (build 40):** os ícones batem com a equipe. O log do aparelho mostra:
+  - "944 ícones lidos do jogo (a/0/9/3)";
+  - "tabela de ícones na memória em 0x0053ea98: 1->1, 25->29, 650->881";
+  - "formas de 61 espécies lidas".
+- **Feito:** o cartão da Equipe estava desproporcional. O ícone era ampliado até ocupar 38 pontos e cobria a etiqueta HP.
+  - Agora o ícone tem no máximo 0,75 ponto por pixel, no canto de cima à esquerda, como na referência.
+  - O nome fica ao lado do ícone; a etiqueta HP, a barra e os números ficam embaixo, sem sobreposição.
+  - No Resumo, o ícone tem no máximo 2,5 pontos por pixel.
+  - `drawFit` ganhou o limite `maxUnits`.
+- **Verificado:** `assembleVanillaRelWithDebInfo` terminou com BUILD SUCCESSFUL. Não houve teste no aparelho.
+- **Pendente:** o usuário quer o Pokémon animado em 3D no Resumo, como no jogo.
+  - Caminho proposto: abrir o Resumo real do jogo por trás e mostrar o modelo 3D que o próprio jogo desenha na tela de cima, numa janela do nosso painel.
+  - A alternativa seria desenhar os modelos BCH no app, o que é muito maior.
+  - Falta medir o toque do botão Resumo do jogo.
+
 ### 31/12/2026 • Ícone certo de cada Pokémon pela tabela do próprio jogo (Claude)
 
 - **Objetivo:** o usuário viu ícones que não batiam com a equipe. A causa era o número do ícone no GARC, que não é o número da Pokédex: formas, megas e fêmeas ficam intercaladas.

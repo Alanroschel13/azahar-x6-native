@@ -757,18 +757,20 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         paint.color = 0xff2f7d24.toInt()
         c.drawRoundRect(lv, 6f, 6f, paint)
         outlined(c, "Lv. ${m.level}", lv.centerX(), lv.centerY(), 7.5f)
-        iconFor(m)?.let { bmp -> drawFit(c, bmp, RectF(r.left + 5f, r.top + 6f, r.left + 43f, r.top + 44f)) }
-        text(c, m.nickname.ifBlank { speciesName(m.species) }, r.left + 44f, r.top + 19f, 10.5f, 0xff222222.toInt(), Paint.Align.LEFT)
+        // Proporções da referência: ícone pequeno no canto de cima à esquerda (como no jogo, ~1 pixel do ícone
+        // por ponto), nome ao lado, e embaixo a etiqueta HP, a barra e os números, sem nada se sobrepor.
+        iconFor(m)?.let { bmp -> drawFit(c, bmp, RectF(r.left + 9f, r.top + 4f, r.left + 35f, r.top + 27f), 0.75f) }
+        text(c, m.nickname.ifBlank { speciesName(m.species) }, r.left + 40f, r.top + 17f, 10f, 0xff222222.toInt(), Paint.Align.LEFT)
         when (m.gender) {
-            0 -> text(c, "♂", r.right - 14f, r.top + 19f, 11f, 0xff2f80e0.toInt())
-            1 -> text(c, "♀", r.right - 14f, r.top + 19f, 11f, 0xffe03a3a.toInt())
+            0 -> text(c, "♂", r.right - 15f, r.top + 17f, 10f, 0xff2f80e0.toInt())
+            1 -> text(c, "♀", r.right - 15f, r.top + 17f, 10f, 0xffe03a3a.toInt())
         }
-        val hpChip = RectF(r.left + 26f, r.top + 28f, r.left + 40f, r.top + 35f)
+        val hpChip = RectF(r.left + 24f, r.top + 28f, r.left + 37f, r.top + 34.5f)
         paint.color = 0xff333333.toInt()
         c.drawRoundRect(hpChip, 2f, 2f, paint)
-        text(c, "HP", hpChip.centerX(), hpChip.centerY(), 4.8f, -1)
-        hpBar(c, r.left + 42f, r.top + 31.5f, 82f, m.hp, m.maxHp)
-        outlined(c, "${m.hp} / ${m.maxHp}", r.left + 76f, r.top + 43f, 8f)
+        text(c, "HP", hpChip.centerX(), hpChip.centerY(), 4.6f, -1)
+        hpBar(c, r.left + 38f, r.top + 31.2f, 76f, m.hp, m.maxHp)
+        outlined(c, "${m.hp} / ${m.maxHp}", r.left + 70f, r.top + 41.5f, 7f)
         status(m.status)?.let { (label, color) ->
             plate(c, RectF(r.right - 42f, r.top + 37f, r.right - 20f, r.top + 46f), 3f, color, color, color)
             text(c, label, r.right - 31f, r.top + 41.5f, 5.5f, -1)
@@ -851,7 +853,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         val art = RectF(idCard.left + 14f, idCard.top + 40f, idCard.right - 6f, idCard.top + 140f)
         paint.color = 0x14000000
         c.drawOval(RectF(art.left + 10f, art.bottom - 14f, art.right - 10f, art.bottom), paint)
-        iconFor(m)?.let { drawFit(c, it, art) }
+        iconFor(m)?.let { drawFit(c, it, art, 2.5f) }
         paint.color = 0xff5a4a3e.toInt()
         c.drawRect(idCard.left + 1f, idCard.bottom - 30f, idCard.right - 1f, idCard.bottom - 18f, paint)
         text(c, "Item:", idCard.left + 7f, idCard.bottom - 24f, 7f, -1, Paint.Align.LEFT)
@@ -1158,9 +1160,10 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     }
 
     /** Desenha em escala inteira (pixel nítido), centralizado e apoiado na base do espaço. */
-    private fun drawFit(c: Canvas, bmp: android.graphics.Bitmap, box: RectF) {
+    private fun drawFit(c: Canvas, bmp: android.graphics.Bitmap, box: RectF, maxUnits: Float = Float.MAX_VALUE) {
         val unit = 1f / scale // um pixel da tela em unidades do desenho
-        var k = min(box.width() / bmp.width, box.height() / bmp.height)
+        // maxUnits: tamanho máximo de um pixel do ícone, em unidades do desenho (400x240), para não inflar.
+        var k = min(min(box.width() / bmp.width, box.height() / bmp.height), maxUnits)
         val px = k / unit
         if (px >= 1f) k = kotlin.math.floor(px) * unit
         val w = bmp.width * k
