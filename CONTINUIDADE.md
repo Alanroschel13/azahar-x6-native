@@ -51,6 +51,46 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Pokémon animado ao vivo no Resumo, com o modelo do próprio jogo (Claude + agentes)
+
+- **Objetivo:** o usuário quer o Pokémon se mexendo no Resumo, como no jogo. O retrato BCH do Codex (build 43) é estático: interpretar as animações esqueléticas sem os arquivos para testar seria um tiro no escuro.
+- **Solução:** o Resumo original do X/Y desenha o modelo 3D animado na tela de baixo, que fica escondida. O núcleo abre esse Resumo por trás com toques invisíveis e transmite ao vivo só o recorte do modelo. O retrato BCH continua como reserva enquanto o vivo não chega.
+- **Agentes:** Mauro (reverse-engineering), Rogério (ui-engineer) e Juninho (programmer-android) trabalharam em paralelo. O android-auditor revisou.
+  - **Mauro mediu nas gravações do usuário (`rec/s003..s016`):**
+    - recorte do modelo: x 42..138, y 44..176, na tela de baixo 320x240 (o recorte antigo pegava as Poké Bolas e as marcas);
+    - SUMMARY em (275,103), cartões e voltar em (295,222): confirmados;
+    - o Resumo do jogo dá a volta do último para o primeiro;
+    - o modelo leva cerca de 1 s para aparecer depois da troca.
+  - **Juninho, no núcleo:**
+    - `cashew_one_screen`:
+      - kind 10 abre o Resumo do jogo e liga o vivo depois de 2,5 s;
+      - kind 11 faz a cruz cima/baixo, enfileirada, a cada 1 s, com volta;
+      - kind 12 fecha com dois toques de voltar;
+      - descarte de cerca de 1 s de quadros depois de cada troca;
+      - entrada física exclusiva enquanto o vivo estiver ligado;
+      - o vivo desliga sozinho em batalha, Reset, cena trocada ou DllField.
+    - `vk_rasterizer`: captura contínua só do sub-retângulo, em até 2x (192x264).
+    - JNI `cashewXYLive(out: IntArray): Boolean` com buffer reaproveitado.
+  - **Rogério, em `XYOverlay.kt`:**
+    - `syncLive` abre, troca de integrante e fecha por qualquer saída, inclusive com o overlay destruído;
+    - `readLive` e `drawLive` desenham com filtro, com Bitmap reaproveitado e retrato estático de reserva;
+    - corrigiu quatro bugs do Resumo/Equipe do Codex: ↩ inalcançável pela cruz, Resumo sumindo durante sequência, Paint por quadro e medida de texto.
+  - **Auditoria:** passou, sem BLOCKER. Os 5 WARNs foram corrigidos:
+    - espera antes de fechar logo depois de uma troca;
+    - intervalo de 1 s entre toques;
+    - DllField fecha o Resumo;
+    - JNI sem alocação;
+    - reabertura fantasma da Equipe removida.
+- **Verificado:**
+  - `xy_test` passou;
+  - o teste da máquina de estados com ASan/UBSan passou (`scratchpad/livetest/t.cpp`, fora do repo; cobre abrir, trocar com volta, fechar durante a abertura, "baixo e logo B", DllField e batalha);
+  - `assembleVanillaRelWithDebInfo` terminou com BUILD SUCCESSFUL.
+  - **Não testado no aparelho.**
+- **Pendente:**
+  - testar no aparelho: 2,5 s até o modelo animado, troca de integrante com a cruz, setas e Poké Bolas, volta do último para o primeiro, e fechar pelo X, ↩ e B, inclusive durante a abertura;
+  - levar o teste do vivo para o Catch2 do repo;
+  - confirmar o Resumo de ovo.
+
 ### 31/12/2026 • Publicação do resumo widescreen
 
 - [APK 43](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-43/Cashew3DS.apk) publicado a partir de [4c089f0](https://github.com/Alanroschel13/azahar-x6-native/commit/4c089f0869a015c863510250db2a783a79f4aace). [Build, verificação da assinatura e release](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52903204135) e [componentes ARM64 9](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52903204206) passaram. O build 42 foi substituído e cancelado automaticamente. O link do APK 43 respondeu com o cabeçalho ZIP esperado. A árvore da main confere com a versão testada.

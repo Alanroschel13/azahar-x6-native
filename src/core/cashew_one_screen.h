@@ -45,6 +45,15 @@ void OnCapture(std::vector<u32>&& argb); // 320x240, ARGB
 // Copia a última captura: out[0] = número da captura, out[1] = etiqueta, depois 320x240 pixels.
 bool ReadCapture(std::vector<int>& out);
 XYInput PollXY(bool enabled);
+// Resumo ao vivo (scripts 10, 11 e 12): o Resumo do jogo fica aberto por baixo e o recorte do modelo 3D animado
+// da tela de baixo é capturado a cada quadro. Retângulo em coordenadas 320x240 da tela de baixo.
+inline constexpr unsigned kLiveLeft = 42, kLiveTop = 44, kLiveRight = 138, kLiveBottom = 176; // sem Poké Bolas e marcas
+inline constexpr unsigned kLiveMaxScale = 2; // na resolução da superfície, até 2x (192x264 por quadro)
+bool WantsLive();
+void OnLive(std::vector<u32>&& argb, unsigned w, unsigned h); // ARGB, w x h já na orientação da tela
+// Último quadro novo: out = {número do quadro, slot, w, h, pixels ARGB...}; false se não há quadro novo
+// ou se out (capacity inteiros) não cabe o quadro. Copia direto, sem alocar.
+bool ReadLive(int* out, std::size_t capacity);
 
 // Three samples per control, away from the labels. The last group covers Back.
 struct Point {

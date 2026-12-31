@@ -928,11 +928,31 @@ bool RasterizerVulkan::AccelerateDisplay(const Pica::FramebufferConfig& config,
     namespace Single = Core::CashewOneScreen;
     // Cashew: captura da tela de baixo inteira, pedida pela tela única (ícones da equipe, sprite do resumo).
     // Mesmo cuidado das amostras: só lê depois que o envio terminou, sem esperar o quadro.
+    // Resumo ao vivo: só o recorte do modelo, na resolução da superfície (até 2x), lido e pedido de novo a cada quadro.
     if (&config == &pica.regs.framebuffer_config[1] && Settings::values.cashew_one_screen.GetValue()) {
-        if (capture_data) {
-            if (scheduler.IsFree(capture_tick)) {
-                const u32 size = capture_w * capture_h * capture_bpp;
-                capture_buffer->Commit(size + 12);
+        if (capture_data && scheduler.IsFree(capture_tick)) {
+            const u32 size = capture_w * capture_h * capture_bpp;
+            capture_buffer->Commit(size + 12);
+            if (capture_live) {
+                // A superfície é girada: as linhas seguem o x da tela e as colunas, o y invertido.
+                constexpr u32 sw = Single::kLiveRight - Single::kLiveLeft, sh = Single::kLiveBottom - Single::kLiveTop;
+                const u32 out_w = std::min(capture_h, sw * Single::kLiveMaxScale);
+                const u32 out_h = std::min(capture_w, sh * Single::kLiveMaxScale);
+                std::vector<u32> argb(static_cast<std::size_t>(out_w) * out_h);
+                for (u32 y = 0; y < out_h; ++y) {
+                    const u32 lx = capture_w - 1 - std::min(capture_w - 1, y * capture_w / out_h);
+                    for (u32 x = 0; x < out_w; ++x) {
+                        const u32 ly = std::min(capture_h - 1, x * capture_h / out_w);
+                        const u8* px = capture_data + (static_cast<std::size_t>(ly) * capture_w + lx) * capture_bpp;
+                        const u32 r = capture_bpp == 3 ? px[2] : px[0];
+                        const u32 g = px[1];
+                        const u32 b = capture_bpp == 3 ? px[0] : px[2];
+                        argb[static_cast<std::size_t>(y) * out_w + x] = 0xFF000000u | (r << 16) | (g << 8) | b;
+                    }
+                }
+                capture_data = nullptr;
+                Single::OnLive(std::move(argb), out_w, out_h);
+            } else {
                 std::vector<u32> argb(320 * 240);
                 for (u32 y = 0; y < 240; ++y) {
                     const u32 lx = capture_w - 1 - std::min(capture_w - 1, y * capture_w / 240);
@@ -948,10 +968,21 @@ bool RasterizerVulkan::AccelerateDisplay(const Pica::FramebufferConfig& config,
                 capture_data = nullptr;
                 Single::OnCapture(std::move(argb));
             }
-        } else if (Single::WantsCapture() && src_surface.GetSampleCount() == 1) {
+        }
+        const bool full = Single::WantsCapture();
+        if (!capture_data && (full || Single::WantsLive()) && src_surface.GetSampleCount() == 1) {
             const auto format = instance.GetTraits(src_surface.pixel_format).native;
             const u32 bpp = format == vk::Format::eR8G8B8A8Unorm ? 4 : format == vk::Format::eB8G8R8Unorm ? 3 : 0;
-            const u32 w = src_rect.GetWidth(), h = src_rect.GetHeight();
+            auto rect = src_rect;
+            if (!full) {
+                // Recorte do modelo: colunas = 240 - y da tela, linhas = x da tela (superfície 240 x 320 girada).
+                const u32 sw = src_rect.GetWidth(), sh = src_rect.GetHeight();
+                rect.left = src_rect.left + sw - Single::kLiveBottom * sw / 240;
+                rect.right = src_rect.left + sw - Single::kLiveTop * sw / 240;
+                rect.bottom = src_rect.bottom + Single::kLiveLeft * sh / 320;
+                rect.top = src_rect.bottom + Single::kLiveRight * sh / 320;
+            }
+            const u32 w = rect.GetWidth(), h = rect.GetHeight();
             constexpr u32 capacity = 16u << 20;
             if (bpp && w && h && w * h * bpp + 12 <= capacity / 2) {
                 if (!capture_buffer) {
@@ -965,9 +996,10 @@ bool RasterizerVulkan::AccelerateDisplay(const Pica::FramebufferConfig& config,
                 capture_w = w;
                 capture_h = h;
                 capture_bpp = bpp;
+                capture_live = !full;
                 renderpass_cache.EndRendering();
                 capture_tick = scheduler.CurrentTick();
-                scheduler.Record([image = src_surface.Image(), buffer = capture_buffer->Handle(), rect = src_rect,
+                scheduler.Record([image = src_surface.Image(), buffer = capture_buffer->Handle(), rect,
                                   base](vk::CommandBuffer cmd) {
                     const vk::BufferImageCopy copy{
                         .bufferOffset = base,

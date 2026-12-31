@@ -1468,6 +1468,21 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_cashewXYCapture(JNIEnv* env, jo
     return JNI_TRUE;
 }
 
+// Resumo ao vivo: preenche out (reaproveitado pelo Kotlin, >= 4 + 192*264) com {quadro, slot, w, h, ARGB...}
+// do recorte do modelo animado. false sem quadro novo ou com out pequeno. Nada é alocado por quadro.
+jboolean Java_org_citra_citra_1emu_NativeLibrary_cashewXYLive(JNIEnv* env, jobject, jintArray out) {
+    if (!Settings::values.cashew_one_screen.GetValue() || !out)
+        return JNI_FALSE;
+    const auto capacity = static_cast<std::size_t>(env->GetArrayLength(out));
+    auto* data = static_cast<jint*>(env->GetPrimitiveArrayCritical(out, nullptr));
+    if (!data)
+        return JNI_FALSE;
+    const bool ok = Core::CashewOneScreen::ReadLive(reinterpret_cast<int*>(data), capacity);
+    // Sem quadro novo nada foi escrito: JNI_ABORT evita copiar de volta se a VM fez cópia.
+    env->ReleasePrimitiveArrayCritical(out, data, ok ? 0 : JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
 jintArray Java_org_citra_citra_1emu_NativeLibrary_cashewXYModel(JNIEnv* env, jobject, jint species) {
     const auto icon = Core::XYIcons::Model(static_cast<unsigned>(std::max(0, species)));
     if (icon.empty())

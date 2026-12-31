@@ -27,6 +27,7 @@ struct Step {
     bool to_field{};
     bool to_wait{}; // batalha: volta a esperar o próximo turno
     int capture{};  // etiqueta da captura da tela de baixo pedida nesta etapa (0 = nenhuma)
+    bool live{};    // Resumo do jogo aberto (script 10): liga a captura contínua do modelo
 };
 std::atomic<bool> capture_wanted{false};
 int capture_tag{}, captured_tag{};
@@ -35,11 +36,23 @@ std::vector<u32> capture_pixels;
 std::deque<Step> script;
 u32 script_wait{};
 bool script_active{};
+// Resumo ao vivo (scripts 10 a 12). script_quiet: sequência do vivo, que não deixa a interface própria ocupada.
+bool live{}, live_opening{}, live_close_after{}, script_quiet{};
+std::atomic<bool> live_wanted{false};
+int live_slot{}, live_frame_slot{};
+std::deque<int> live_dirs; // toques da cruz pedidos pelo script 11 (-1 cima, +1 baixo)
+u32 live_wait{}, live_skip{}, live_serial{}, live_read{};
+std::vector<u32> live_pixels;
+unsigned live_w{}, live_h{};
 constexpr u32 kSecond = 234;
 // Quanto tempo um toque fica apertado (leituras do HID). O jogo roda a 30 quadros: 4 leituras (17 ms) às vezes
 // caíam entre dois quadros e o toque se perdia, por isso o usuário precisava tocar 2 ou 3 vezes.
 constexpr u32 kHold = 14;
 Step Tap(u32 x, u32 y, u32 wait) { return {{0, x, y, kHold}, wait}; }
+// Depois de ligar o vivo e de cada troca o pedestal fica vazio por um tempo (gravações): ~1 s (60 quadros) descartado.
+constexpr u32 kLiveSkip = kSecond;
+// Intervalo entre dois toques da cruz: nunca dentro da transição, senão o jogo ignora o toque e o slot dessincroniza.
+constexpr u32 kLiveGap = kLiveSkip;
 enum class View { Field, Waiting, Commands, Moves, Menu };
 std::mutex mutex;
 std::atomic<u32> version{1};
@@ -68,6 +81,29 @@ View Detect(const Samples& pixels) {
     if (matches(4, blue) >= 2)
         return View::Moves;
     return View::Waiting;
+}
+
+void LiveOff() {
+    live = live_opening = live_close_after = false;
+    live_wanted = false;
+    live_dirs.clear();
+    live_wait = live_skip = 0;
+    live_pixels.clear();
+}
+
+// Fecha o Resumo do jogo por baixo: volta duas vezes (Resumo, Equipe) até o menu do X, como o fim do script 7.
+void StartLiveClose() {
+    const u32 settle = live_skip; // resto da transição de uma troca recente: o toque não pode cair nela
+    LiveOff();
+    script.clear();
+    if (settle)
+        script.push_back({{}, settle});
+    script.push_back(Tap(295, 222, kSecond * 3 / 2));
+    script.push_back(Tap(295, 222, kSecond));
+    script.push_back({{}, kSecond / 4, true, false});
+    script_active = script_quiet = true;
+    script_wait = 0;
+    ++version;
 }
 } // namespace
 
@@ -135,6 +171,12 @@ void OnModule(const std::string& name, bool loaded) {
             field = loaded;
             return;
         }
+        if (xy && live) {
+            // O campo mudou sem sequência com o Resumo do jogo aberto: fecha o Resumo por garantia.
+            field = loaded;
+            StartLiveClose();
+            return;
+        }
         if (xy && field != loaded) {
             field = loaded;
             detail = bag = false;
@@ -153,7 +195,8 @@ void OnModule(const std::string& name, bool loaded) {
     if (xy && loaded) session.party = {};
     pending = {};
     script.clear();
-    script_active = false;
+    script_active = script_quiet = false;
+    LiveOff();
     detail = bag = false;
     sampling = supported && battle;
     manual = false;
@@ -230,8 +273,9 @@ void Reset(u64 id) {
     field = detail = bag = false;
     pending = {};
     script.clear();
-    script_active = false;
+    script_active = script_quiet = false;
     script_wait = 0;
+    LiveOff();
     capture_wanted = false;
     capture_pixels.clear();
     const auto revision = session.revision;
@@ -272,7 +316,8 @@ Snapshot ReadXY() {
     Snapshot out{};
     out[0] = static_cast<int>(session.scene);
     out[1] = static_cast<int>(session.revision);
-    out[2] = battle | (bag << 1) | (script_active << 2);
+    // As sequências do Resumo ao vivo correm por baixo sem deixar a interface própria ocupada.
+    out[2] = battle | (bag << 1) | ((script_active && !script_quiet) << 2);
     for (unsigned i = 0; i < session.party.size(); ++i) {
         const auto& m = session.party[i];
         const unsigned at = 3 + i * 11;
@@ -292,6 +337,18 @@ bool RequestXY(int action, u32 stamp) {
     std::scoped_lock lock(mutex);
     RefreshScene();
     const auto a = static_cast<Action>(action);
+    if (xy && (live || live_opening)) {
+        // Com o Resumo do jogo aberto por baixo, só a saída da Equipe própria passa: fecha o Resumo antes.
+        if (a != Action::Back || !session.Accepts(a, stamp) || view != View::Menu || !detail || bag || battle)
+            return false;
+        if (live_opening)
+            live_close_after = true;
+        else
+            StartLiveClose();
+        detail = false;
+        RefreshScene();
+        return true;
+    }
     if (!xy || pending.frames || script_active || !session.Accepts(a, stamp))
         return false;
     switch (a) {
@@ -352,12 +409,13 @@ XYInput PollXY(bool enabled) {
     if (script_active && !pending.frames) {
         if (!enabled || !xy) {
             script.clear();
+            LiveOff();
         } else if (script_wait) {
             --script_wait;
             return {};
         }
         if (script.empty()) {
-            script_active = false;
+            script_active = script_quiet = false;
             ++version;
         } else {
             const Step step = script.front();
@@ -369,6 +427,17 @@ XYInput PollXY(bool enabled) {
                 capture_wanted = true;
             }
             pending_version = version.load();
+            if (step.live) {
+                live_opening = false;
+                if (live_close_after) {
+                    StartLiveClose(); // o Resumo próprio fechou enquanto o do jogo abria
+                } else {
+                    live = live_wanted = true;
+                    live_wait = 0;
+                    live_skip = kLiveSkip;
+                    live_pixels.clear();
+                }
+            }
             if (step.end) {
                 script.clear();
                 script_wait = step.wait;
@@ -382,10 +451,37 @@ XYInput PollXY(bool enabled) {
             }
         }
     }
+    if (live) {
+        if (!enabled || !xy || battle || view != View::Menu || bag) {
+            LiveOff(); // a cena saiu do menu ou da Equipe: o jogo já não está no Resumo
+        } else {
+            if (live_skip)
+                --live_skip;
+            if (live_wait) {
+                --live_wait;
+            } else if (!script_active && !pending.frames && !live_dirs.empty()) {
+                // Troca de integrante no Resumo do jogo pela cruz. O jogo dá a volta (último -> primeiro).
+                const int dir = live_dirs.front();
+                live_dirs.pop_front();
+                int count = 0;
+                while (count < 6 && native_party[count])
+                    ++count;
+                if (count > 1) {
+                    pending = {dir < 0 ? 1u << 6 : 1u << 7, 0, 0, kHold};
+                    pending_version = version.load();
+                    live_slot = ((live_slot + dir) % count + count) % count;
+                    live_skip = kLiveSkip;
+                    live_wait = kLiveGap;
+                }
+            }
+        }
+    }
     if (!enabled || !xy || (!pending.buttons && !script_active && pending_version != version))
         pending = {};
     auto result = pending;
-    result.exclusive = script_active;
+    // No Resumo ao vivo nenhum botão físico chega ao jogo (o B o tiraria do Resumo escondido); a cruz do
+    // script 11 passa porque vem em buttons.
+    result.exclusive = script_active || live;
     // Com o menu próprio aberto no campo, o menu do X do jogo fica aberto e escondido atrás.
     // O A e os direcionais iriam para ele (abrindo a Equipe do jogo, que só tem fundo verde em cima).
     if (xy && field && !battle && view == View::Menu && !bag)
@@ -479,6 +575,35 @@ void OnCapture(std::vector<u32>&& argb) {
     ++capture_serial;
 }
 
+bool WantsLive() {
+    return live_wanted.load();
+}
+
+void OnLive(std::vector<u32>&& argb, unsigned w, unsigned h) {
+    std::scoped_lock lock(mutex);
+    // Quadros da transição (pedestal vazio ou o Pokémon anterior) são descartados.
+    if (!live || live_skip || !w || !h || argb.size() != static_cast<std::size_t>(w) * h)
+        return;
+    live_pixels = std::move(argb);
+    live_w = w;
+    live_h = h;
+    live_frame_slot = live_slot;
+    ++live_serial;
+}
+
+bool ReadLive(int* out, std::size_t capacity) {
+    std::scoped_lock lock(mutex);
+    if (!out || live_pixels.empty() || live_serial == live_read || capacity < 4 + live_pixels.size())
+        return false;
+    live_read = live_serial;
+    out[0] = static_cast<int>(live_serial);
+    out[1] = live_frame_slot;
+    out[2] = static_cast<int>(live_w);
+    out[3] = static_cast<int>(live_h);
+    std::copy(live_pixels.begin(), live_pixels.end(), out + 4);
+    return true;
+}
+
 bool ReadCapture(std::vector<int>& out) {
     std::scoped_lock lock(mutex);
     if (capture_pixels.size() != 320 * 240)
@@ -504,7 +629,29 @@ Step Capture(int tag, u32 wait) {
 
 bool RunScript(int kind, const std::vector<int>& args) {
     std::scoped_lock lock(mutex);
-    if (!xy || script_active || pending.frames)
+    if (!xy)
+        return false;
+    if (kind == 11) {
+        // Resumo ao vivo: cima (-1) ou baixo (+1). Enfileira mesmo durante a abertura; PollXY espaça os toques.
+        if (!(live || live_opening) || args.empty() || (args[0] != -1 && args[0] != 1) || live_dirs.size() >= 6)
+            return false;
+        live_dirs.push_back(args[0]);
+        return true;
+    }
+    if (kind == 12) {
+        // Fecha o Resumo do jogo. Se ainda está abrindo, fecha logo que abrir (nunca fica preso no Resumo).
+        if (live_opening) {
+            live_close_after = true;
+            live_dirs.clear();
+            return true;
+        }
+        if (!live)
+            return script_active && script_quiet; // já está fechando
+        StartLiveClose();
+        RefreshScene();
+        return true;
+    }
+    if (script_active || pending.frames || live)
         return false;
     if (kind == 3) {
         // Troca na batalha: POKÉMON, o Pokémon escolhido na grade 2x3 e SWITCH (gravação do usuário).
@@ -550,6 +697,28 @@ bool RunScript(int kind, const std::vector<int>& args) {
     // Da Equipe própria (detail sem bag) só as sequências da Equipe (6 a 9); o menu do X do jogo está aberto atrás.
     if (battle || !field || view != View::Menu || bag || (detail && kind < 6))
         return false;
+    if (kind == 10) {
+        // Resumo ao vivo: Equipe, o Pokémon e SUMMARY, como o script 7, mas fica no Resumo do jogo. Depois de
+        // 2,5 s parado nele liga a captura contínua. A Equipe própria continua aberta (detail não muda).
+        if (args.empty() || args[0] < 0 || args[0] > 5)
+            return false;
+        const auto [cx, cy] = PartyCard(static_cast<unsigned>(args[0]));
+        script.clear();
+        script.push_back(Tap(79, 60, kSecond * 3 / 2));
+        script.push_back(Tap(cx, cy, kSecond));
+        script.push_back(Tap(275, 103, kSecond * 5 / 2));
+        Step on{{}, 0};
+        on.live = true;
+        script.push_back(on);
+        LiveOff();
+        live_opening = true;
+        live_slot = args[0];
+        script_active = script_quiet = true;
+        script_wait = 0;
+        ++version;
+        RefreshScene();
+        return true;
+    }
     script.clear();
     if (kind == 1) {
         // Salvar: SAVE no menu do X, espera o texto, toca YES e espera gravar. O jogo fecha o menu.

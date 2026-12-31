@@ -237,6 +237,8 @@ object NativeLibrary {
     external fun cashewXYMoves(): IntArray
     external fun cashewXYFont(): ByteArray?
     external fun cashewXYModel(key: Int): IntArray?
+    /** Resumo ao vivo: preenche out = {serial, slot, w, h, pixels ARGB...} (até 192x264); false sem quadro. */
+    external fun cashewXYLive(out: IntArray): Boolean
     external fun cashewCompileProgress(): Float
     external fun cashewCompileStep(): String
     /** "" se não há; senão "traduzidas\ttotal\tentradas\taprendidos\tbytes\tcriado\tversão atual(1/0)" */

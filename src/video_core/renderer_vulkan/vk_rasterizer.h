@@ -149,6 +149,7 @@ private:
     u8* capture_data{};
     u64 capture_tick{};
     u32 capture_w{}, capture_h{}, capture_bpp{};
+    bool capture_live{}; // recorte do modelo do Resumo ao vivo, rearmado a cada quadro
 
     VertexLayout software_layout;
     std::array<u32, 16> binding_offsets{};
