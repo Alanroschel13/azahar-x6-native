@@ -77,6 +77,7 @@
   - no aparelho: abrir o Resumo pela Equipe, trocar de integrante pela cruz e pelas Poké Bolas da tela do jogo, abas do Resumo, sair pelo voltar, pelo B e pelo X vermelho;
   - medir o tempo real dos módulos;
   - levar o teste para o Catch2.
+- **Publicação:** o [build 46](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-46/Cashew3DS.apk), do commit `d6cf83c`, foi aprovado no Build APK. Para voltar, use o build 45 (recorte ao vivo) ou o 43 (Resumo do Codex).
 
 ### 31/12/2026 • Correção: Resumo ao vivo travava no Resumo do jogo (Claude)
 
