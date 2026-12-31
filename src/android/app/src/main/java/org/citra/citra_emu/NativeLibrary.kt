@@ -70,7 +70,14 @@ object NativeLibrary {
      * @param action Mask identifying which action is happening (button pressed down, or button released).
      * @return If we handled the button press.
      */
-    external fun onGamePadEvent(device: String, button: Int, action: Int): Boolean
+    fun onGamePadEvent(device: String, button: Int, action: Int): Boolean {
+        // Cashew: com as telas próprias da tela única abertas, a cruz, o A e o B controlam essas telas.
+        val overlay = org.citra.citra_emu.overlay.XYOverlay.active
+        if (overlay != null && overlay.onButton(button, action == ButtonState.PRESSED)) return true
+        return onGamePadEventNative(device, button, action)
+    }
+
+    private external fun onGamePadEventNative(device: String, button: Int, action: Int): Boolean
 
     /**
      * Handles gamepad movement events.

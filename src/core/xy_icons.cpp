@@ -191,16 +191,48 @@ std::vector<int> Decode(std::span<const u8> f) {
     const auto clim = ReadClim(f);
     if (!clim || !clim->width || !clim->height || clim->width > 256 || clim->height > 256)
         return {};
-    const auto format = GpuFormat(clim->format);
-    if (!format)
-        return {};
+    // O formato pode vir na numeração do arquivo CLIM ou já na da GPU: fica com a combinação de formato e
+    // tamanho (potência de 2 ou múltiplo de 8) que bate exatamente com os bytes da imagem.
+    using F = Pica::TexturingRegs::TextureFormat;
+    std::vector<F> formats;
+    if (const auto g = GpuFormat(clim->format))
+        formats.push_back(*g);
+    if (clim->format <= 13)
+        formats.push_back(static_cast<F>(clim->format));
+    const u32 a8w = (clim->width + 7) & ~7u, a8h = (clim->height + 7) & ~7u;
+    const std::pair<u32, u32> sizes[] = {{Pow2(clim->width), Pow2(clim->height)}, {a8w, a8h},
+                                         {Pow2(clim->width), a8h}, {a8w, Pow2(clim->height)}};
     Pica::Texture::TextureInfo info{};
-    info.width = Pow2(clim->width);
-    info.height = Pow2(clim->height);
-    info.format = *format;
-    info.SetDefaultStride();
-    const std::size_t need = static_cast<std::size_t>(info.stride) * (info.height / 8);
-    if (need > clim->data)
+    bool fit = false;
+    for (const F format : formats) {
+        for (const auto [w, h] : sizes) {
+            info.format = format;
+            info.width = w;
+            info.height = h;
+            info.SetDefaultStride();
+            if (static_cast<std::size_t>(info.stride) * (h / 8) == clim->data) {
+                fit = true;
+                break;
+            }
+        }
+        if (fit)
+            break;
+    }
+    // Sem tamanho exato: aceita uma sobra pequena de alinhamento no fim, só no formato do arquivo.
+    for (int pass = 0; !fit && pass < 1 && !formats.empty(); ++pass) {
+        for (const auto [w, h] : sizes) {
+            info.format = formats.front();
+            info.width = w;
+            info.height = h;
+            info.SetDefaultStride();
+            const std::size_t need = static_cast<std::size_t>(info.stride) * (h / 8);
+            if (need <= clim->data && clim->data - need < 0x200) {
+                fit = true;
+                break;
+            }
+        }
+    }
+    if (!fit)
         return {};
     // Decodifica a textura inteira (potência de 2) e recorta pelo alfa: não importa onde a imagem fica dentro dela.
     // LookupTexture já conta y de cima para baixo (o rasterizador por software inverte t antes de chamá-la).
@@ -263,6 +295,12 @@ void Load(std::shared_ptr<FileSys::RomFSReader> romfs, unsigned gen) {
             auto icon = Decode(f);
             if (!icon.empty())
                 found.emplace(species, std::move(icon));
+        }
+        {
+            const auto f = Entry(garc, 1);
+            if (const auto c = ReadClim(f))
+                LOG_INFO(Core, "[cashew] tela única: ícone 1 = {}x{}, formato {}, {} bytes de imagem", c->width, c->height,
+                         c->format, c->data);
         }
         LOG_INFO(Core, "[cashew] tela única: {} ícones lidos do jogo ({})", found.size(), file.path);
         std::scoped_lock lock(mutex);

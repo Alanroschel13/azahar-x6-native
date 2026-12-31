@@ -18,6 +18,10 @@ import kotlin.math.min
  * Um só espaço de 400 x 240 para desenhar e tocar. Os IDs de ação seguem xy/xy.h.
  */
 internal class XYOverlay(private val host: View) {
+    init {
+        active = this
+    }
+
     private val state = IntArray(69)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val hits = ArrayList<Pair<RectF, Int>>()
@@ -121,6 +125,7 @@ internal class XYOverlay(private val host: View) {
                     restore = if (back != null) null else restore
                     selected = back?.first ?: -1
                     page = back?.second ?: 0
+                    focus = -1
                     row = -1
                     down = null
                     hits.clear()
@@ -178,6 +183,7 @@ internal class XYOverlay(private val host: View) {
             4 -> moves(c)
             5 -> if (nativeParty()) { if (page == 4) summaryScreen(c) else partyScreen(c) }
         }
+        drawFocus(c)
         c.restore()
     }
 
@@ -1160,6 +1166,135 @@ internal class XYOverlay(private val host: View) {
     }
 
 
+    /** O que um botão faz, pelo toque ou pelo A do controle. */
+    private fun perform(code: Int) {
+        if (code >= 200) {
+            local(code)
+        } else if (code >= 100) {
+            menuCursor = code - 100
+            menuActions.getOrNull(menuCursor)?.let {
+                when (it) {
+                    PAGE_PARTY -> openParty()
+                    PAGE_BAG, PAGE_DEX, PAGE_CARD, PAGE_SAVE, PAGE_OPTIONS -> {
+                        page = it - PAGE_BAG + 1; listTop = 0; row = -1; pocket = 0
+                        if (it == PAGE_OPTIONS) currentOptions().copyInto(wanted)
+                    }
+                    else -> NativeLibrary.cashewXYAction(it, state[1])
+                }
+            }
+        } else if (code >= 20) partyTap(code - 20)
+        else if (code >= 0) NativeLibrary.cashewXYAction(code, state[1])
+    }
+
+    // ---------- controle: cruz, A e B nas telas próprias ----------
+
+    private var focus = -1
+    private var focusVisible = false
+    private val swallowed = HashSet<Int>()
+
+    /** As telas próprias estão na frente (e o jogo não deve receber estes botões)? */
+    private fun ownsPad(): Boolean = when (state[0]) {
+        2 -> true
+        3, 4 -> true
+        5 -> nativeParty()
+        else -> false
+    }
+
+    /**
+     * Chamado para cada botão do controle (na tela ou físico). Devolve true se a tela própria usou o botão,
+     * e então ele não vai para o jogo. A soltura de um botão usado também é engolida.
+     */
+    fun onButton(button: Int, pressed: Boolean): Boolean {
+        if (!pressed) return swallowed.remove(button)
+        if (state[0] == 0 || !ownsPad()) return false
+        val busy = state[2] and 4 != 0
+        val used = busy || when (button) {
+            NativeLibrary.ButtonType.DPAD_UP, NativeLibrary.ButtonType.STICK_LEFT_UP -> move(0f, -1f)
+            NativeLibrary.ButtonType.DPAD_DOWN, NativeLibrary.ButtonType.STICK_LEFT_DOWN -> move(0f, 1f)
+            NativeLibrary.ButtonType.DPAD_LEFT, NativeLibrary.ButtonType.STICK_LEFT_LEFT -> move(-1f, 0f)
+            NativeLibrary.ButtonType.DPAD_RIGHT, NativeLibrary.ButtonType.STICK_LEFT_RIGHT -> move(1f, 0f)
+            NativeLibrary.ButtonType.BUTTON_A -> activate()
+            NativeLibrary.ButtonType.BUTTON_B -> back()
+            else -> false
+        }
+        if (used) {
+            swallowed.add(button)
+            host.invalidate()
+        }
+        return used
+    }
+
+    private fun targets() = hits.filter { it.second >= 0 }
+
+    /** Onde o cursor começa: no item do menu já escolhido, ou no primeiro botão da tela (LUTAR, 1º golpe...). */
+    private fun defaultFocus(all: List<Pair<RectF, Int>>): Int =
+        if (state[0] == 2 && page == 0 && all.any { it.second == 100 + menuCursor }) 100 + menuCursor
+        else all.first().second
+
+    /** No resumo, cima e baixo trocam de Pokémon; nas outras telas a cruz anda até o botão mais próximo. */
+    private fun move(dirX: Float, dirY: Float): Boolean {
+        if (state[0] == 5 && page == 4 && dirX == 0f) {
+            local(if (dirY > 0) SUMMARY_NEXT else SUMMARY_PREV)
+            return true
+        }
+        val all = targets()
+        if (all.isEmpty()) return state[0] in 2..5
+        val cur = all.firstOrNull { it.second == focus }
+        focusVisible = true
+        if (cur == null) {
+            focus = defaultFocus(all)
+            return true
+        }
+        val cx = cur.first.centerX()
+        val cy = cur.first.centerY()
+        var best: Pair<RectF, Int>? = null
+        var bestScore = Float.MAX_VALUE
+        for (t in all) {
+            if (t.second == focus) continue
+            val vx = t.first.centerX() - cx
+            val vy = t.first.centerY() - cy
+            val along = vx * dirX + vy * dirY
+            if (along <= 1f) continue
+            val across = kotlin.math.abs(vx * dirY - vy * dirX)
+            val score = along + across * 2.5f
+            if (score < bestScore) { bestScore = score; best = t }
+        }
+        best?.let { focus = it.second }
+        return true
+    }
+
+    private fun activate(): Boolean {
+        val all = targets()
+        val cur = all.firstOrNull { it.second == focus } ?: run {
+            if (all.isEmpty()) return state[0] in 2..5
+            focus = defaultFocus(all)
+            focusVisible = true
+            return true
+        }
+        perform(cur.second)
+        return true
+    }
+
+    /** B: volta uma tela. No menu do X sem nada aberto, deixa o B ir para o jogo (que fecha o menu). */
+    private fun back(): Boolean = when {
+        state[0] == 2 && page == 0 -> false
+        state[0] == 2 -> { local(CLOSE_PAGE); true }
+        state[0] == 5 && page == 4 -> { local(CLOSE_SUMMARY); true }
+        state[0] == 5 -> { NativeLibrary.cashewXYAction(13, state[1]); true }
+        state[0] == 4 -> { NativeLibrary.cashewXYAction(13, state[1]); true }
+        state[0] == 3 && page != 0 -> { local(CLOSE_PAGE); true }
+        else -> true
+    }
+
+    /** Cantos vermelhos no botão escolhido pela cruz. */
+    private fun drawFocus(c: Canvas) {
+        if (!focusVisible) return
+        val t = targets().firstOrNull { it.second == focus } ?: return
+        if (t.first.width() > 300f) return
+        brackets(c, t.first)
+    }
+
+
     // ---------- equipe: ícones e sprites do próprio jogo ----------
 
     private fun partyKey() = party.joinToString(";") { "${it.species}/${it.level}/${it.nickname}" }
@@ -1401,22 +1536,8 @@ internal class XYOverlay(private val host: View) {
             finger = -1
             down = null
             if (hit != null && stamp == state[1] && hit.first.contains((e.getX(index) - dx) / scale, (e.getY(index) - dy) / scale)) {
-                if (hit.second >= 200) {
-                    local(hit.second)
-                } else if (hit.second >= 100) {
-                    menuCursor = hit.second - 100
-                    menuActions.getOrNull(menuCursor)?.let {
-                        when (it) {
-                            PAGE_PARTY -> openParty()
-                            PAGE_BAG, PAGE_DEX, PAGE_CARD, PAGE_SAVE, PAGE_OPTIONS -> {
-                                page = it - PAGE_BAG + 1; listTop = 0; row = -1; pocket = 0
-                                if (it == PAGE_OPTIONS) currentOptions().copyInto(wanted)
-                            }
-                            else -> NativeLibrary.cashewXYAction(it, stamp)
-                        }
-                    }
-                } else if (hit.second >= 20) partyTap(hit.second - 20)
-                else if (hit.second >= 0) NativeLibrary.cashewXYAction(hit.second, stamp)
+                focusVisible = false
+                perform(hit.second)
             }
             host.invalidate()
             return true
@@ -1446,6 +1567,9 @@ internal class XYOverlay(private val host: View) {
     )
 
     companion object {
+        /** A tela única que está aberta; o NativeLibrary pergunta a ela antes de mandar um botão ao jogo. */
+        @Volatile var active: XYOverlay? = null
+
         private const val INK = 0xff183323.toInt()
         private const val PAGE_BAG = -11
         private const val PAGE_DEX = -10

@@ -49,6 +49,21 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Botões do controle nas telas próprias e correção dos ícones (Claude)
+
+- **Relato (build 35):** os ícones vieram embaralhados, e a cruz e o A/B não funcionam nas telas próprias nem na batalha.
+- **Feito:**
+  - `NativeLibrary.onGamePadEvent` virou um intermediário: pergunta antes ao `XYOverlay.onButton`, e o nativo passou a se chamar `onGamePadEventNative`.
+  - Nas telas próprias (menu, páginas, Equipe, resumo, batalha e golpes):
+    - a cruz anda até o botão mais próximo na direção, com cantos vermelhos;
+    - o A faz o mesmo que o toque;
+    - o B volta. No menu do X sem página aberta, o B segue para o jogo, que fecha o menu.
+    - No resumo, cima e baixo trocam de Pokémon.
+    - A soltura de um botão usado também não vai para o jogo.
+  - `xy_icons`: o formato e o tamanho da textura são escolhidos pelo que bate com os bytes da imagem (numeração CLIM ou da GPU; potência de 2 ou múltiplo de 8). O log mostra o tamanho e o formato do ícone 1.
+  - O usuário ofereceu subir a ROM; recusado. A leitura já é feita da ROM no aparelho, e a regra é não enviar arquivos do jogo.
+- **Verificado:** Gradle completo passou. Sem teste no aparelho.
+
 ### 31/12/2026 • Ícones lidos dos arquivos do jogo; captura abandonada na Equipe (Claude)
 
 - **Relato (vídeo do build 34):**
