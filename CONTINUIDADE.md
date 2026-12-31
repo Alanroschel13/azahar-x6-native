@@ -51,6 +51,18 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • PC e Caixa (e outras telas fora do campo) com as duas telas do jogo (Claude)
+
+- **Falha no aparelho (build 52):** a Caixa do PC aparecia só com a tela de cima, e não dava para concluir a troca entre a Caixa e a equipe.
+  - O log mostra DllUSPokecen (com o campo), depois o DllField descarregando e o DllPCMenu e o DllBox carregando.
+- **Correção genérica, como o fallback do FullDex:** `away_modules` guarda os módulos carregados que não são base nem complemento do campo (DllUS*, DllFieldEvent*).
+  - `AwayScreens()` vale quando é X/Y, fora da batalha, sem campo, sem modo menu nem Resumo, sem sequência, com algum desses módulos carregado, e depois de cerca de 0,3 s estável (`away_stable`).
+  - Com ele, o layout fica lado a lado, `state[2]` liga o bit 8 e a cena vai para 5: o Kotlin fica transparente e a entrada vai direto ao jogo.
+  - Quando o DllField carrega, a lista é limpa.
+- **Auditoria:** PASS. WARNs aplicados: espera de 0,3 s contra piscar no fim da batalha e em cenas, e a lista limpa ao voltar ao campo.
+- **Verificado:** teste da máquina de estados com ASan/UBSan (Centro Pokémon não liga; PC e Caixa ligam depois de 0,3 s, na cena 5, com a tela de baixo e sem `exclusive`; desliga ao voltar ao campo; a batalha não liga), `xy_test` e gradle com BUILD SUCCESSFUL. Não testado no aparelho.
+- **Conferir no aparelho:** troca entre a Caixa e a equipe, Holo Caster, PSS, Pokémon-Amie e Super Treino.
+
 ### 31/12/2026 • Correção: a tela de troca não é mais confundida com a de golpes (Claude + agentes)
 
 - **Falha no aparelho (build 51):** "mudar de Pokémon está cagado". A grade de troca do jogo foi detectada como golpes, porque só o botão azul de voltar decidia, e os recortes de golpe mostraram pedaços da grade.

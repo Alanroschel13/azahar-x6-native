@@ -67,6 +67,16 @@ bool close_all{};
 // Telas que o jogo abre por cima do campo sem descarregá-lo (ex.: Salvar = DllReport). Com alguma delas aberta, o
 // B ou o X são do submenu, não fecham o menu do X.
 std::set<std::string> over_field;
+// Telas do jogo fora do campo e da batalha (PC: DllPCMenu/DllBox; e as outras do mesmo tipo): carregadas sem o
+// DllField, mostram as duas telas do jogo lado a lado, como o fallback do FullDex.
+std::set<std::string> away_modules;
+bool IsAwayModule(const std::string& name) {
+    static const std::set<std::string> base{"DllField",    "DllBackGround", "DllBattle",  "DllStartMenu",
+                                            "DllTitle",    "DllSequence",   "DllPokeList", "DllStatus",
+                                            "DllReport"};
+    // Complementos do campo (DllUS*: espelho, Centro Pokémon...; DllFieldEvent*: eventos) não são telas próprias.
+    return !base.contains(name) && !name.starts_with("DllUS") && !name.starts_with("DllFieldEvent");
+}
 bool touch_down{}, touch_held{};
 u32 touch_x{}, touch_y{};
 constexpr u32 kSecond = 234;
@@ -106,6 +116,16 @@ void Show(View next) {
         sample_count = 0; // a histerese recomeça a cada troca de cena
         moves_tapped = false;
     }
+}
+
+// PC, Caixa e outras telas próprias do jogo fora do campo e da batalha: as duas telas lado a lado.
+bool AwayRaw() {
+    return xy && !battle && !field && !menu_mode && !game_summary && !script_active && !away_modules.empty();
+}
+// Só liga depois de ~0,3 s com a condição valendo (fim da batalha, cenas e trocas de mapa não piscam).
+u32 away_stable{};
+bool AwayScreens() {
+    return AwayRaw() && away_stable >= 70;
 }
 
 View Detect(const Samples& pixels) {
@@ -251,7 +271,7 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
     const bool wide = xy && Settings::values.cashew_widescreen.GetValue();
     const unsigned w = wide ? std::min(width, height * 16 / 9) : std::min(width, height * 5 / 3);
     const unsigned h = wide ? std::min(height, (width * 9 + 8) / 16) : std::min(height, (width * 3 + 2) / 5);
-    wide_active = wide && !(game_summary || menu_mode || battle_screens);
+    wide_active = wide && !(game_summary || menu_mode || battle_screens || AwayScreens());
     const unsigned x = (width - w) / 2;
     const unsigned y = portrait ? 0 : (height - h) / 2;
     Layout::FramebufferLayout res{width, height, true, false, {x, y, x+w, y+h}, {}, true, false};
@@ -259,7 +279,7 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
     if (!w || !h)
         return res;
 
-    if (xy && (game_summary || menu_mode || battle_screens)) {
+    if (xy && (game_summary || menu_mode || battle_screens || AwayScreens())) {
         // Modo menu e Resumo do próprio jogo: tela de cima (400x240) à esquerda e a de baixo (320x240) à direita, mesma
         // altura, juntas 720x240 na maior escala que cabe em toda a largura. O toque na direita vai ao jogo.
         const unsigned tw = width * 240 <= height * 720 ? width : height * 3;
@@ -402,6 +422,13 @@ void OnModule(const std::string& name, bool loaded) {
             else
                 over_field.erase(name);
         }
+        if (IsAwayModule(name)) {
+            if (loaded)
+                away_modules.insert(name);
+            else
+                away_modules.erase(name);
+            ++version; // o layout muda (lado a lado ou não)
+        }
     }
     if (name == "DllStatus" || name == "DllPokeList") {
         std::scoped_lock lock(mutex);
@@ -426,6 +453,8 @@ void OnModule(const std::string& name, bool loaded) {
     }
     if (name == "DllField") {
         std::scoped_lock lock(mutex);
+        if (loaded)
+            away_modules.clear(); // voltou ao campo: um módulo que sobrou carregado não conta mais
         if (xy && menu_mode) {
             // No modo menu o campo descarrega e volta com os submenus do jogo. Aberto pelo menu nativo, o campo que
             // volta é a opção voltando ao menu do X do jogo: volta ao menu nativo (view Menu, máscara de novo).
@@ -662,6 +691,8 @@ void Reset(u64 id) {
     moves_tapped = false;
     field = detail = bag = false;
     over_field.clear();
+    away_modules.clear();
+    away_stable = 0;
     pending = {};
     script.clear();
     script_active = script_quiet = false;
@@ -697,6 +728,8 @@ static void RefreshScene() {
                       (script_active && script_quiet);
     if (xy && here && !battle && !manual)
         next = view == View::Menu ? (detail ? Scene::Detail : Scene::Menu) : Scene::Field;
+    if (AwayScreens())
+        next = Scene::Detail; // PC/Caixa etc.: a interface recebe o estado (bit 8) e fica transparente
     if (xy && battle) {
         if (view == View::Commands) next = Scene::Commands;
         if (view == View::Moves) next = Scene::Moves;
@@ -729,7 +762,7 @@ Snapshot ReadXY() {
     // Bit 4: campo carregado (no modo menu, dá para sair: script 20).
     out[2] = battle | (bag << 1) | ((script_active && !script_quiet) << 2) | ((game_summary || menu_mode) << 3) |
              ((field && over_field.empty()) << 4); // pode sair para o mapa (menu do X na frente)
-    if (battle_screens)
+    if (battle_screens || AwayScreens())
         out[2] |= 8;
     // Quem está em campo não é conhecido: a cópia PK6 da batalha não é reordenada na troca (log do aparelho), então
     // k e a ordem ficam -1 e o bloco do ativo (out[3..13]) vai zerado na batalha. Os golpes da batalha são os botões
@@ -758,7 +791,7 @@ bool RequestXY(int action, u32 stamp) {
     std::scoped_lock lock(mutex);
     RefreshScene();
     const auto a = static_cast<Action>(action);
-    if (xy && (game_summary || menu_mode || battle_screens))
+    if (xy && (game_summary || menu_mode || battle_screens || AwayScreens()))
         return false; // a tela do jogo está na frente: a entrada vai direto a ele
     if (xy && (live || live_opening || summary_opening)) {
         // Com o Resumo do jogo aberto por baixo, só a saída da Equipe própria passa: fecha o Resumo antes.
@@ -829,6 +862,15 @@ bool RequestXY(int action, u32 stamp) {
 
 XYInput PollXY(bool enabled) {
     std::scoped_lock lock(mutex);
+    if (AwayRaw()) {
+        if (away_stable < 70 && ++away_stable == 70)
+            ++version; // agora sim: telas do jogo lado a lado
+    } else if (away_stable) {
+        const bool was = away_stable >= 70;
+        away_stable = 0;
+        if (was)
+            ++version;
+    }
     if (script_active && !pending.frames) {
         if (!enabled || !xy) {
             script.clear();
