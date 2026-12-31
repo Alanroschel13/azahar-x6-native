@@ -51,6 +51,18 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Correção: Resumo ao vivo travava no Resumo do jogo (Claude)
+
+- **Falha no aparelho (build 44):** ao abrir o Resumo, a tela ficou no Resumo original do jogo e os botões pararam de responder.
+  - O log mostra "Unloading CRO DllField" e depois DllPokeList e DllStatus: abrir a Equipe do jogo descarrega o campo, e `field` virava false.
+  - No fim da abertura, `RefreshScene` passava a cena para Hidden. O Kotlin então escondia o nosso Resumo e não chamava o kind 12, porque só trata as cenas 2..5 como suas.
+  - O vivo continuava com a entrada exclusiva: o jogo ficava preso com tudo bloqueado.
+- **Correção em `cashew_one_screen.cpp`:**
+  - A cena da Equipe e do Resumo próprios continua na frente durante a abertura, o vivo, o fechamento e até o DllField voltar (`live_restore`).
+  - Proteção: se a interface parar de pedir quadros por 5 s, o núcleo fecha sozinho o Resumo do jogo, mantendo a entrada exclusiva.
+- **Auditoria:** passou. WARNs aplicados: sem `return {}` no fechamento pela proteção, e `live_restore` até o DllField voltar.
+- **Verificado:** o teste da máquina de estados, com ASan/UBSan, agora simula o DllField descarregando na abertura e voltando no fechamento. Ele confere a cena 5 durante o vivo e a proteção fechando com 2 toques. Também passaram `xy_test` e `assembleVanillaRelWithDebInfo`. Não testado no aparelho.
+
 ### 31/12/2026 • Pokémon animado ao vivo no Resumo, com o modelo do próprio jogo (Claude + agentes)
 
 - **Objetivo:** o usuário quer o Pokémon se mexendo no Resumo, como no jogo. O retrato BCH do Codex (build 43) é estático: interpretar as animações esqueléticas sem os arquivos para testar seria um tiro no escuro.

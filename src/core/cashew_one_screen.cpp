@@ -38,10 +38,13 @@ u32 script_wait{};
 bool script_active{};
 // Resumo ao vivo (scripts 10 a 12). script_quiet: sequência do vivo, que não deixa a interface própria ocupada.
 bool live{}, live_opening{}, live_close_after{}, script_quiet{};
+// Depois de fechar o Resumo do jogo, até o campo (DllField) voltar a Equipe própria continua na frente.
+bool live_restore{};
 std::atomic<bool> live_wanted{false};
 int live_slot{}, live_frame_slot{};
 std::deque<int> live_dirs; // toques da cruz pedidos pelo script 11 (-1 cima, +1 baixo)
 u32 live_wait{}, live_skip{}, live_serial{}, live_read{};
+u32 live_idle{}; // leituras do HID sem a interface pedir quadro: se passar do limite, fecha o Resumo do jogo
 std::vector<u32> live_pixels;
 unsigned live_w{}, live_h{};
 constexpr u32 kSecond = 234;
@@ -87,7 +90,7 @@ void LiveOff() {
     live = live_opening = live_close_after = false;
     live_wanted = false;
     live_dirs.clear();
-    live_wait = live_skip = 0;
+    live_wait = live_skip = live_idle = 0;
     live_pixels.clear();
 }
 
@@ -102,6 +105,7 @@ void StartLiveClose() {
     script.push_back(Tap(295, 222, kSecond));
     script.push_back({{}, kSecond / 4, true, false});
     script_active = script_quiet = true;
+    live_restore = true;
     script_wait = 0;
     ++version;
 }
@@ -166,6 +170,8 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
 void OnModule(const std::string& name, bool loaded) {
     if (name == "DllField") {
         std::scoped_lock lock(mutex);
+        if (loaded)
+            live_restore = false;
         if (xy && script_active) {
             // Abrir a Equipe ou a Bolsa do jogo descarrega o campo por um instante: faz parte da sequência.
             field = loaded;
@@ -197,6 +203,7 @@ void OnModule(const std::string& name, bool loaded) {
     script.clear();
     script_active = script_quiet = false;
     LiveOff();
+    live_restore = false;
     detail = bag = false;
     sampling = supported && battle;
     manual = false;
@@ -276,6 +283,7 @@ void Reset(u64 id) {
     script_active = script_quiet = false;
     script_wait = 0;
     LiveOff();
+    live_restore = false;
     capture_wanted = false;
     capture_pixels.clear();
     const auto revision = session.revision;
@@ -294,7 +302,10 @@ void Reset(u64 id) {
 static void RefreshScene() {
     using XY::Scene;
     Scene next = Scene::Hidden;
-    if (xy && field && !battle && !manual)
+    // Abrir a Equipe e o Resumo do jogo descarrega o campo (DllField): enquanto o Resumo ao vivo ou a sequência
+    // dele correm por baixo, a Equipe própria continua na frente.
+    const bool here = field || live || live_opening || live_restore || (script_active && script_quiet);
+    if (xy && here && !battle && !manual)
         next = view == View::Menu ? (detail ? Scene::Detail : Scene::Menu) : Scene::Field;
     if (xy && battle) {
         if (view == View::Commands) next = Scene::Commands;
@@ -457,6 +468,11 @@ XYInput PollXY(bool enabled) {
         } else {
             if (live_skip)
                 --live_skip;
+            // Proteção: a interface pede quadro a cada ~32 ms com o Resumo aberto. Se parar de pedir por 5 s
+            // (Resumo próprio fechado por um caminho imprevisto), fecha o Resumo do jogo para nada ficar preso.
+            if (++live_idle > 5 * kSecond && !script_active) {
+                StartLiveClose(); // segue a leitura normal: a entrada continua exclusiva (sequência ativa)
+            }
             if (live_wait) {
                 --live_wait;
             } else if (!script_active && !pending.frames && !live_dirs.empty()) {
@@ -593,6 +609,7 @@ void OnLive(std::vector<u32>&& argb, unsigned w, unsigned h) {
 
 bool ReadLive(int* out, std::size_t capacity) {
     std::scoped_lock lock(mutex);
+    live_idle = 0;
     if (!out || live_pixels.empty() || live_serial == live_read || capacity < 4 + live_pixels.size())
         return false;
     live_read = live_serial;
