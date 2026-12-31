@@ -62,6 +62,7 @@
   - Proteção: se a interface parar de pedir quadros por 5 s, o núcleo fecha sozinho o Resumo do jogo, mantendo a entrada exclusiva.
 - **Auditoria:** passou. WARNs aplicados: sem `return {}` no fechamento pela proteção, e `live_restore` até o DllField voltar.
 - **Verificado:** o teste da máquina de estados, com ASan/UBSan, agora simula o DllField descarregando na abertura e voltando no fechamento. Ele confere a cena 5 durante o vivo e a proteção fechando com 2 toques. Também passaram `xy_test` e `assembleVanillaRelWithDebInfo`. Não testado no aparelho.
+- **Publicação:** o [build 45](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-45/Cashew3DS.apk), do commit `8bc4655`, foi aprovado no Build APK.
 
 ### 31/12/2026 • Pokémon animado ao vivo no Resumo, com o modelo do próprio jogo (Claude + agentes)
 
