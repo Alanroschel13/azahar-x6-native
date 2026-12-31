@@ -51,6 +51,35 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Menu X nativo de volta; as opções abrem as telas do jogo lado a lado na hora (Claude + agentes)
+
+- **Correção de rumo:** o usuário não queria que o menu X nativo saísse no build 47 ("era para manter, somente quando clicava nas opções dentro do menu").
+- **Como ficou:**
+  - X no campo abre o menu nativo compacto, com o menu do X do jogo aberto atrás e a máscara de A/cruz/Y como antes.
+  - Pokémon, Pokédex, Bolsa, cartão e Opções chamam o kind 21: um único toque no botão do jogo (79,60 / 235,60 / 79,120 / 235,120 / 235,180) liga na hora o modo lado a lado (bit 8, entrada livre).
+  - Salvar continua no diálogo nativo (kind 1).
+- **Volta:**
+  - o DllField carrega (a opção voltou ao menu do X) → menu nativo, com a seta no último item;
+  - se o último toque no submenu começou no X vermelho da barra de baixo (x 240..272, y ≥ 210) → campo;
+  - B físico ou uma tela nova do jogo (módulo carregando) desmarcam o X vermelho;
+  - "‹ Menu" (kind 22, só com o bit 16) volta ao menu nativo sem mandar nada ao jogo;
+  - B e X não saem do modo; batalha e Reset desligam.
+- **Agentes:**
+  - Juninho fez o núcleo: kinds 21 e 22, a volta pelo campo e o X nativo.
+  - Rogério fez o Kotlin: menu nativo restaurado, itens no kind 21 e "‹ Menu".
+  - O Claude acrescentou o X vermelho.
+  - O android-auditor deu PASS duas vezes, com WARNs.
+- **WARNs que ficam para o aparelho:**
+  - Pokédex, cartão e Opções talvez não descarreguem o campo; nesse caso a volta é pelo "‹ Menu";
+  - coordenadas de POKÉDEX e cartão;
+  - o X vermelho em todas as telas com barra.
+- **Verificado:**
+  - teste da máquina de estados com ASan/UBSan (`scratchpad/livetest/t.cpp`): X → menu nativo, kind 21, volta pelo campo, kind 22, B/X não saem, X vermelho → campo, seta → menu, X vermelho e depois B → menu, Salvar, batalha e Reset;
+  - teste antigo do vivo/kind 13 passou;
+  - `xy_test` passou;
+  - `assembleVanillaRelWithDebInfo` terminou com BUILD SUCCESSFUL (antes da última linha, que limpa a marca do X vermelho; essa mudança foi compilada no teste com ASan).
+  - Não testado no aparelho.
+
 ### 31/12/2026 • Modo menu: todas as telas do jogo lado a lado, sem espera (Claude + agentes)
 
 - **Pedido do usuário:** "pode ser assim, todas as telas do jogo, mas não pode demorar tanto para abrir". O Resumo do build 46 levava cerca de 3 s por causa dos toques escondidos.

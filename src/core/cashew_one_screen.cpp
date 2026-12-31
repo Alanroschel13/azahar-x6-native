@@ -57,6 +57,10 @@ bool status_loaded{}, pokelist_loaded{}; // DllStatus (Resumo) e DllPokeList (Eq
 // escondida. O jogador navega o jogo direto (Equipe, Resumo, Bolsa...) e sai pelo B/X no menu do X, pelo X de
 // fechar do jogo, pela batalha ou pelo botão da interface (script 20).
 bool menu_mode{};
+// O modo foi aberto por uma opção do menu nativo (script 21): sai de volta ao menu nativo quando o campo volta.
+bool menu_from_native{};
+// Último toque do jogador num submenu foi no X vermelho do jogo (fecha tudo até o campo), não na seta de voltar.
+bool close_all{};
 // Telas que o jogo abre por cima do campo sem descarregá-lo (ex.: Salvar = DllReport). Com alguma delas aberta, o
 // B ou o X são do submenu, não fecham o menu do X.
 std::set<std::string> over_field;
@@ -112,7 +116,7 @@ void LiveOff() {
 void MenuOff() {
     if (menu_mode)
         ++version;
-    menu_mode = touch_down = false;
+    menu_mode = menu_from_native = touch_down = close_all = false;
 }
 
 void SummaryOff() {
@@ -242,6 +246,9 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
 void OnModule(const std::string& name, bool loaded) {
     {
         std::scoped_lock lock(mutex);
+        // Uma tela nova do jogo abriu depois do toque (ex.: Resumo a partir da Equipe): o toque não fechou tudo.
+        if (loaded && name != "DllField")
+            close_all = false;
         // Lista fechada, confirmada no aparelho: o Salvar (DllReport) abre por cima do campo sem descarregá-lo.
         // Outros módulos ficam carregados junto com o campo sem ser menu (ex.: DllUSMirror) e não podem contar.
         if (name == "DllReport") {
@@ -275,8 +282,19 @@ void OnModule(const std::string& name, bool loaded) {
     if (name == "DllField") {
         std::scoped_lock lock(mutex);
         if (xy && menu_mode) {
-            // No modo menu o campo descarrega e volta com os submenus do jogo: só acompanha (B/X só saem com ele).
+            // No modo menu o campo descarrega e volta com os submenus do jogo. Aberto pelo menu nativo, o campo que
+            // volta é a opção voltando ao menu do X do jogo: volta ao menu nativo (view Menu, máscara de novo).
             field = loaded;
+            if (loaded && menu_from_native) {
+                // X vermelho num submenu (Equipe, Bolsa...): o jogo fechou tudo e está no campo, com o menu do X
+                // fechado. Senão (seta de voltar ou B) a opção voltou ao menu do X: menu nativo de novo.
+                const bool to_field = close_all;
+                MenuOff();
+                if (to_field) {
+                    detail = bag = false;
+                    Show(View::Field);
+                }
+            }
             return;
         }
         if (xy && loaded && (game_summary || summary_back)) {
@@ -349,24 +367,19 @@ void OnPad(bool x_pressed, bool b_pressed) {
     if (!supported || script_active || game_summary)
         return; // durante a sequência automática os botões não chegam ao jogo (ver PollXY); no Resumo do jogo
                 // eles são do jogo
-    if (xy && !battle) {
-        // O botão já chegou ao jogo. Com o campo carregado o jogo está no campo ou no menu do X: o X abre o menu do
-        // jogo (liga o modo menu); B ou X no menu do X o fecham (sai). Nos submenus o campo está descarregado e o
-        // B só volta ao menu do X.
-        if (menu_mode) {
-            if ((x_pressed || b_pressed) && field && over_field.empty()) {
-                MenuOff();
-                Show(View::Field);
-            }
-        } else if (x_pressed && field && view != View::Menu) {
-            detail = bag = manual = false;
-            menu_mode = true;
+    if (xy && !battle && menu_mode) {
+        // O botão já chegou ao jogo. Aberto pelo menu nativo, o B/X nunca sai: pode estar voltando de uma tela que
+        // não descarrega o campo; a volta é pelo campo que carrega ou pelo "‹ Menu" (script 22). No modo direto
+        // (script 20), B ou X no menu do X o fecham.
+        if (menu_from_native && b_pressed)
+            close_all = false; // o B depois do toque volta um passo, não fecha tudo
+        if (!menu_from_native && (x_pressed || b_pressed) && field && over_field.empty()) {
+            MenuOff();
             Show(View::Field);
-            ++version;
         }
-        if (view != View::Menu)
-            return;
+        return;
     }
+    // Fora do modo menu: o X no campo abre o menu nativo (o menu do X do jogo abre escondido atrás).
     if (b_pressed && view == View::Menu) {
         if (xy && detail && !battle && bag) {
             // B fecha a Bolsa do jogo e volta ao menu.
@@ -863,10 +876,15 @@ void OnTouch(u32 x, u32 y, bool pressed) {
     if (!touch_down)
         return;
     touch_down = false;
+    // Nos submenus do jogo (campo descarregado) o X vermelho fica em x 243..268 da barra de baixo (Equipe, Resumo,
+    // Bolsa; gravações do usuário) e a seta de voltar em 283..308. Guarda qual foi o último toque.
+    if (xy && menu_mode && !field)
+        close_all = touch_x >= 240 && touch_x <= 272 && touch_y >= 210;
     // Ao soltar no X de fechar do menu do X do jogo (o jogo fecha o menu sozinho): volta à tela única.
     if (xy && menu_mode && field && over_field.empty() && !battle && touch_x >= 284 && touch_x <= 314 &&
         touch_y >= 212) {
         MenuOff();
+        detail = bag = false;
         Show(View::Field);
     }
 }
@@ -877,6 +895,16 @@ bool RunScript(int kind, const std::vector<int>& args) {
         return false;
     if (kind == 20)
         return ExitMenu();
+    if (kind == 22) {
+        // "‹ Menu": volta do modo aberto pelo menu nativo ao menu nativo, sem mandar nada ao jogo (o menu do X do
+        // jogo está aberto atrás). Só com o campo carregado e sem o Salvar aberto.
+        if (!menu_mode || !menu_from_native || !field || !over_field.empty() || battle)
+            return false;
+        MenuOff();
+        Show(View::Menu);
+        RefreshScene();
+        return true;
+    }
     if (kind == 11) {
         // Resumo ao vivo: cima (-1) ou baixo (+1). Enfileira mesmo durante a abertura; PollXY espaça os toques.
         if (!(live || live_opening) || args.empty() || (args[0] != -1 && args[0] != 1) || live_dirs.size() >= 6)
@@ -899,6 +927,23 @@ bool RunScript(int kind, const std::vector<int>& args) {
     }
     if (script_active || pending.frames || live || game_summary || menu_mode)
         return false;
+    if (kind == 21) {
+        // Opção do menu do X do jogo escolhida no menu nativo: um toque no botão e as telas do jogo aparecem lado a
+        // lado na hora (modo menu). 0 POKÉMON, 1 POKÉDEX, 2 BAG, 3 cartão, 5 OPTIONS (4 SAVE é o script 1).
+        constexpr std::array<std::pair<u32, u32>, 6> items{{{79, 60}, {235, 60}, {79, 120}, {235, 120}, {}, {235, 180}}};
+        if (args.empty() || args[0] < 0 || args[0] > 5 || args[0] == 4 || battle || !field || view != View::Menu ||
+            bag || !over_field.empty())
+            return false;
+        const auto [x, y] = items[static_cast<std::size_t>(args[0])];
+        detail = false;
+        menu_mode = menu_from_native = true;
+        touch_down = false;
+        ++version;
+        pending = {0, x, y, kHold};
+        pending_version = version.load();
+        RefreshScene();
+        return true;
+    }
     if (kind == 3) {
         // Troca na batalha: POKÉMON, o Pokémon escolhido na grade 2x3 e SWITCH (gravação do usuário).
         if (!battle || view != View::Commands || args.empty() || args[0] < 1 || args[0] > 5)

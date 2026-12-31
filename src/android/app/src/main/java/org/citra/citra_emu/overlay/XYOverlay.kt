@@ -119,15 +119,13 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     /** Lido pelo InputOverlay (esconde os controles sobre a tela de baixo do jogo). */
     var inGameSummary = false
         private set
-    private val mapRect = RectF() // botão "✕ Mapa", em coordenadas da view
+    private val mapRect = RectF() // botão "‹ Menu", em coordenadas da view
     private var mapDown = false
 
-    /** O jogo está na frente (bit 8): a tela única fica transparente e passiva, exceto o botão "✕ Mapa". */
+    /** O jogo está na frente (bit 8): a tela única fica transparente e passiva, exceto o botão "‹ Menu". */
     private fun gameSummary() = state[2] and 8 != 0
 
-    /** Campo carregado (bit 16): só então o "✕ Mapa" aparece. */
-    // "✕ Mapa" só com o menu do X do jogo na frente (bit 16: campo carregado e sem Salvar). Nos submenus a saída é
-    // pelos botões do próprio jogo na tela de baixo, que fica visível; sair dali deixaria o jogo no submenu escondido.
+    /** "‹ Menu" só com o bit 16 (o núcleo diz quando é seguro voltar ao menu nativo do X). */
     private fun mapButton() = gameSummary() && state[2] and 16 != 0
 
     /** O Resumo 16:9 antigo ficou sem rota (o menu do campo agora é o do jogo). */
@@ -147,7 +145,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         host.invalidate()
     }
 
-    /** "✕ Mapa" pequeno no canto de cima à esquerda da tela de cima (720 x 240 lado a lado, igual ao núcleo). */
+    /** "‹ Menu" pequeno no canto de cima à esquerda da tela de cima (720 x 240 lado a lado, igual ao núcleo). */
     private fun drawMapButton(c: Canvas) {
         val s = min(host.width / 720f, host.height / 240f)
         val x0 = (host.width - 720f * s) / 2f
@@ -161,11 +159,11 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         paint.style = Paint.Style.FILL
         paint.color = if (mapDown) 0xd0c8463c.toInt() else 0x99202020.toInt()
         c.drawRoundRect(r, 7.5f, 7.5f, paint)
-        text(c, "✕ Mapa", r.centerX(), r.centerY(), 7.5f, -1)
+        text(c, "‹ Menu", r.centerX(), r.centerY(), 7.5f, -1)
         c.restore()
     }
 
-    /** Toque no modo: só o "✕ Mapa" é da tela única; todo o resto vai ao jogo. */
+    /** Toque no modo: só o "‹ Menu" é da tela única; todo o resto vai ao jogo. */
     private fun gameModeTouch(e: MotionEvent): Boolean {
         val index = e.actionIndex
         val id = e.getPointerId(index)
@@ -183,7 +181,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
                 finger = -1
                 val hit = mapDown && mapRect.contains(e.getX(index), e.getY(index))
                 mapDown = false
-                if (hit) NativeLibrary.cashewXYScript(20, IntArray(0)) // sai do modo e fecha o menu X do jogo
+                if (hit) NativeLibrary.cashewXYScript(22, IntArray(0)) // sai do modo e volta ao menu nativo do X
                 host.invalidate()
                 return true
             }
@@ -268,7 +266,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             if (active && next[0] == 5 && partyTick % 8 == 1 && party.any { iconCache[iconKey(it)] == null }) changed = true
             val flagsChanged = state[2] != flagsBefore
             trackGameSummary(active)
-            // No modo só o "✕ Mapa" é desenhado: redesenha quando os bits mudam, não a cada leitura.
+            // No modo só o "‹ Menu" é desenhado: redesenha quando os bits mudam, não a cada leitura.
             if (if (inGameSummary) flagsChanged else changed) host.invalidate()
             host.postDelayed(this, if (active) 32L else 120L)
         }
@@ -300,7 +298,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             host.post(poll)
         }
         hits.clear()
-        if (gameSummary()) { // telas do jogo lado a lado: só o "✕ Mapa", com o campo carregado
+        if (gameSummary()) { // telas do jogo lado a lado: só o "‹ Menu", com o bit 16
             if (mapButton() && host.width > 0 && host.height > 0) drawMapButton(c)
             return
         }
@@ -313,7 +311,13 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         c.translate(dx, dy)
         c.scale(scale, scale)
         if (summaryOpen()) summaryScreen(c) else when (state[0]) {
-            // Campo, menu do X e Equipe: são do próprio jogo (o X vai ao jogo e o núcleo liga o modo lado a lado).
+            1 -> chip(c, RectF(173f, 215f, 227f, 237f), 0, "X  Menu")
+            // Menu nativo do X; os itens abrem as telas do próprio jogo lado a lado (kind 21). Salvar fica nativo.
+            2 -> if (state[2] and 4 != 0) busyScreen(c) else when (page) {
+                5 -> { menu(c); saveDialog(c) }
+                else -> menu(c)
+            }
+            // A Equipe e o Resumo do campo são do próprio jogo (cena 5 fora da batalha não tem rota nativa).
             3 -> when {
                 state[2] and 4 != 0 -> busyChip(c, busyLabel)
                 page == 7 -> battleParty(c)
@@ -1434,6 +1438,12 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             local(code)
         } else if (code >= 100) {
             menuCursor = code - 100
+            // Pokémon, Pokédex, Bolsa, cartão e Opções: o núcleo toca o botão do jogo e liga o modo lado a lado.
+            val gameItem = when (menuCursor) { 0 -> 1; 1 -> 0; 2 -> 2; 3 -> 3; 5 -> 5; else -> -1 }
+            if (gameItem >= 0) {
+                NativeLibrary.cashewXYScript(21, intArrayOf(gameItem))
+                return
+            }
             menuActions.getOrNull(menuCursor)?.let {
                 when (it) {
                     PAGE_PARTY -> openParty()
@@ -1456,7 +1466,8 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
 
     /** As telas próprias estão na frente (e o jogo não deve receber estes botões)? */
     private fun ownsPad(): Boolean = if (gameSummary()) false else when (state[0]) {
-        3, 4 -> true // só a batalha nativa (comandos e golpes) fica com a cruz, o A e o B
+        2 -> true // menu nativo do X (o B com a página fechada ainda vai ao jogo, ver back())
+        3, 4 -> true // batalha nativa (comandos e golpes)
         else -> false
     }
 
@@ -1718,7 +1729,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     // ---------- toque ----------
 
     fun touch(e: MotionEvent): Boolean {
-        if (gameSummary()) return gameModeTouch(e) // telas do jogo: só o "✕ Mapa" fica com o toque
+        if (gameSummary()) return gameModeTouch(e) // telas do jogo: só o "‹ Menu" fica com o toque
         val index = e.actionIndex
         val id = e.getPointerId(index)
         if (e.actionMasked == MotionEvent.ACTION_CANCEL) {
@@ -1748,7 +1759,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         if (action == null && !(summaryOpen() && x in 0f..WIDE && y in 0f..240f) && overControl(e.getX(index).toInt(), e.getY(index).toInt())) return false
         val hit = action
             ?: hits.firstOrNull { it.first.contains(x, y) }
-            ?: if (state[0] == 3 && page in 7..10)
+            ?: if ((state[0] == 2 && (page != 0 || state[2] and 4 != 0)) || (state[0] == 3 && page in 7..10))
                 RectF(0f, 0f, 400f, 240f) to -1 else return false
         down = hit
         stamp = state[1]
