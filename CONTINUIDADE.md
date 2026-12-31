@@ -64,6 +64,7 @@
 - **Auditoria:** PASS. Se os golpes não forem reconhecidos no aparelho, a tela cai no lado a lado, que é seguro.
 - **Verificado:** os 5 quadros reais (golpes, troca, Bolsa, comandos, espera) saem na cena certa no teste com ASan/UBSan. `xy_test` e gradle passaram. Não testado no aparelho.
 - **Conferir no aparelho:** a linha "batalha: cena …; amostras" em 3x, 4x e 5x, com MEGA e em batalha dupla.
+- **Publicação:** o [build 52](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-52/Cashew3DS.apk), do commit `5252484`, foi aprovado no Build APK. Para voltar, use o build 51.
 
 ### 31/12/2026 • Batalha igual ao FullDex: comandos recortados e tela desconhecida lado a lado (Claude + agentes)
 
