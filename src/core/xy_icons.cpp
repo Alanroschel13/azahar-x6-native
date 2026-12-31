@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -22,6 +23,7 @@ std::mutex mutex;
 std::unordered_map<unsigned, std::vector<int>> icons;
 std::atomic<bool> started{false};
 std::atomic<unsigned> generation{0};
+std::atomic<u32> icon_count{0};
 
 u32 R32(const std::vector<u8>& b, std::size_t at) {
     if (at + 4 > b.size())
@@ -289,35 +291,89 @@ Raw DecodeRaw(std::span<const u8> f, int mode) {
     return r;
 }
 
-// Ícones de Pokémon do X/Y (a/0/9/3): apesar do rodapé dizer RGBA5551, os dados são uma paleta de 16 cores
-// (RGB5551, a cor 0 é o fundo transparente) e índices de 4 bits em blocos 8x8 na ordem Z, nibble alto primeiro,
-// numa textura de 64x32. Conferido com os bytes de dois ícones do jogo do usuário.
+// Ícones de Pokémon do X/Y (a/0/9/3): apesar do rodapé dizer RGBA5551, os dados são u16 2, u16 nº de cores,
+// a paleta em RGB5551 (alfa no bit 0) e índices em blocos 8x8 na ordem Z numa textura de 64x32: 4 bits
+// (nibble alto primeiro) com até 16 cores, 8 bits com mais. Igual ao extrator público icons.py.
 Raw DecodePaletted(std::span<const u8> f) {
+    // Formato conferido com os bytes de dois ícones do jogo do usuário (Bulbasaur sai limpo):
+    // u16 (2), u16 quantidade de cores (até 16), as cores em RGB5551 e então índices de 4 bits de uma textura
+    // 64x32 em blocos 8x8 na ordem Z, nibble alto primeiro. Índice fora da paleta ou com alfa 0 = transparente.
     Raw r;
-    const auto clim = ReadClim(f);
     constexpr u32 w = 64, h = 32;
-    if (!clim || f.size() < 32 + w * h / 2)
+    if (f.size() < 4)
         return r;
-    std::array<u32, 16> pal{};
-    for (unsigned i = 0; i < 16; ++i) {
-        const u16 v = static_cast<u16>(f[i * 2] | f[i * 2 + 1] << 8);
+    const u32 colors = static_cast<u32>(f[2] | f[3] << 8);
+    const bool wide = colors > 16; // um byte por pixel
+    if (colors == 0 || colors > 256 || f.size() < 4 + colors * 2 + (wide ? w * h : w * h / 2))
+        return r;
+    std::array<u32, 256> pal{};
+    for (unsigned i = 0; i < colors; ++i) {
+        const u16 v = static_cast<u16>(f[4 + i * 2] | f[5 + i * 2] << 8);
         const u32 cr = (v >> 11) & 31, cg = (v >> 6) & 31, cb = (v >> 1) & 31;
-        pal[i] = i == 0 ? 0u
-                        : 0xFF000000u | ((cr << 3) | (cr >> 2)) << 16 | ((cg << 3) | (cg >> 2)) << 8 |
-                              ((cb << 3) | (cb >> 2));
+        pal[i] = (v & 1) ? 0xFF000000u | ((cr << 3) | (cr >> 2)) << 16 | ((cg << 3) | (cg >> 2)) << 8 |
+                               ((cb << 3) | (cb >> 2))
+                         : 0u;
     }
-    const u8* idx = f.data() + 32;
+    const u8* idx = f.data() + 4 + colors * 2;
     r.w = w;
     r.h = h;
     r.px.resize(w * h);
     for (u32 y = 0; y < h; ++y)
         for (u32 x = 0; x < w; ++x) {
             const u32 i = ((y / 8) * (w / 8) + x / 8) * 64 + Morton8(x, y);
+            if (wide) {
+                r.px[y * w + x] = pal[idx[i]];
+                continue;
+            }
             const u8 byte = idx[i / 2];
             r.px[y * w + x] = pal[i % 2 == 0 ? byte >> 4 : byte & 15];
         }
     return r;
 }
+
+// Tabela espécie -> ícones, no código do jogo (exefs/code.bin, carregado em 0x00100000; no X fica em
+// 0x0053EA98). 16 bytes por espécie: u16 ícone, u16 ícone de fêmea, u32 endereço da lista de formas,
+// u32 endereço da lista virada para a direita, u16 nº de formas, u16 nº de virados. Os ícones do GARC
+// não seguem a ordem da Pokédex (formas e megas ficam intercaladas), por isso a tabela é obrigatória.
+struct TableEntry {
+    u16 index{}, female{};
+    u32 form_ptr{};
+    u16 form_count{};
+};
+constexpr std::size_t kEntry = 16;
+constexpr std::size_t kTableBytes = 722 * kEntry;
+
+u16 L16(const u8* q) { return static_cast<u16>(q[0] | q[1] << 8); }
+u32 L32(const u8* q) { return q[0] | q[1] << 8 | q[2] << 16 | static_cast<u32>(q[3]) << 24; }
+
+bool LooksLikeIconTable(const u8* p, std::size_t avail, u32 count) {
+    if (avail < kTableBytes)
+        return false;
+    auto e = [&](unsigned i) { return p + i * kEntry; };
+    // Assinatura: Bulbasaur está entre os primeiros ícones; das formas, pelo menos duas batem: Unown 28,
+    // Arceus 17 ou 18, Vivillon 20.
+    const u16 arceus = L16(e(493) + 12);
+    if (L16(e(1)) > 2 ||
+        (L16(e(201) + 12) == 28) + (arceus == 17 || arceus == 18) + (L16(e(666) + 12) == 20) < 2)
+        return false;
+    for (unsigned i = 1; i <= 721; ++i) {
+        const u8* q = e(i);
+        const u16 index = L16(q), female = L16(q + 2), forms = L16(q + 12), right = L16(q + 14);
+        if (index == 0 || index >= count || female >= count || forms > 32 || right > 64)
+            return false;
+        if (i > 1 && index == L16(e(i - 1)))
+            return false;
+        const u32 fp = L32(q + 4), rp = L32(q + 8);
+        if ((forms && (fp < 0x00100000u || fp >= 0x01000000u)) || (right && (rp < 0x00100000u || rp >= 0x01000000u)))
+            return false;
+    }
+    return true;
+}
+
+std::mutex table_mutex;
+std::vector<TableEntry> icon_table;                       // por espécie (vazio = ainda não achada)
+std::unordered_map<unsigned, std::vector<u16>> form_icons; // espécie -> ícone de cada forma
+bool forms_read = false;
 
 // Recorta ao contorno (pixels com alfa): {largura, altura, pixels...}.
 std::vector<int> Crop(const Raw& r) {
@@ -371,29 +427,20 @@ void Load(std::shared_ptr<FileSys::RomFSReader> romfs, unsigned gen) {
         std::unordered_map<unsigned, std::vector<int>> found;
         const int mode = 100; // paleta + índices de 4 bits (ver DecodePaletted)
         chosen_mode = mode;
-        for (unsigned species = 1; species <= 721 && species < count; ++species) {
-            auto icon = Crop(DecodePaletted(Entry(garc, species)));
+        // Todos os ícones pelo número no arquivo; a espécie é ligada ao número pela tabela do jogo (Icon()).
+        for (unsigned index = 0; index < count; ++index) {
+            auto icon = Crop(DecodePaletted(Entry(garc, index)));
             if (!icon.empty())
-                found.emplace(species, std::move(icon));
+                found.emplace(index, std::move(icon));
         }
+        if (gen == generation)
+            icon_count = count;
         {
             const auto f = Entry(garc, 1);
             if (const auto c = ReadClim(f))
                 LOG_INFO(Core, "[cashew] tela única: ícone 1 = {}x{}, formato {}, {} bytes de imagem", c->width, c->height,
                          c->format, c->data);
             LOG_INFO(Core, "[cashew] tela única: modo dos ícones {}", mode);
-            // Diagnóstico: o arquivo do ícone 1 como está no jogo (comprimido) e se o 650 vem comprimido.
-            if (const auto raw = Cashew::XY::File(garc, 1)) {
-                for (std::size_t at = 0; at < raw->size() && at < 1024; at += 128) {
-                    std::string hex;
-                    for (std::size_t i = at; i < std::min(raw->size(), at + 128); ++i)
-                        hex += fmt::format("{:02x}", (*raw)[i]);
-                    LOG_INFO(Core, "[cashew] ícone 1 bruto @{:04x}: {}", at, hex);
-                }
-            }
-            if (const auto raw = Cashew::XY::File(garc, 650))
-                LOG_INFO(Core, "[cashew] ícone 650 bruto: {} bytes, primeiro byte {:02x}", raw->size(),
-                         raw->empty() ? 0 : (*raw)[0]);
         }
         LOG_INFO(Core, "[cashew] tela única: {} ícones lidos do jogo ({})", found.size(), file.path);
         std::scoped_lock lock(mutex);
@@ -420,14 +467,103 @@ void Start() {
 void Reset() {
     ++generation;
     chosen_mode = -1;
+    icon_count = 0;
+    {
+        std::scoped_lock tl(table_mutex);
+        icon_table.clear();
+        form_icons.clear();
+        forms_read = false;
+    }
     started = false;
     std::scoped_lock lock(mutex);
     icons.clear();
 }
 
-std::vector<int> Icon(unsigned species) {
+std::vector<int> Icon(unsigned key) {
+    const unsigned species = key & 0xFFF, female = (key >> 12) & 1, form = key >> 16;
+    unsigned index;
+    {
+        std::scoped_lock tl(table_mutex);
+        // Sem a tabela do jogo, não mostra nada (um número errado mostraria outro Pokémon).
+        if (icon_table.size() < 722 || species == 0 || species > 721)
+            return {};
+        const auto& t = icon_table[species];
+        // Espécie sem ícone próprio de fêmea pode trazer 0 ou o mesmo número: usa o ícone normal.
+        index = female && t.female != 0 ? t.female : t.index;
+        if (form) {
+            const auto it = form_icons.find(species);
+            if (it != form_icons.end() && form < it->second.size())
+                index = it->second[form];
+        }
+    }
     std::scoped_lock lock(mutex);
-    const auto it = icons.find(species);
+    const auto it = icons.find(index);
     return it == icons.end() ? std::vector<int>{} : it->second;
+}
+
+u32 IconCount() {
+    return icon_count.load();
+}
+
+bool HasTable() {
+    std::scoped_lock tl(table_mutex);
+    return !icon_table.empty();
+}
+
+// Procura a tabela na memória do jogo, um pedaço por chamada, na thread da emulação.
+void OfferMemory(const u8* data, std::size_t size, u32 address) {
+    const u32 count = icon_count.load();
+    if (count == 0 || HasTable())
+        return;
+    for (std::size_t off = 0; off + kTableBytes <= size; off += 4) {
+        if (!LooksLikeIconTable(data + off, size - off, count))
+            continue;
+        std::vector<TableEntry> t(722);
+        for (unsigned i = 0; i < 722; ++i) {
+            const u8* q = data + off + i * kEntry;
+            t[i] = {L16(q), L16(q + 2), L32(q + 4), L16(q + 12)};
+        }
+        LOG_INFO(Core, "[cashew] tela única: tabela de ícones na memória em {:#010x}: 1->{}, 25->{}, 650->{}",
+                 address + off, t[1].index, t[25].index, t[650].index);
+        std::scoped_lock tl(table_mutex);
+        icon_table = std::move(t);
+        return;
+    }
+}
+
+void ReadForms(const std::function<bool(u32, u32, std::vector<u8>&)>& read) {
+    std::vector<std::pair<unsigned, TableEntry>> todo;
+    {
+        std::scoped_lock tl(table_mutex);
+        if (icon_table.empty() || forms_read)
+            return;
+        for (unsigned i = 1; i <= 721; ++i)
+            if (icon_table[i].form_count && !form_icons.contains(i))
+                todo.emplace_back(i, icon_table[i]);
+    }
+    const u32 count = icon_count.load();
+    std::unordered_map<unsigned, std::vector<u16>> found;
+    unsigned failed = 0;
+    for (const auto& [species, t] : todo) {
+        std::vector<u8> raw;
+        if (!read(t.form_ptr, t.form_count * 2u, raw) || raw.size() < t.form_count * 2u) {
+            ++failed; // tenta de novo na próxima chamada
+            continue;
+        }
+        std::vector<u16> list(t.form_count);
+        bool ok = true;
+        for (unsigned f = 0; f < t.form_count; ++f)
+            ok &= (list[f] = L16(raw.data() + 2 * f)) < count;
+        if (ok)
+            found.emplace(species, std::move(list));
+    }
+    std::scoped_lock tl(table_mutex);
+    if (icon_table.empty())
+        return; // Reset no meio do caminho
+    form_icons.merge(found);
+    if (failed == 0) {
+        forms_read = true;
+        LOG_INFO(Core, "[cashew] tela única: formas de {} espécies lidas", form_icons.size());
+    }
 }
 } // namespace Core::XYIcons

@@ -81,7 +81,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         val item: Int = 0, val ability: Int = 0, val nature: Int = -1, val exp: Int = 0,
         val stats: IntArray = IntArray(5), val tid: Int = 0, val gender: Int = 2,
         val metYear: Int = 0, val metMonth: Int = 0, val metDay: Int = 0, val metLocation: Int = 0,
-        val metLevel: Int = 0, val ball: Int = 0
+        val metLevel: Int = 0, val ball: Int = 0, val form: Int = 0
     )
 
     private class MoveInfo(val name: String, val type: Int, val pp: Int)
@@ -134,7 +134,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
                 changed = true
             }
             // Os ícones chegam do motor nativo alguns instantes depois de abrir o jogo: redesenha até chegarem.
-            if (active && next[0] == 5 && partyTick % 8 == 1 && party.any { iconCache[it.species] == null }) changed = true
+            if (active && next[0] == 5 && partyTick % 8 == 1 && party.any { iconCache[iconKey(it)] == null }) changed = true
             if (changed) host.invalidate()
             host.postDelayed(this, if (active) 32L else 120L)
         }
@@ -201,7 +201,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
             extra.getOrElse(0) { 0 }, extra.getOrElse(1) { 0 }, if (extra.size > 2) extra[2] else -1, extra.getOrElse(3) { 0 },
             IntArray(5) { extra.getOrElse(4 + it) { 0 } }, extra.getOrElse(9) { 0 }, extra.getOrElse(10) { 2 },
             extra.getOrElse(11) { 0 }, extra.getOrElse(12) { 0 }, extra.getOrElse(13) { 0 }, extra.getOrElse(14) { 0 },
-            extra.getOrElse(15) { 0 }, extra.getOrElse(16) { 0 })
+            extra.getOrElse(15) { 0 }, extra.getOrElse(16) { 0 }, extra.getOrElse(17) { 0 })
     }.toList()
 
     private fun speciesName(id: Int): String = tables(host.context).species.getOrNull(id) ?: "#$id"
@@ -757,7 +757,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         paint.color = 0xff2f7d24.toInt()
         c.drawRoundRect(lv, 6f, 6f, paint)
         outlined(c, "Lv. ${m.level}", lv.centerX(), lv.centerY(), 7.5f)
-        iconFor(m.species)?.let { bmp -> drawFit(c, bmp, RectF(r.left + 5f, r.top + 6f, r.left + 43f, r.top + 44f)) }
+        iconFor(m)?.let { bmp -> drawFit(c, bmp, RectF(r.left + 5f, r.top + 6f, r.left + 43f, r.top + 44f)) }
         text(c, m.nickname.ifBlank { speciesName(m.species) }, r.left + 44f, r.top + 19f, 10.5f, 0xff222222.toInt(), Paint.Align.LEFT)
         when (m.gender) {
             0 -> text(c, "♂", r.right - 14f, r.top + 19f, 11f, 0xff2f80e0.toInt())
@@ -851,7 +851,7 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
         val art = RectF(idCard.left + 14f, idCard.top + 40f, idCard.right - 6f, idCard.top + 140f)
         paint.color = 0x14000000
         c.drawOval(RectF(art.left + 10f, art.bottom - 14f, art.right - 10f, art.bottom), paint)
-        iconFor(m.species)?.let { drawFit(c, it, art) }
+        iconFor(m)?.let { drawFit(c, it, art) }
         paint.color = 0xff5a4a3e.toInt()
         c.drawRect(idCard.left + 1f, idCard.bottom - 30f, idCard.right - 1f, idCard.bottom - 18f, paint)
         text(c, "Item:", idCard.left + 7f, idCard.bottom - 24f, 7f, -1, Paint.Align.LEFT)
@@ -1142,14 +1142,18 @@ internal class XYOverlay(private val host: View, private val overControl: (Int, 
     private val iconCache = HashMap<Int, android.graphics.Bitmap>()
 
     /** Ícone do próprio jogo para a espécie (lido dos arquivos do cartucho pelo motor nativo). */
-    private fun iconFor(species: Int): android.graphics.Bitmap? {
-        iconCache[species]?.let { return it }
-        val data = NativeLibrary.cashewXYIcon(species) ?: return null
+    private fun iconKey(m: Mon) = m.species or ((if (m.gender == 1) 1 else 0) shl 12) or ((m.form and 31) shl 16)
+
+    private fun iconFor(m: Mon): android.graphics.Bitmap? {
+        // Chave: espécie | fêmea << 12 | forma << 16 (o jogo tem ícones próprios de fêmea e de cada forma).
+        val key = iconKey(m)
+        iconCache[key]?.let { return it }
+        val data = NativeLibrary.cashewXYIcon(key) ?: return null
         val w = data[0]
         val h = data[1]
         if (w <= 0 || h <= 0 || data.size < 2 + w * h) return null
         val bmp = android.graphics.Bitmap.createBitmap(data.copyOfRange(2, 2 + w * h), w, h, android.graphics.Bitmap.Config.ARGB_8888)
-        iconCache[species] = bmp
+        iconCache[key] = bmp
         return bmp
     }
 

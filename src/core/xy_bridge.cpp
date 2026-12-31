@@ -23,6 +23,7 @@ unsigned scan_wait{}, save_misses{}, scans{};
 void ScanStep(Kernel::Process& process, Memory::MemorySystem& memory);
 u64 title{};
 bool logged_save{}, logged_party{};
+u32 icon_cursor = 0x00100000; // busca da tabela de ícones; volta ao início a cada jogo
 
 bool ReadRange(Kernel::Process& process, Memory::MemorySystem& memory, u32 at, std::vector<std::uint8_t>& out,
                std::size_t size) {
@@ -186,10 +187,36 @@ void Update() {
                 scan_cursor = 0;
                 scan_region = 0;
                 scan_done = false;
+                icon_cursor = 0x00100000;
             }
             XYIcons::Start(); // uma vez por jogo; lê os ícones numa thread própria
             ReadNativeParty(*proc, sys.Memory());
         }
+    }
+    {
+        // A tabela espécie -> ícone fica no código do jogo: procura 1 MB a cada 4 quadros até achar.
+        static unsigned tick2{};
+        auto& sys = System::GetInstance();
+        const auto proc = sys.Kernel().GetCurrentProcess();
+        if (++tick2 % 4 == 2 && proc && proc->codeset && Supported(proc->codeset->program_id) &&
+            XYIcons::IconCount() && !XYIcons::HasTable() && icon_cursor < 0x06000000u) {
+            // Lê só a parte válida do pedaço (de página em página), para a tabela perto do fim do código
+            // não ser pulada junto com o pedaço inteiro.
+            std::vector<std::uint8_t> buf;
+            const u32 want = (1u << 20) + (16u << 10);
+            u32 valid = 0;
+            while (valid < want && sys.Memory().IsValidVirtualAddress(*proc, icon_cursor + valid))
+                valid += 0x1000;
+            if (valid && ReadRange(*proc, sys.Memory(), icon_cursor, buf, std::min(valid, want)))
+                XYIcons::OfferMemory(buf.data(), buf.size(), icon_cursor);
+            icon_cursor += 1u << 20;
+            if (icon_cursor >= 0x06000000u && !XYIcons::HasTable())
+                LOG_INFO(Core, "[cashew] tela única: tabela de ícones não achada na memória");
+        }
+        if (XYIcons::HasTable() && proc && proc->codeset && Supported(proc->codeset->program_id))
+            XYIcons::ReadForms([&](u32 at, u32 size, std::vector<std::uint8_t>& out) {
+                return ReadRange(*proc, sys.Memory(), at, out, size);
+            });
     }
     {
         // A busca do save anda mesmo com o menu fechado (1 MB a cada 4 quadros), depois que o time foi lido uma vez.

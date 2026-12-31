@@ -78,6 +78,7 @@ std::optional<PartyMon> DecodePK6(std::span<const std::uint8_t, kBoxSize> box,
     m.nature = plain[0x1C];
     m.tid = U16(plain.data() + 0x0C);
     m.gender = (plain[0x1D] >> 1) & 3; // 0 macho, 1 fêmea, 2 sem gênero
+    m.form = plain[0x1D] >> 3;
     m.met_year = plain[0xD4] ? 2000u + plain[0xD4] : 0u;
     m.met_month = plain[0xD5];
     m.met_day = plain[0xD6];

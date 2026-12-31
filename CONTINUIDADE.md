@@ -49,6 +49,27 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Ícone certo de cada Pokémon pela tabela do próprio jogo (Claude)
+
+- **Objetivo:** o usuário viu ícones que não batiam com a equipe. A causa era o número do ícone no GARC, que não é o número da Pokédex: formas, megas e fêmeas ficam intercaladas.
+- **Feito:** a tabela que liga a espécie aos ícones fica no código do jogo (`exefs/code.bin`; no X em `0x0053EA98` na memória). Isso segue o extrator público CatTrinket/pokemon-x-y-icons (`icons.py`). Cada espécie ocupa 16 bytes: ícone, ícone de fêmea, endereço da lista de formas, endereço da lista virada à direita, nº de formas e nº de virados.
+  - `src/core/xy_icons.cpp` procura essa estrutura na memória a partir de `0x00100000`. A assinatura exige: Bulbasaur entre os primeiros ícones; pelo menos dois acertos entre Unown 28 formas, Arceus 17/18 e Vivillon 20; índices válidos; espécies vizinhas com ícones diferentes; endereços dentro do código.
+  - `ReadForms` lê as listas de formas. A busca antiga por arquivos pequenos do RomFS foi removida.
+  - `Icon()` agora recebe `espécie | fêmea<<12 | forma<<16`.
+  - O PK6 passou a ler a forma (`0x1D >> 3`), que vai no fim da linha da equipe. `XYOverlay.kt` monta a chave e guarda os ícones em cache por ela.
+- **Auditoria (android-auditor):** reprovou por 1 BLOCKER. O cursor da busca não voltava ao início ao trocar de jogo, porque `title` nunca volta a 0, e o Y ficaria sem ícones. Corrigido: o cursor fica no escopo do arquivo e volta a `0x00100000` na troca de título. Os WARNs foram aplicados:
+  - a leitura pega só a parte válida do pedaço, página a página;
+  - fêmea sem ícone próprio usa o ícone normal;
+  - `icon_count` só é gravado pela geração atual;
+  - as formas que falham são lidas de novo;
+  - ícone com mais de 16 cores usa 8 bits por pixel, como no `icons.py`.
+- **Verificado:**
+  - o detector foi testado isolado sobre 2 MB aleatórios com a tabela plantada (ASan/UBSan) e achou só a posição certa;
+  - `xy_test` passou;
+  - `./gradlew assembleVanillaRelWithDebInfo` terminou com BUILD SUCCESSFUL depois das correções.
+  - Não houve teste com a ROM nem no aparelho.
+- **Pendente:** só enviar APK ao usuário depois do build passar. Confirmar no log a linha `tabela de ícones na memória em 0x...` e o número de formas lidas. O save na RAM continua não achado.
+
 ### 31/12/2026 • Formato real dos ícones descoberto; save procurado pelo cabeçalho do Pokémon (Claude)
 
 - **Bytes dos ícones 1 e 650 tirados do log (build 38):** apesar do rodapé CLIM dizer RGBA5551 64x32, os dados são:
