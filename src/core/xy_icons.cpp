@@ -234,78 +234,66 @@ long Coherence(const std::vector<u32>& px, u32 w, u32 h) {
 
 std::atomic<int> chosen_mode{-1};
 
-// Decodifica e recorta ao contorno (pixels com alfa).
-std::vector<int> Decode(std::span<const u8> f) {
+struct Raw {
+    std::vector<u32> px;
+    u32 w{}, h{};
+};
+
+// Decodifica uma textura de 16 bits numa das 8 organizações (ordem Z 8x8 ou linear; de cima ou de baixo;
+// RGBA5551 ou RGBA4). Os outros formatos usam o decodificador do emulador.
+Raw DecodeRaw(std::span<const u8> f, int mode) {
+    Raw r;
     const auto clim = ReadClim(f);
     if (!clim || !clim->width || !clim->height || clim->width > 256 || clim->height > 256)
-        return {};
-    std::vector<u32> px;
-    u32 tw = 0, th = 0;
+        return r;
     const bool sixteen = clim->format == 7 || clim->format == 8 || clim->format == 5;
     if (sixteen) {
-        // Pixels de 16 bits: testa as organizações possíveis (8x8 em ordem Z ou linear, de cima ou de baixo,
-        // RGBA5551 ou RGBA4) e fica com a que forma a figura mais coerente.
         const u32 a8w = (clim->width + 7) & ~7u, a8h = (clim->height + 7) & ~7u;
         const std::pair<u32, u32> sizes[] = {{Pow2(clim->width), Pow2(clim->height)}, {a8w, a8h}};
-        long best = -2000000;
-        int mode = chosen_mode.load();
         for (const auto [w, h] : sizes) {
-            if (static_cast<std::size_t>(w) * h * 2 > clim->data)
+            if (static_cast<std::size_t>(w) * h * 2 != clim->data)
                 continue;
-            for (int m = 0; m < 8; ++m) {
-                if (mode >= 0 && m != mode)
-                    continue;
-                const bool rgba4 = m & 1, tiled = !(m & 2), flip = m & 4;
-                std::vector<u32> img(w * h);
-                for (u32 y = 0; y < h; ++y)
-                    for (u32 x = 0; x < w; ++x) {
-                        const u32 yy = flip ? h - 1 - y : y;
-                        const std::size_t at = tiled ? ((yy / 8) * (w / 8) + x / 8) * 64 + Morton8(x, yy) : yy * w + x;
-                        img[y * w + x] = Pixel16(f.data() + at * 2, rgba4);
-                    }
-                // Empate entre RGBA5551 e RGBA4 (mesmo contorno, alfa limpo nos dois): só o RGBA4 verdadeiro tem
-                // alfa limpo lido como RGBA4, então ele leva o desempate.
-                const long score = Coherence(img, w, h) + (rgba4 ? 1 : 0);
-                if (score > best) {
-                    best = score;
-                    px = std::move(img);
-                    tw = w;
-                    th = h;
-                    if (mode < 0)
-                        chosen_mode = m; // a primeira figura boa decide para todas
+            const bool rgba4 = mode & 1, tiled = !(mode & 2), flip = mode & 4;
+            r.px.resize(w * h);
+            for (u32 y = 0; y < h; ++y)
+                for (u32 x = 0; x < w; ++x) {
+                    const u32 yy = flip ? h - 1 - y : y;
+                    const std::size_t at = tiled ? ((yy / 8) * (w / 8) + x / 8) * 64 + Morton8(x, yy) : yy * w + x;
+                    r.px[y * w + x] = Pixel16(f.data() + at * 2, rgba4);
                 }
-            }
-            if (!px.empty())
-                break;
+            r.w = w;
+            r.h = h;
+            return r;
         }
-    } else {
-        using F = Pica::TexturingRegs::TextureFormat;
-        const auto format = GpuFormat(clim->format);
-        if (!format)
-            return {};
-        Pica::Texture::TextureInfo info{};
-        info.format = *format;
-        info.width = Pow2(clim->width);
-        info.height = Pow2(clim->height);
-        info.SetDefaultStride();
-        if (static_cast<std::size_t>(info.stride) * (info.height / 8) > clim->data)
-            return {};
-        tw = info.width;
-        th = info.height;
-        px.resize(tw * th);
-        for (u32 y = 0; y < th; ++y)
-            for (u32 x = 0; x < tw; ++x) {
-                const auto c = Pica::Texture::LookupTexture(f.data(), x, y, info);
-                px[y * tw + x] = static_cast<u32>(c.a()) << 24 | c.r() << 16 | c.g() << 8 | c.b();
-            }
-        (void)sizeof(F);
+        return r;
     }
-    if (px.empty())
-        return {};
-    int x0 = tw, y0 = th, x1 = -1, y1 = -1;
-    for (u32 y = 0; y < th; ++y)
-        for (u32 x = 0; x < tw; ++x)
-            if ((px[y * tw + x] >> 24) > 16) {
+    const auto format = GpuFormat(clim->format);
+    if (!format)
+        return r;
+    Pica::Texture::TextureInfo info{};
+    info.format = *format;
+    info.width = Pow2(clim->width);
+    info.height = Pow2(clim->height);
+    info.SetDefaultStride();
+    if (static_cast<std::size_t>(info.stride) * (info.height / 8) > clim->data)
+        return r;
+    r.w = info.width;
+    r.h = info.height;
+    r.px.resize(r.w * r.h);
+    for (u32 y = 0; y < r.h; ++y)
+        for (u32 x = 0; x < r.w; ++x) {
+            const auto c = Pica::Texture::LookupTexture(f.data(), x, y, info);
+            r.px[y * r.w + x] = static_cast<u32>(c.a()) << 24 | c.r() << 16 | c.g() << 8 | c.b();
+        }
+    return r;
+}
+
+// Recorta ao contorno (pixels com alfa): {largura, altura, pixels...}.
+std::vector<int> Crop(const Raw& r) {
+    int x0 = r.w, y0 = r.h, x1 = -1, y1 = -1;
+    for (u32 y = 0; y < r.h; ++y)
+        for (u32 x = 0; x < r.w; ++x)
+            if ((r.px[y * r.w + x] >> 24) > 16) {
                 x0 = std::min<int>(x0, x);
                 y0 = std::min<int>(y0, y);
                 x1 = std::max<int>(x1, x);
@@ -316,7 +304,7 @@ std::vector<int> Decode(std::span<const u8> f) {
     std::vector<int> out{x1 - x0 + 1, y1 - y0 + 1};
     for (int y = y0; y <= y1; ++y)
         for (int x = x0; x <= x1; ++x)
-            out.push_back(static_cast<int>(px[y * tw + x]));
+            out.push_back(static_cast<int>(r.px[y * r.w + x]));
     return out;
 }
 
@@ -350,9 +338,27 @@ void Load(std::shared_ptr<FileSys::RomFSReader> romfs, unsigned gen) {
         if (hits < 3)
             continue;
         std::unordered_map<unsigned, std::vector<int>> found;
+        // Escolhe a organização dos pixels pela soma de vários ícones (um ícone só pode enganar).
+        std::vector<std::vector<u8>> sample;
+        for (unsigned species = 1; species <= 60 && species < count; ++species)
+            sample.push_back(Entry(garc, species));
+        long best = -(1L << 60);
+        int mode = 0;
+        for (int m = 0; m < 8; ++m) {
+            long total = 0;
+            for (const auto& f : sample) {
+                const auto r = DecodeRaw(f, m);
+                if (!r.px.empty())
+                    total += Coherence(r.px, r.w, r.h) + (m & 1);
+            }
+            if (total > best) {
+                best = total;
+                mode = m;
+            }
+        }
+        chosen_mode = mode;
         for (unsigned species = 1; species <= 721 && species < count; ++species) {
-            const auto f = Entry(garc, species);
-            auto icon = Decode(f);
+            auto icon = Crop(DecodeRaw(Entry(garc, species), mode));
             if (!icon.empty())
                 found.emplace(species, std::move(icon));
         }
@@ -361,16 +367,19 @@ void Load(std::shared_ptr<FileSys::RomFSReader> romfs, unsigned gen) {
             if (const auto c = ReadClim(f))
                 LOG_INFO(Core, "[cashew] tela única: ícone 1 = {}x{}, formato {}, {} bytes de imagem", c->width, c->height,
                          c->format, c->data);
-        }
-        {
-            const auto f = Entry(garc, 1);
-            const auto raw = Cashew::XY::File(garc, 1);
-            std::string hex;
-            for (std::size_t i = 0; i < 32 && i < f.size(); ++i)
-                hex += fmt::format("{:02x}", f[i]);
-            LOG_INFO(Core, "[cashew] tela única: ícone 1 começa com {} (arquivo {} bytes, comprimido: {}), modo {}", hex,
-                     raw ? raw->size() : 0, raw && !raw->empty() && (*raw)[0] == 0x11 ? "sim" : "não",
-                     chosen_mode.load());
+            // Diagnóstico pedido pelo usuário: os bytes de dois ícones (Bulbasaur e Chespin), já descomprimidos,
+            // para conferir o formato fora do aparelho.
+            for (const unsigned species : {1u, 650u}) {
+                const auto icon = Entry(garc, species);
+                // Em linhas curtas: o log resumido corta linhas longas.
+                for (std::size_t at = 0; at < icon.size(); at += 128) {
+                    std::string hex;
+                    for (std::size_t i = at; i < std::min(icon.size(), at + 128); ++i)
+                        hex += fmt::format("{:02x}", icon[i]);
+                    LOG_INFO(Core, "[cashew] ícone {} @{:04x}: {}", species, at, hex);
+                }
+            }
+            LOG_INFO(Core, "[cashew] tela única: modo dos ícones {}", mode);
         }
         LOG_INFO(Core, "[cashew] tela única: {} ícones lidos do jogo ({})", found.size(), file.path);
         std::scoped_lock lock(mutex);

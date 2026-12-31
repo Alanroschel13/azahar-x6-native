@@ -29,7 +29,9 @@ std::optional<Bag> ParseBag(std::span<const std::uint8_t> raw) {
                 continue;
             }
             // Item fora da tabela ou quantidade impossível: não é a Bolsa.
-            if (id > 775 || count == 0 || count > 999)
+            // Itens-chave e TMs guardam quantidade 0 ou 1; os outros bolsos, 1 a 999.
+            const bool single = pouch.max_count == 1;
+            if (id > 775 || count > 999 || (!single && count == 0))
                 return {};
             bag[p].push_back({id, count});
             ++total;

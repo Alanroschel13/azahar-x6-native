@@ -20,6 +20,7 @@ std::optional<u32> save_base;
 std::array<std::uint8_t, kBoxSize> lead_box{};
 bool have_lead{};
 unsigned scan_wait{}, save_misses{}, scans{};
+void ScanStep(Kernel::Process& process, Memory::MemorySystem& memory);
 u64 title{};
 bool logged_save{}, logged_party{};
 
@@ -40,40 +41,62 @@ bool LooksLikeSave(Kernel::Process& process, Memory::MemorySystem& memory, u32 b
     return ReadRange(process, memory, base + kMyItem, item, kMyItemSize) && ParseBag(item).has_value();
 }
 
-void FindSave(Kernel::Process& process, Memory::MemorySystem& memory) {
-    if (!have_lead || scan_wait) {
-        if (scan_wait) --scan_wait;
-        return;
-    }
-    scan_wait = 90; // ~30 s entre tentativas (Update roda a cada 20 quadros)
-    if (PartyBase >= kParty && LooksLikeSave(process, memory, PartyBase - kParty)) {
-        save_base = PartyBase - kParty;
-    } else if (scans < 3) {
-        ++scans; // a varredura custa alguns milissegundos: no máximo 3 por jogo
-        // Procura nos 6 MB em volta da equipe, em pedaços de 64 KB que se sobrepõem.
-        constexpr u32 span = 6u << 20, chunk = 64u << 10;
-        std::vector<std::uint8_t> buf;
-        for (u32 at = PartyBase - span; at < PartyBase + span && !save_base; at += chunk - kBoxSize) {
-            if (!ReadRange(process, memory, at, buf, chunk))
-                continue;
-            for (std::size_t i = 0; i + kBoxSize <= buf.size(); i += 4) {
-                if (std::memcmp(buf.data() + i, lead_box.data(), 8) != 0)
-                    continue;
-                const u32 found = at + static_cast<u32>(i);
-                if (found >= kParty && LooksLikeSave(process, memory, found - kParty)) {
-                    save_base = found - kParty;
-                    break;
-                }
-            }
-        }
-    }
+// Regiões de memória onde o jogo pode manter a cópia do save: heap do processo e FCRAM linear.
+constexpr std::array<std::pair<u32, u32>, 2> kScanRegions{{{0x08000000u, 0x10000000u}, {0x14000000u, 0x1C000000u}}};
+u32 scan_cursor{};
+std::size_t scan_region{};
+bool scan_done{};
+
+void ScanFinished() {
     if (save_base) {
         LOG_INFO(Core, "[cashew] tela única: save do jogo achado na memória em {:#010x}", *save_base);
-        logged_save = false;
     } else if (!logged_save) {
         LOG_INFO(Core, "[cashew] tela única: save do jogo não achado na memória (Bolsa e Pokédex nativas indisponíveis)");
         logged_save = true;
     }
+}
+
+// Procura a cópia do save aos poucos: 1 MB por chamada, para não travar o jogo.
+void ScanStep(Kernel::Process& process, Memory::MemorySystem& memory) {
+    if (!have_lead || save_base || scan_done)
+        return;
+    if (scan_cursor == 0) {
+        // Primeiro a posição mais provável: o time na memória já é o do save.
+        if (PartyBase >= kParty && LooksLikeSave(process, memory, PartyBase - kParty)) {
+            save_base = PartyBase - kParty;
+            ScanFinished();
+            return;
+        }
+        scan_cursor = kScanRegions[0].first;
+    }
+    constexpr u32 chunk = 1u << 20;
+    std::vector<std::uint8_t> buf;
+    const auto [begin, end] = kScanRegions[scan_region];
+    if (ReadRange(process, memory, scan_cursor, buf, chunk + kBoxSize)) {
+        for (std::size_t i = 0; i + kBoxSize <= buf.size(); i += 4) {
+            if (std::memcmp(buf.data() + i, lead_box.data(), 8) != 0)
+                continue;
+            const u32 found = scan_cursor + static_cast<u32>(i);
+            if (found != PartyBase && found >= kParty && LooksLikeSave(process, memory, found - kParty)) {
+                save_base = found - kParty;
+                ScanFinished();
+                return;
+            }
+        }
+    }
+    scan_cursor += chunk;
+    if (scan_cursor >= end) {
+        if (++scan_region >= kScanRegions.size()) {
+            scan_done = true;
+            ScanFinished();
+            return;
+        }
+        scan_cursor = kScanRegions[scan_region].first;
+    }
+}
+
+void FindSave(Kernel::Process& process, Memory::MemorySystem& memory) {
+    ScanStep(process, memory);
 }
 
 void ReadSave(Kernel::Process& process, Memory::MemorySystem& memory) {
@@ -111,7 +134,7 @@ void ReadNativeParty(Kernel::Process& process, Memory::MemorySystem& memory) {
     if (++divider % 20)
         return;
     std::array<std::optional<PartyMon>, 6> best{};
-    unsigned best_count = 0;
+    unsigned best_count = 0, best_stride = 0;
     for (const auto layout : PartyLayouts) {
         std::array<std::optional<PartyMon>, 6> found{};
         unsigned count = 0;
@@ -132,12 +155,13 @@ void ReadNativeParty(Kernel::Process& process, Memory::MemorySystem& memory) {
         if (count > best_count) {
             best = found;
             best_count = count;
+            best_stride = layout.stride;
             memory.ReadBlock(process, PartyBase, lead_box.data(), lead_box.size());
         }
     }
     have_lead = best_count > 0;
     if (have_lead && !logged_party) {
-        LOG_INFO(Core, "[cashew] tela única: equipe lida da memória ({} Pokémon)", best_count);
+        LOG_INFO(Core, "[cashew] tela única: equipe lida da memória ({} Pokémon, espaçamento {})", best_count, best_stride);
         logged_party = true;
     }
     CashewOneScreen::UpdateNativeParty(best);
@@ -158,10 +182,21 @@ void Update() {
                 save_base.reset();
                 have_lead = logged_save = logged_party = false;
                 scan_wait = save_misses = scans = 0;
+                scan_cursor = 0;
+                scan_region = 0;
+                scan_done = false;
             }
             XYIcons::Start(); // uma vez por jogo; lê os ícones numa thread própria
             ReadNativeParty(*proc, sys.Memory());
         }
+    }
+    {
+        // A busca do save anda mesmo com o menu fechado (1 MB a cada 4 quadros), depois que o time foi lido uma vez.
+        static unsigned tick{};
+        auto& sys = System::GetInstance();
+        const auto proc = sys.Kernel().GetCurrentProcess();
+        if (++tick % 4 == 0 && proc && proc->codeset && Supported(proc->codeset->program_id) && !save_base)
+            ScanStep(*proc, sys.Memory());
     }
     if (!CashewOneScreen::NeedsSamples())
         return;

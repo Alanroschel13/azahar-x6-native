@@ -49,6 +49,21 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Diagnóstico dos ícones e busca do save na memória inteira (Claude)
+
+- **Log do build 37:**
+  - ícone 1 em LZ11, 263 bytes comprimidos;
+  - os primeiros bytes já descomprimidos não são transparentes;
+  - modo escolhido: 1 (RGBA4 em ordem Z), errado. Os sprites continuam sem aparecer.
+  - Save não achado, então Bolsa, Pokédex e Opções caem na tela do jogo.
+- **Feito:**
+  - `xy_icons`: a organização é escolhida pela soma da coerência dos ícones 1 a 60, não só do primeiro.
+  - O log traz os bytes descomprimidos dos ícones 1 e 650, em linhas de 128 bytes, para conferir o formato fora do aparelho. O usuário pediu que a ROM fosse lida.
+  - `xy_bridge`: a busca do save varre a heap (0x08000000–0x10000000) e a FCRAM linear (0x14000000–0x1C000000), 1 MB a cada 4 quadros, e não depende mais do menu aberto.
+  - A Bolsa aceita quantidade 0 nos itens-chave e TMs.
+  - O log mostra o espaçamento da equipe que deu certo.
+- **Verificado:** testes de `src/xy` e Gradle completo passaram.
+
 ### 31/12/2026 • Ícones por coerência, toques no controle e seta do menu (Claude)
 
 - **Log do build 36:**
