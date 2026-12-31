@@ -11,7 +11,8 @@
 | Componentes isolados de X/Y | Testados em ARM64 | [Execução 1](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52821215118) passou em Linux ARM64 e gerou a biblioteca para Android arm64-v8a. Apenas os testes de componentes foram executados. |
 | Port jogável sem emulador | **Pendente** | Ainda não há um aplicativo independente que carregue X/Y. O binário `xy_test` executa testes sintéticos. |
 | Menu X, comandos e golpes | Implementados em caráter experimental | [Integração 4870cfb](https://github.com/Alanroschel13/azahar-x6-native/commit/4870cfb). Falta testar no aparelho com X e Y, incluindo versões e idiomas diferentes. |
-| Build Android 28 | **Publicado** | [APK assinado](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-28/Cashew3DS.apk) · [Execução](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52822157790) · [Código bbc09c1](https://github.com/Alanroschel13/azahar-x6-native/commit/bbc09c1). Ainda sem teste no aparelho. |
+| Build Android 43 | **Publicado** | [APK assinado](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-43/Cashew3DS.apk) · [Código 4c089f0](https://github.com/Alanroschel13/azahar-x6-native/commit/4c089f0869a015c863510250db2a783a79f4aace) · [Esteira](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52903204135). Pendente validar jogando. |
+| Build Android 28 | Histórico | [APK assinado](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-28/Cashew3DS.apk) · [Execução](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52822157790) · [Código bbc09c1](https://github.com/Alanroschel13/azahar-x6-native/commit/bbc09c1). Ainda sem teste no aparelho. |
 | Referência visual | Protótipo externo | O HTML da conversa usou quadros da gravação do usuário. Não comprova o funcionamento do APK. |
 
 ## Próxima sessão
@@ -49,6 +50,11 @@
 - [ ] Validar do início ao fim nas duas edições no POCO X6 Pro. Anexar resultados reproduzíveis por versão antes de expandir o escopo.
 
 ## Histórico de trabalho
+
+### 31/12/2026 • Publicação do resumo widescreen
+
+- [APK 43](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-43/Cashew3DS.apk) publicado a partir de [4c089f0](https://github.com/Alanroschel13/azahar-x6-native/commit/4c089f0869a015c863510250db2a783a79f4aace). [Build, verificação da assinatura e release](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52903204135) e [componentes ARM64 9](https://github.com/Alanroschel13/azahar-x6-native/actions/runs/52903204206) passaram. O build 42 foi substituído e cancelado automaticamente. O link do APK 43 respondeu com o cabeçalho ZIP esperado. A árvore da main confere com a versão testada.
+- Teste adicional em JVM simulada com seis integrantes, nomes de 12 caracteres e PP Ups. Conferidos encaixe, troca de foco, retorno e PP máximo. A auditoria motivou a correção do foco e a ampliação dos alvos quando há poucos integrantes. A prévia usa dados de exemplo. Continuam pendentes partida, legibilidade e precisão de toque no celular, outras formas, Pokémon X e pose de repouso animada.
 
 ### 31/12/2026 • Resumo widescreen de X/Y
 
