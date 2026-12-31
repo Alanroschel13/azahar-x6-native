@@ -62,6 +62,7 @@
 - **Auditoria:** PASS. WARNs aplicados: espera de 0,3 s contra piscar no fim da batalha e em cenas, e a lista limpa ao voltar ao campo.
 - **Verificado:** teste da máquina de estados com ASan/UBSan (Centro Pokémon não liga; PC e Caixa ligam depois de 0,3 s, na cena 5, com a tela de baixo e sem `exclusive`; desliga ao voltar ao campo; a batalha não liga), `xy_test` e gradle com BUILD SUCCESSFUL. Não testado no aparelho.
 - **Conferir no aparelho:** troca entre a Caixa e a equipe, Holo Caster, PSS, Pokémon-Amie e Super Treino.
+- **Publicação:** o [build 53](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-53/Cashew3DS.apk), do commit `5b5fe1e`, foi aprovado no Build APK. Para voltar, use o build 52.
 
 ### 31/12/2026 • Correção: a tela de troca não é mais confundida com a de golpes (Claude + agentes)
 
