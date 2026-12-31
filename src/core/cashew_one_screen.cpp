@@ -80,6 +80,9 @@ std::mutex mutex;
 std::atomic<u32> version{1};
 std::atomic<bool> sampling{false};
 bool supported{}, battle{}, manual{}, entered_submenu{};
+// Batalha: equipe ou Bolsa do próprio jogo lado a lado (script 23), até o jogo voltar a pedir comando.
+bool battle_screens{};
+std::array<int, 6> battle_order{-1, -1, -1, -1, -1, -1};
 View view = View::Field;
 
 void Show(View next) {
@@ -185,7 +188,7 @@ Layout::FramebufferLayout MakeLayout(unsigned width, unsigned height, bool portr
     if (!w || !h)
         return res;
 
-    if (xy && (game_summary || menu_mode)) {
+    if (xy && (game_summary || menu_mode || battle_screens)) {
         // Modo menu e Resumo do próprio jogo: tela de cima (400x240) à esquerda e a de baixo (320x240) à direita, mesma
         // altura, juntas 720x240 na maior escala que cabe em toda a largura. O toque na direita vai ao jogo.
         const unsigned tw = width * 240 <= height * 720 ? width : height * 3;
@@ -345,6 +348,8 @@ void OnModule(const std::string& name, bool loaded) {
     LiveOff();
     SummaryOff();
     MenuOff();
+    battle_screens = false;
+    battle_order.fill(-1);
     live_restore = false;
     detail = bag = false;
     sampling = supported && battle;
@@ -364,7 +369,7 @@ void TogglePanel() {
 
 void OnPad(bool x_pressed, bool b_pressed) {
     std::scoped_lock lock(mutex);
-    if (!supported || script_active || game_summary)
+    if (!supported || script_active || game_summary || battle_screens)
         return; // durante a sequência automática os botões não chegam ao jogo (ver PollXY); no Resumo do jogo
                 // eles são do jogo
     if (xy && !battle && menu_mode) {
@@ -424,6 +429,8 @@ void Observe(const Samples& pixels, u32 stamp) {
             return;
     }
     Show(next);
+    // O jogo voltou a pedir comando: a equipe/Bolsa do jogo (script 23) fechou, volta à batalha integrada.
+    battle_screens = false;
 }
 
 u32 Version() {
@@ -442,6 +449,8 @@ void Reset(u64 id) {
     LiveOff();
     SummaryOff();
     MenuOff();
+    battle_screens = false;
+    battle_order.fill(-1);
     status_loaded = pokelist_loaded = false;
     live_restore = false;
     capture_wanted = false;
@@ -476,10 +485,17 @@ static void RefreshScene() {
     session.Enter(next);
 }
 
-void UpdateParty(const XY::Party& party, u32 stamp) {
+void UpdateParty(const XY::Party& party, [[maybe_unused]] u32 stamp) {
     std::scoped_lock lock(mutex);
-    if (xy && battle && stamp == version)
+    // A versão muda durante a troca (cenas da batalha); a amostra continua valendo, então não é descartada.
+    if (xy && battle)
         session.party = party;
+}
+
+void UpdateBattleOrder(const std::array<int, 6>& order) {
+    std::scoped_lock lock(mutex);
+    if (xy && battle)
+        battle_order = order;
 }
 
 Snapshot ReadXY() {
@@ -493,9 +509,21 @@ Snapshot ReadXY() {
     // Bit 4: campo carregado (no modo menu, dá para sair: script 20).
     out[2] = battle | (bag << 1) | ((script_active && !script_quiet) << 2) | ((game_summary || menu_mode) << 3) |
              ((field && over_field.empty()) << 4); // pode sair para o mapa (menu do X na frente)
+    if (battle_screens)
+        out[2] |= 8;
+    out[kSnapActive] = battle ? battle_order[0] : -1;
+    for (unsigned p = 0; p < 6; ++p)
+        out[kSnapOrder + p] = battle ? battle_order[p] : -1;
+    // Os blocos seguem a ordem da batalha: o bloco 0 (out[3..13]) é a struct k de quem está em campo (structs de
+    // 580 ficam na ordem original da equipe). Sem a ordem, fica a ordem original.
+    const bool ordered = battle && battle_order[0] >= 0;
     for (unsigned i = 0; i < session.party.size(); ++i) {
-        const auto& m = session.party[i];
+        if (ordered && battle_order[i] < 0)
+            break;
         const unsigned at = 3 + i * 11;
+        if (battle && !ordered && i == 0)
+            continue; // quem está em campo é desconhecido: o bloco do ativo fica zerado (nada de PP de outro Pokémon)
+        const auto& m = session.party[ordered ? static_cast<unsigned>(battle_order[i]) : i];
         out[at] = m.level;
         out[at + 1] = m.hp;
         out[at + 2] = m.max_hp;
@@ -512,7 +540,7 @@ bool RequestXY(int action, u32 stamp) {
     std::scoped_lock lock(mutex);
     RefreshScene();
     const auto a = static_cast<Action>(action);
-    if (xy && (game_summary || menu_mode))
+    if (xy && (game_summary || menu_mode || battle_screens))
         return false; // a tela do jogo está na frente: a entrada vai direto a ele
     if (xy && (live || live_opening || summary_opening)) {
         // Com o Resumo do jogo aberto por baixo, só a saída da Equipe própria passa: fecha o Resumo antes.
@@ -895,6 +923,18 @@ bool RunScript(int kind, const std::vector<int>& args) {
         return false;
     if (kind == 20)
         return ExitMenu();
+    if (kind == 22 && battle_screens) {
+        // "‹ Voltar" na batalha: um B curto fecha a grade da equipe/Bolsa do jogo; espera (Waiting) até o Observe
+        // ver o jogo pedindo comando de novo, aí os comandos nativos voltam.
+        if (pending.frames || script_active)
+            return false;
+        battle_screens = false;
+        Show(View::Waiting);
+        ++version;
+        pending = {1u << 1, 0, 0, kHold};
+        pending_version = version.load();
+        return true;
+    }
     if (kind == 22) {
         // "‹ Menu": volta do modo aberto pelo menu nativo ao menu nativo, sem mandar nada ao jogo (o menu do X do
         // jogo está aberto atrás). Só com o campo carregado e sem o Salvar aberto.
@@ -944,43 +984,19 @@ bool RunScript(int kind, const std::vector<int>& args) {
         RefreshScene();
         return true;
     }
-    if (kind == 3) {
-        // Troca na batalha: POKÉMON, o Pokémon escolhido na grade 2x3 e SWITCH (gravação do usuário).
-        if (!battle || view != View::Commands || args.empty() || args[0] < 1 || args[0] > 5)
+    if (kind == 23) {
+        // Batalha: POKÉMON (0) ou BAG (1) do próprio jogo, como no FullDex. Um toque e as telas do jogo aparecem lado a
+        // lado com a entrada livre; a troca e o item são feitos no jogo. Sai quando o jogo volta a pedir comando
+        // (Observe), pelo "‹ Voltar" (script 22) ou no fim da batalha. (Os antigos scripts 3 e 5, toques escondidos
+        // na grade do jogo, saíram: a ordem da grade é a da batalha e errava o Pokémon.)
+        if (!battle || view != View::Commands || args.empty() || (args[0] != 0 && args[0] != 1))
             return false;
-        const unsigned slot = static_cast<unsigned>(args[0]);
-        script.clear();
-        script.push_back(Tap(276, 213, kSecond));
-        script.push_back(Tap(slot % 2 ? 240 : 80, 25 + 60 * (slot / 2), kSecond * 3 / 4));
-        script.push_back(Tap(160, 110, kSecond / 2));
-        script.push_back({{}, kSecond / 4, true, false, true});
-        script_active = true;
-        script_wait = 0;
+        manual = entered_submenu = false;
+        battle_screens = true;
+        Show(View::Menu);
         ++version;
-        RefreshScene();
-        return true;
-    }
-    if (kind == 5) {
-        // Item na batalha: BAG, categoria (2x2), página, item (grade 2x3), USE e, se pedir, o Pokémon.
-        if (!battle || view != View::Commands || args.size() < 3 || args[0] < 0 || args[0] > 3 || args[1] < 0 ||
-            args[1] > 47 || args[2] < -1 || args[2] > 5)
-            return false;
-        const unsigned cat = static_cast<unsigned>(args[0]), index = static_cast<unsigned>(args[1]) % 6;
-        script.clear();
-        script.push_back(Tap(44, 213, kSecond));
-        script.push_back(Tap(cat % 2 ? 240 : 80, cat / 2 ? 135 : 50, kSecond * 3 / 4));
-        for (int page = 0; page < args[1] / 6; ++page)
-            script.push_back(Tap(95, 210, kSecond / 2));
-        script.push_back(Tap(index % 2 ? 240 : 80, 15 + 60 * (index / 2), kSecond * 3 / 4));
-        script.push_back(Tap(130, 212, kSecond));
-        if (args[2] >= 0) {
-            const unsigned slot = static_cast<unsigned>(args[2]);
-            script.push_back(Tap(slot % 2 ? 240 : 80, 25 + 60 * (slot / 2), kSecond / 2));
-        }
-        script.push_back({{}, kSecond / 4, true, false, true});
-        script_active = true;
-        script_wait = 0;
-        ++version;
+        pending = args[0] == 0 ? XYInput{0, 276, 213, kHold} : XYInput{0, 44, 213, kHold};
+        pending_version = version.load();
         RefreshScene();
         return true;
     }

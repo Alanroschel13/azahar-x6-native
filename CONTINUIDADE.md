@@ -51,6 +51,37 @@
 
 ## Histórico de trabalho
 
+### 31/12/2026 • Batalha: Pokémon em campo pela memória e equipe/Bolsa do próprio jogo, como o FullDex (Claude + agentes)
+
+- **Falha no aparelho (build 48):** depois de trocar Chespin por Pikachu, os golpes e o "EM CAMPO" ficaram do Chespin, e a troca seguinte escolhia o Pokémon errado.
+- **Causa (Mauro):**
+  - a UI usava a struct de batalha 0 e achava o ativo por nível e HP máx.;
+  - a lista de troca vinha da equipe do save, na ordem original;
+  - a grade do jogo segue a ordem da batalha.
+  - O FullDex (`tools/pc/usum-addon`) usa as telas do próprio jogo para equipe, Bolsa e resumo. No DS, ele lê quem está em campo pelas structs da batalha.
+- **Correção:**
+  - **Juninho (núcleo):**
+    - `xy_bridge` lê a cópia PK6 da equipe na batalha, escolhida pelo tipo de batalha (selvagem 0x08804A70, treinador 0x08803F28; Citra-Tracker; espaçamento 484), com checksum;
+    - cada posição é casada com a equipe do save pelo Encryption Constant → k (em campo) e `battle_order`;
+    - Snapshot de 76 posições: out[3..13] = struct de 580 de índice k (zerado se k = -1), out[69] = k, out[70..75] = ordem;
+    - logs `[cashew]` por mudança, com as espécies na ordem e k;
+    - kind 23: POKÉMON (276,213) e BAG (44,213) abrem a tela do próprio jogo lado a lado e saem quando o Observe vê Commands;
+    - kind 22 na batalha manda um B e espera os comandos;
+    - os kinds 3 e 5 foram removidos.
+  - **Rogério (Kotlin):**
+    - `activeMon` = party[k], sem palpite;
+    - golpes de party[k] com o PP da struct k;
+    - POKÉMON e BOLSA usam o kind 23 e o botão "‹ Voltar";
+    - removidos: troca nativa, Bolsa nativa da batalha e seletor de alvo.
+- **Auditoria:** PASS. WARNs aplicados: cópia pelo tipo de batalha, ativo zerado sem k e B ao voltar.
+- **Falta confirmar no aparelho a hipótese central:** que a cópia PK6 segue a ordem da batalha. Se seguir a ordem original, k fica 0 e o bug continua.
+- **Verificado:**
+  - teste da máquina de estados com ASan/UBSan, com PK6 sintéticos: k, ordem, cópia velha, multi, Snapshot, kind 23, kind 22 e fim de batalha;
+  - `xy_test` passou;
+  - gradle terminou com BUILD SUCCESSFUL.
+  - Não testado no aparelho.
+- **Próxima ação:** no log do aparelho, procurar "cópia PK6 em ..." antes e depois de uma troca.
+
 ### 31/12/2026 • Menu X nativo de volta; as opções abrem as telas do jogo lado a lado na hora (Claude + agentes)
 
 - **Correção de rumo:** o usuário não queria que o menu X nativo saísse no build 47 ("era para manter, somente quando clicava nas opções dentro do menu").

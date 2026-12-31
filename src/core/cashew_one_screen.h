@@ -24,7 +24,12 @@ bool ExitMenuMode();
 void OnWidgetTap(unsigned index, u32 layout_version);
 u32 Version();
 void Reset(u64 program_id);
-using Snapshot = std::array<int, 3 + 6 * 11>;
+// Snapshot: [0] cena, [1] revisão, [2] bits, depois 6 x 11 da equipe na batalha (structs de 580, ordem original
+// da equipe), [kSnapActive] índice original de quem está em campo (-1 = desconhecido) e
+// [kSnapOrder + p] índice original de quem está na posição p da batalha (-1 = inválido).
+inline constexpr unsigned kSnapActive = 3 + 6 * 11;
+inline constexpr unsigned kSnapOrder = kSnapActive + 1;
+using Snapshot = std::array<int, kSnapOrder + 6>;
 struct XYInput {
     u32 buttons{}, x{}, y{}, frames{};
     bool exclusive{}; // durante uma sequência automática, os botões físicos não chegam ao jogo
@@ -32,6 +37,8 @@ struct XYInput {
 };
 Snapshot ReadXY();
 void UpdateParty(const Cashew::XY::Party& party, u32 stamp);
+// Ordem da batalha lida das cópias PK6 da equipe (posição -> índice original pela constante de criptografia).
+void UpdateBattleOrder(const std::array<int, 6>& order);
 bool RequestXY(int action, u32 stamp);
 // Equipe real lida da memória (fora da batalha também), desenhada pela interface nativa.
 bool WantsNativeParty();

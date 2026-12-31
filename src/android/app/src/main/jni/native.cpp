@@ -1427,9 +1427,11 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_cashewXYState(JNIEnv* env, jobj
     if (!Settings::values.cashew_one_screen.GetValue() || !out)
         return JNI_FALSE;
     const auto data = Core::CashewOneScreen::ReadXY();
-    if (env->GetArrayLength(out) < static_cast<jsize>(data.size()) || !data[0])
+    // Arrays antigos (69) recebem só o começo; com 76 vêm também quem está em campo e a ordem da batalha.
+    const jsize length = std::min(env->GetArrayLength(out), static_cast<jsize>(data.size()));
+    if (length < static_cast<jsize>(Core::CashewOneScreen::kSnapActive) || !data[0])
         return JNI_FALSE;
-    env->SetIntArrayRegion(out, 0, static_cast<jsize>(data.size()), data.data());
+    env->SetIntArrayRegion(out, 0, length, data.data());
     return JNI_TRUE;
 }
 

@@ -24,6 +24,49 @@ void ScanStep(Kernel::Process& process, Memory::MemorySystem& memory);
 u64 title{};
 bool logged_save{}, logged_party{};
 u32 icon_cursor = 0x00100000; // busca da tabela de ícones; volta ao início a cada jogo
+// Constante de criptografia de cada Pokémon da equipe (ordem original), para casar com a cópia da batalha.
+std::array<std::optional<u32>, 6> party_ec{};
+// Últimos estados registrados no log (uma linha por mudança).
+int logged_base = -3;
+std::array<int, 6> logged_order{-2, -2, -2, -2, -2, -2};
+std::array<unsigned, 6> logged_species{};
+u32 logged_copy{};
+
+u32 LoadU32(const std::uint8_t* p) {
+    return p[0] | p[1] << 8 | p[2] << 16 | static_cast<u32>(p[3]) << 24;
+}
+
+// Lê a cópia PK6 da equipe na batalha em base: constantes de criptografia e espécies, na ordem da batalha.
+// Cada entrada passa pela soma de verificação e pelos limites do DecodePK6 (espécie 1..721).
+unsigned ReadBattleCopy(Kernel::Process& process, Memory::MemorySystem& memory, u32 base,
+                        std::array<std::optional<u32>, 6>& ec, std::array<unsigned, 6>& species) {
+    ec = {};
+    species = {};
+    unsigned count = 0;
+    for (unsigned p = 0; p < 6; ++p) {
+        const u32 at = base + BattleCopyStride * p;
+        if (!memory.IsValidVirtualAddress(process, at) ||
+            !memory.IsValidVirtualAddress(process, at + BattleCopyStride - 1))
+            break;
+        std::array<std::uint8_t, kBoxSize> box{};
+        memory.ReadBlock(process, at, box.data(), box.size());
+        std::optional<PartyMon> mon;
+        for (const auto layout : PartyLayouts) {
+            if (layout.stride != BattleCopyStride)
+                continue;
+            std::array<std::uint8_t, kStatsSize> stats{};
+            memory.ReadBlock(process, at + layout.stats, stats.data(), stats.size());
+            if ((mon = DecodePK6(box, stats)))
+                break;
+        }
+        if (!mon)
+            break;
+        ec[p] = LoadU32(box.data());
+        species[p] = mon->species;
+        ++count;
+    }
+    return count;
+}
 
 bool ReadRange(Kernel::Process& process, Memory::MemorySystem& memory, u32 at, std::vector<std::uint8_t>& out,
                std::size_t size) {
@@ -136,9 +179,11 @@ void ReadNativeParty(Kernel::Process& process, Memory::MemorySystem& memory) {
     if (++divider % 20)
         return;
     std::array<std::optional<PartyMon>, 6> best{};
+    std::array<std::optional<u32>, 6> best_ec{};
     unsigned best_count = 0, best_stride = 0;
     for (const auto layout : PartyLayouts) {
         std::array<std::optional<PartyMon>, 6> found{};
+        std::array<std::optional<u32>, 6> found_ec{};
         unsigned count = 0;
         for (unsigned slot = 0; slot < 6; ++slot) {
             const u32 at = PartyBase + layout.stride * slot;
@@ -152,16 +197,20 @@ void ReadNativeParty(Kernel::Process& process, Memory::MemorySystem& memory) {
             found[slot] = DecodePK6(box, stats);
             if (!found[slot])
                 break;
+            found_ec[slot] = LoadU32(box.data());
             ++count;
         }
         if (count > best_count) {
             best = found;
+            best_ec = found_ec;
             best_count = count;
             best_stride = layout.stride;
             memory.ReadBlock(process, PartyBase, lead_box.data(), lead_box.size());
         }
     }
     have_lead = best_count > 0;
+    if (best_count)
+        party_ec = best_ec;
     if (have_lead && !logged_party) {
         LOG_INFO(Core, "[cashew] tela única: equipe lida da memória ({} Pokémon, espaçamento {})", best_count, best_stride);
         logged_party = true;
@@ -183,6 +232,7 @@ void Update() {
                 XYIcons::Reset();
                 save_base.reset();
                 have_lead = logged_save = logged_party = false;
+                party_ec = {};
                 scan_wait = save_misses = scans = 0;
                 scan_cursor = 0;
                 scan_region = 0;
@@ -238,7 +288,10 @@ void Update() {
     const auto stamp = CashewOneScreen::Version();
     auto& memory = system.Memory();
     Party result{};
-    for (const auto base : Bases) {
+    int chosen = -1;
+    bool ambiguous = false;
+    for (unsigned b = 0; b < Bases.size(); ++b) {
+        const auto base = Bases[b];
         Party candidate{};
         for (unsigned slot = 0; slot < candidate.size(); ++slot) {
             const auto start = base + Stride * slot - Prefix;
@@ -253,11 +306,57 @@ void Update() {
         }
         if (!candidate[0].level)
             continue;
-        if (result[0].level)
-            return; // Ambiguous battle layout: do not guess which side belongs to the player.
+        if (result[0].level) {
+            ambiguous = true; // Ambiguous battle layout: do not guess which side belongs to the player.
+            break;
+        }
         result = candidate;
+        chosen = static_cast<int>(b);
     }
-    if (result[0].level)
+    const int state = ambiguous ? -2 : chosen;
+    if (state != logged_base) {
+        logged_base = state;
+        if (ambiguous)
+            LOG_INFO(Core, "[cashew] batalha: structs de 580 ambíguas (mais de uma base válida); dados não usados");
+        else if (chosen >= 0)
+            LOG_INFO(Core, "[cashew] batalha: structs de 580 aceitas na base {:#010x}", Bases[chosen]);
+        else
+            LOG_INFO(Core, "[cashew] batalha: nenhuma base das structs de 580 válida");
+    }
+    if (!ambiguous && result[0].level)
         CashewOneScreen::UpdateParty(result, stamp);
+
+    // Quem está em campo: a cópia PK6 da equipe do tipo de batalha (BattleCopiesFor), casada com a equipe original
+    // pela constante de criptografia (nada de nível ou HP).
+    std::array<int, 6> order{-1, -1, -1, -1, -1, -1};
+    std::array<unsigned, 6> species{};
+    u32 copy_base = 0;
+    const auto copies = BattleCopiesFor(ambiguous ? -1 : chosen);
+    std::vector<std::array<std::optional<u32>, 6>> read(copies.size());
+    std::vector<std::array<unsigned, 6>> read_species(copies.size());
+    for (std::size_t i = 0; i < copies.size(); ++i)
+        ReadBattleCopy(*process, memory, copies[i], read[i], read_species[i]);
+    const int which = PickBattleOrder(read, party_ec, order);
+    const bool copy_ambiguous = which == -2;
+    if (which >= 0) {
+        species = read_species[static_cast<std::size_t>(which)];
+        copy_base = copies[static_cast<std::size_t>(which)];
+    }
+    CashewOneScreen::UpdateBattleOrder(order);
+    if (order != logged_order || species != logged_species || copy_base != logged_copy) {
+        logged_order = order;
+        logged_species = species;
+        logged_copy = copy_base;
+        if (copy_ambiguous)
+            LOG_INFO(Core, "[cashew] batalha: cópias PK6 da equipe discordam; quem está em campo fica desconhecido");
+        else if (order[0] < 0)
+            LOG_INFO(Core, "[cashew] batalha: cópia PK6 da equipe não achada ou não casa com a equipe");
+        else
+            LOG_INFO(Core,
+                     "[cashew] batalha: cópia PK6 em {:#010x}, espécies na ordem da batalha {} {} {} {} {} {}; "
+                     "em campo = índice {} da equipe; ordem {} {} {} {} {} {}",
+                     copy_base, species[0], species[1], species[2], species[3], species[4], species[5], order[0],
+                     order[0], order[1], order[2], order[3], order[4], order[5]);
+    }
 }
 } // namespace Core::XYBridge
