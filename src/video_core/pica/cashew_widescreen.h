@@ -60,9 +60,11 @@ struct Patcher {
         if (!count || first >= kRegs)
             return false;
         const unsigned last = std::min(kRegs - 1, first + count - 1);
-        const unsigned begin = first >= 3 ? first - 3 : 0;
         bool changed = false;
-        for (unsigned start = begin; start <= last && start + 3 < kRegs; ++start) {
+        // Só matrizes gravadas inteiras nesta escrita (as 4 linhas). Em Lumiose o jogo reusa c3..c6 para a projeção e
+        // para a câmera (vista); com a câmera gravada linha a linha, as linhas antigas da projeção ainda estavam lá e
+        // a linha da câmera era escalada por engano (log do aparelho: "perspectiva em c3..c6: [1 0 0 -8108.99] ...").
+        for (unsigned start = first; start + 3 <= last && start + 3 < kRegs; ++start) {
             const Row r0 = get(start), r1 = get(start + 1), r2 = get(start + 2), r3 = get(start + 3);
             if (has_scaled[start + 1] && r1 == scaled[start + 1])
                 continue; // a linha já é a nossa (escalada)

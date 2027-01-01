@@ -51,6 +51,16 @@
 
 ## Histórico de trabalho
 
+### 01/01/2027 • Correção: o widescreen experimental alterava a câmera em Lumiose (Claude)
+
+- **Relato do usuário (build 54, widescreen ligado):** em Lumiose, empurrar o analógico para frente fazia o personagem voltar para trás.
+- **Log:** "widescreen: perspectiva em c3..c6: [1.0 0 0 -8108.99] [0 0.4518 -0.8921 8416.39] (escalada) …" é a matriz da câmera (vista), não a projeção.
+  - Em Lumiose o jogo reusa c3..c6 para as duas. Com a câmera gravada linha a linha, as linhas antigas da projeção ainda estavam lá, o detector aceitava a janela e escalava uma linha da câmera.
+  - A projeção verdadeira (c86..c89: [0 3.732 0 0] [-2.0993 …] [0 0 1.0092 32.29] [0 0 -1 0]) foi escalada certo: 3,732/2,0993 = 16:9.
+- **Correção em `cashew_widescreen.h`:** só examina janelas de matriz gravadas inteiras na mesma escrita, as 4 linhas. Uma linha sozinha nunca é escalada.
+- **Verificado:** teste unitário (uma linha da câmera sobre restos da projeção não muda; a matriz inteira reenviada escala uma vez; ortográfica intacta), os demais testes e gradle com BUILD SUCCESSFUL. Não testado no aparelho.
+  - Não está provado que isso causava o controle invertido. Se continuar, testar com o widescreen desligado para separar do jogo e do destravamento de 60 fps.
+
 ### 01/01/2027 • Correção: a tela "qual Pokémon mandar?" depois de um desmaio não é mais vista como comandos (Claude)
 
 - **Falha no aparelho (build 53):** depois de um desmaio, os recortes de LUTAR/BOLSA/FUGIR/POKÉMON mostraram pedaços da grade da equipe.
