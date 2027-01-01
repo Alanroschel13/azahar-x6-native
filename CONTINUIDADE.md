@@ -57,7 +57,7 @@
 - **Feito:** em `src/core/cashew_recomp/native/runtime.cpp` (`Runtime::OnModuleLoaded`) entrou a lista de exceção `kDynarmicOnly = {"DllUSC02"}`. O módulo não é traduzido, não lê a imagem salva e não entra em `modules`, e por isso o `ImageFor` nunca acha código nativo para ele. O log sai uma vez: `[cashew] nativo: módulo DllUSC02 roda no dynarmic (lista de exceção)`. A implementação foi do Juninho. O modo de verificação (lockstep) e a opção de interface foram cancelados antes de qualquer mudança.
 - **Verificado:** fuzz do tradutor com arm 100 e thumb 100 (IGUAL), `xy_test` passou e `assembleVanillaRelWithDebInfo` terminou com BUILD SUCCESSFUL. O android-auditor deu PASS com dois avisos (WARN): a causa no tradutor continua desconhecida, e ainda falta o teste no aparelho.
 - **Pendente:** no aparelho, andar em Lumiose, confirmar a linha do log acima e confirmar que não aparece "DllUSC02 traduzido e em uso". Se os direcionais continuarem girados, a causa não está na tradução desse módulo; os próximos suspeitos são o desbloqueio de 60 fps e o código de campo compartilhado. Achar a instrução mal traduzida continua pendente.
-- **Publicação:** `main`, build 56.
+- **Publicação:** `main`, commit `91f78e8`, [build 56](https://github.com/Alanroschel13/azahar-x6-native/releases/tag/build-56) publicado com Cashew3DS.apk (CI concluído com sucesso). Para voltar: build 55.
 
 ### 01/01/2027 • Correção: o widescreen experimental alterava a câmera em Lumiose (Claude)
 
