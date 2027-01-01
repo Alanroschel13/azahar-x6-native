@@ -57,7 +57,7 @@
 - **Feito:** em `src/core/cashew_recomp/native/runtime.cpp/.h`, a lista `kPauseNative = {"DllUSC02"}` pausa o nativo inteiro enquanto o módulo está carregado (mapa `pausing` begin→nome). Com a pausa ligada, `ImageFor` e `HasEntry` devolvem vazio, e `SetPaused` sobe `generation` (o dynarmic limpa o cache) e `modules_epoch`. Os logs são "[cashew] nativo: pausado (DllUSC02 carregado), tudo no dynarmic" e "[cashew] nativo: retomado". O pace mostra "nativo pausado". A implementação foi do Juninho.
 - **Verificado:** fuzz arm 100 e thumb 100 (IGUAL), `xy_test` passou e o gradle terminou com BUILD SUCCESSFUL. O android-auditor deu PASS com 3 avisos (WARN): a causa ainda não está provada; carregar um save state não refaz a pausa; e Lumiose fica mais lenta.
 - **Pendente:** testar no aparelho. Se os direcionais ficarem certos, a causa está no nativo, e o próximo passo é separar DllField da imagem principal e achar a instrução. Se continuarem girados, a causa não é o nativo; os suspeitos passam a ser o desbloqueio de 60 fps, o widescreen e a entrada. Também falta refazer `pausing` depois de carregar um save state.
-- **Publicação:** `main`, build 57.
+- **Publicação:** `main`, commit `eed90e4`, [build 57](https://github.com/Alanroschel13/azahar-x6-native/releases/tag/build-57) publicado com Cashew3DS.apk (CI concluído com sucesso). Para voltar: build 56.
 
 ### 01/01/2027 • Lumiose: o módulo da cidade roda no dynarmic (Claude + agentes)
 
