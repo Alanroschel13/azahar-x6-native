@@ -60,6 +60,7 @@
 - **Correção em `cashew_widescreen.h`:** só examina janelas de matriz gravadas inteiras na mesma escrita, as 4 linhas. Uma linha sozinha nunca é escalada.
 - **Verificado:** teste unitário (uma linha da câmera sobre restos da projeção não muda; a matriz inteira reenviada escala uma vez; ortográfica intacta), os demais testes e gradle com BUILD SUCCESSFUL. Não testado no aparelho.
   - Não está provado que isso causava o controle invertido. Se continuar, testar com o widescreen desligado para separar do jogo e do destravamento de 60 fps.
+- **Publicação:** o [build 55](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-55/Cashew3DS.apk), do commit `91ffcee`, foi aprovado no Build APK. Para voltar, use o build 54.
 
 ### 01/01/2027 • Correção: a tela "qual Pokémon mandar?" depois de um desmaio não é mais vista como comandos (Claude)
 
