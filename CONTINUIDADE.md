@@ -65,6 +65,7 @@
   - gradle terminou com BUILD SUCCESSFUL.
   - Não testado no aparelho.
 - **Conferir:** batalha dupla ou horda, com o cursor em outro botão.
+- **Publicação:** o [build 54](https://github.com/Alanroschel13/azahar-x6-native/releases/download/build-54/Cashew3DS.apk), do commit `fbb3215`, foi aprovado no Build APK. Para voltar, use o build 53.
 
 ### 31/12/2026 • PC e Caixa (e outras telas fora do campo) com as duas telas do jogo (Claude)
 
