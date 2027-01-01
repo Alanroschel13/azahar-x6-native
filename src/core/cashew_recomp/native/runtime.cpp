@@ -424,6 +424,7 @@ void Runtime::OnGameLoaded(const LoadedCode& code) {
     modules.clear();
     pending_modules.clear();
     has_pending_modules.store(false);
+    pausing.clear(); // jogo novo: nada pausa o nativo
     game_id = code.program_id;
     game_hash = CodeHash(code);
     code_copy = std::make_unique<LoadedCode>(code);
@@ -519,13 +520,14 @@ void Runtime::Poll() {
 bool Runtime::HasEntry(std::uint64_t program_id, std::uint32_t key) {
     Poll();
     const auto img = active;
-    if (!img || img->program_id != program_id || demoted.count(key)) return false;
+    if (!img || img->program_id != program_id || demoted.count(key) || !pausing.empty()) return false;
     if (img->entries.count(key)) return true;
     std::shared_ptr<LoadedImage> hold;
     return ImageFor(key, hold) != nullptr;
 }
 
 LoadedImage* Runtime::ImageFor(std::uint32_t key, std::shared_ptr<LoadedImage>& hold) {
+    if (!pausing.empty()) return nullptr; // nativo pausado: nem entrada, nem salto encadeado
     const std::uint32_t pc = key & ~1u;
     if (active && pc - active->code_addr < active->code_size) {
         if (!active->entries.count(key)) return nullptr;
@@ -580,19 +582,35 @@ void Runtime::BackgroundThread() {
     BackgroundThreadImpl();
 }
 
+void Runtime::SetPaused(bool paused, const std::string& name) {
+    // Vale de imediato: a geração nova limpa o cache do dynarmic inteiro (os blocos são refeitos com ou sem o gancho,
+    // conforme HasEntry) e a época nova faz o nativo em andamento parar de encadear depois do SVC que carregou o módulo.
+    generation.fetch_add(1);
+    modules_epoch++;
+    if (paused)
+        LOG_INFO(Core, "[cashew] nativo: pausado ({} carregado), tudo no dynarmic", name);
+    else
+        LOG_INFO(Core, "[cashew] nativo: retomado");
+}
+
 void Runtime::OnModuleLoaded(const std::string& name, std::uint32_t begin, std::vector<std::uint8_t> code) {
-    if (!CASHEW_NATIVE_EXEC || !Settings::values.cashew_recomp_native.GetValue() || !active || code.empty()) return;
-    OnModuleUnloaded(begin); // o mesmo endereço não pode ter dois módulos
-    // Módulos que rodam sempre no dynarmic (lista de exceção): não são traduzidos nem lidos da imagem salva, e como
-    // não entram em `modules`, nenhuma tradução antiga é usada. DllUSC02 (Lumiose): os direcionais saíam girados 180°
-    // com o código nativo.
-    static constexpr std::array<std::string_view, 1> kDynarmicOnly{"DllUSC02"};
-    if (std::find(kDynarmicOnly.begin(), kDynarmicOnly.end(), name) != kDynarmicOnly.end()) {
-        static std::atomic<bool> logged{false};
-        if (!logged.exchange(true))
-            LOG_INFO(Core, "[cashew] nativo: módulo {} roda no dynarmic (lista de exceção)", name);
+    if (!CASHEW_NATIVE_EXEC || !Settings::values.cashew_recomp_native.GetValue()) return;
+    // Módulos que pausam o nativo inteiro enquanto carregados. DllUSC02 (Lumiose): os direcionais saem girados 180°
+    // e rodar só ele no dynarmic não resolveu (build 56), então a imagem principal e os outros CROs (DllField) também
+    // ficam no dynarmic até ele descarregar.
+    static constexpr std::array<std::string_view, 1> kPauseNative{"DllUSC02"};
+    if (std::find(kPauseNative.begin(), kPauseNative.end(), name) != kPauseNative.end()) {
+        const auto before = modules.size();
+        std::erase_if(modules, [&](const Module& m) { return m.begin == begin; });
+        if (modules.size() != before) modules_epoch++;
+        const bool was = !pausing.empty();
+        pausing[begin] = name;
+        if (!was)
+            SetPaused(true, name);
         return;
     }
+    if (!active || code.empty()) return;
+    OnModuleUnloaded(begin); // o mesmo endereço não pode ter dois módulos
     LoadedCode lc;
     lc.program_id = ModuleId(code);
     lc.entry = begin;
@@ -672,6 +690,8 @@ void Runtime::OnModuleUnloaded(std::uint32_t begin) {
     const auto before = modules.size();
     std::erase_if(modules, [&](const Module& m) { return m.begin == begin; });
     if (modules.size() != before) modules_epoch++; // a faixa é invalidada pelo próprio UnloadCRO
+    if (pausing.erase(begin) && pausing.empty())
+        SetPaused(false, {});
 }
 
 void Runtime::SwapModules() {
@@ -866,6 +886,7 @@ std::string Runtime::PaceLine() {
     entries_count = tickouts = misses = svcs = uncovered_exits = native_ticks = 0;
     outside_misses = demoted_now = chained_jumps = chained_svcs = 0;
     uncovered_pcs.clear();
+    if (!pausing.empty()) return line + fmt::format("; nativo pausado ({} carregado)", pausing.begin()->second);
     return line;
 }
 

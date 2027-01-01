@@ -16,6 +16,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -144,6 +145,10 @@ private:
     std::uint64_t module_serial = 0;
     std::uint64_t modules_epoch = 0;
     std::vector<std::pair<std::uint32_t, std::uint32_t>> pending_invalidations;
+    /// Módulos que pausam o nativo inteiro enquanto estão carregados (begin -> nome); só a thread da emulação mexe.
+    /// Com algum aqui, nada entra no nativo (imagem principal e CROs) e tudo roda no dynarmic.
+    std::map<std::uint32_t, std::string> pausing;
+    void SetPaused(bool paused, const std::string& name);
     void PruneModuleFiles();
     static void BackgroundThread();
     std::chrono::steady_clock::time_point last_compile_start{};
