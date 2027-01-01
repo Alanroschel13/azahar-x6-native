@@ -172,6 +172,16 @@ View DetectXY(const Samples& pixels) {
     // Espera do Mauro: a tela de comandos desfocada (sem o texto LUTAR e sem a borda nítida da elipse em E1..E3),
     // que o Detect antigo ainda vê como comandos. Testada antes dos comandos.
     const bool mauro_wait = !back && red(pixels[C]) && gray(pixels[A]) && gray(pixels[B]) && !capsule;
+    // Comandos de verdade: os 3 pontos do LUTAR são o vermelho dele (log do aparelho: ~225,120,120) e não há cartões
+    // verdes da equipe. A tela "qual Pokémon mandar?" depois de um desmaio passava no Detect antigo com 1 ponto
+    // avermelhado e o resto verde.
+    const bool fight_red = std::all_of(pixels.begin(), pixels.begin() + 3, [](RGB c) {
+        return c.r > 85 && c.r > std::max(c.g, c.b) + 32;
+    });
+    const bool party_green = green(pixels[0]) || green(pixels[1]) || green(pixels[2]) || green(pixels[J]) ||
+                             green(pixels[K]);
+    if (v == View::Commands && !back && !mauro_wait && (!fight_red || party_green))
+        return View::Other;
     if (v == View::Commands && !back)
         return mauro_wait ? View::Waiting : View::Commands;
     if (back && gray(pixels[A]) && gray(pixels[B]) && pink(pixels[C]) && pink(pixels[D]) && capsule &&

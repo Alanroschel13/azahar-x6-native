@@ -51,6 +51,21 @@
 
 ## Histórico de trabalho
 
+### 01/01/2027 • Correção: a tela "qual Pokémon mandar?" depois de um desmaio não é mais vista como comandos (Claude)
+
+- **Falha no aparelho (build 53):** depois de um desmaio, os recortes de LUTAR/BOLSA/FUGIR/POKÉMON mostraram pedaços da grade da equipe.
+  - O log mostra "batalha: cena comandos" com (105,88)=96,218,75 (verde do cartão), (205,88)=154,107,58 e (133,127)=136,92,43.
+  - O Detect antigo aceitava comandos com só um ponto avermelhado.
+- **Correção no `DetectXY`:** comandos só se os 3 pontos do LUTAR forem o vermelho dele e não houver verde nos pontos 0..2, J e K; senão a tela é "outra" e aparece lado a lado.
+  - A auditoria conferiu os comandos reais de todos os logs (219,37,36 / 225,52,51 / 233,40,29 e 226,119,118 …): todos passam.
+- **Auditoria:** PASS.
+- **Verificado:**
+  - teste com as amostras reais do log (desmaio → lado a lado; comandos reais → comandos) e com os 5 quadros de referência;
+  - `xy_test` passou;
+  - gradle terminou com BUILD SUCCESSFUL.
+  - Não testado no aparelho.
+- **Conferir:** batalha dupla ou horda, com o cursor em outro botão.
+
 ### 31/12/2026 • PC e Caixa (e outras telas fora do campo) com as duas telas do jogo (Claude)
 
 - **Falha no aparelho (build 52):** a Caixa do PC aparecia só com a tela de cima, e não dava para concluir a troca entre a Caixa e a equipe.
