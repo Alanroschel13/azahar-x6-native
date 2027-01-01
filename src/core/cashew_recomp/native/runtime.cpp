@@ -3,12 +3,15 @@
 // Refer to the license.txt file included.
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <cstdio>
 #include <ctime>
 #include <new>
 #include <span>
+#include <string_view>
 #include <fmt/format.h>
 #include "common/file_util.h"
 #include "common/hash.h"
@@ -580,6 +583,16 @@ void Runtime::BackgroundThread() {
 void Runtime::OnModuleLoaded(const std::string& name, std::uint32_t begin, std::vector<std::uint8_t> code) {
     if (!CASHEW_NATIVE_EXEC || !Settings::values.cashew_recomp_native.GetValue() || !active || code.empty()) return;
     OnModuleUnloaded(begin); // o mesmo endereço não pode ter dois módulos
+    // Módulos que rodam sempre no dynarmic (lista de exceção): não são traduzidos nem lidos da imagem salva, e como
+    // não entram em `modules`, nenhuma tradução antiga é usada. DllUSC02 (Lumiose): os direcionais saíam girados 180°
+    // com o código nativo.
+    static constexpr std::array<std::string_view, 1> kDynarmicOnly{"DllUSC02"};
+    if (std::find(kDynarmicOnly.begin(), kDynarmicOnly.end(), name) != kDynarmicOnly.end()) {
+        static std::atomic<bool> logged{false};
+        if (!logged.exchange(true))
+            LOG_INFO(Core, "[cashew] nativo: módulo {} roda no dynarmic (lista de exceção)", name);
+        return;
+    }
     LoadedCode lc;
     lc.program_id = ModuleId(code);
     lc.entry = begin;
